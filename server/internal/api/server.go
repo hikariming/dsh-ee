@@ -276,6 +276,9 @@ type Server struct {
 	// LLM 网关的额度预留与每用户在途请求闸（按账号 / 令牌分片加锁，零值可用，见 llm_inflight.go）。
 	// 放在 Server 上而不是包级变量，测试/多实例各自独立。
 	llmInflight llmInflight
+	// /metrics 的进程内低基数观测数据；只在 Options.Metrics 开启时记录，零值可用。
+	httpMetrics httpMetrics
+	llmMetrics  llmMetrics
 }
 
 func New(st *store.Store, box *secret.Box, opts Options, log *slog.Logger) *Server {
@@ -412,7 +415,11 @@ func (s *Server) newRegistry() *registry.Service {
 func (s *Server) Handler() http.Handler {
 	mux := http.NewServeMux()
 	for _, rt := range s.routeTable {
-		mux.Handle(rt.pattern, rt.handler(s))
+		h := rt.handler(s)
+		if s.opts.Metrics {
+			h = s.observeRoute(rt.pattern, h)
+		}
+		mux.Handle(rt.pattern, h)
 	}
 
 	// 没匹配上的接口返回 JSON 404，不要落到前端的 index.html

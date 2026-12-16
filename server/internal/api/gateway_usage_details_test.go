@@ -200,6 +200,9 @@ func TestGatewayUsageDetailsMetrics(t *testing.T) {
 		"# TYPE dsh_ee_usage_reasoning_tokens_total counter",
 		"dsh_ee_usage_cached_tokens_total 448",
 		"# TYPE dsh_ee_usage_cached_tokens_total counter",
+		`dsh_ee_llm_requests_total{provider="principal",model="chat",status="200"} 5`,
+		"# TYPE dsh_ee_llm_requests_total counter",
+		"# TYPE dsh_ee_llm_request_duration_seconds histogram",
 	} {
 		if !strings.Contains(text, want) {
 			t.Fatalf("指标里缺少 %q：\n%s", want, text)

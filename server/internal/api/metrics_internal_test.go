@@ -96,3 +96,28 @@ func TestMetricsVersionLabelEscaped(t *testing.T) {
 		t.Fatalf("版本号里的引号 / 反斜杠应转义：\n%s", body)
 	}
 }
+
+func TestMetricsHTTPRequestSeries(t *testing.T) {
+	s := newMetricsTestServer(t, Options{Metrics: true})
+	h := s.Handler()
+	for i := 0; i < 2; i++ {
+		req := httptest.NewRequest(http.MethodGet, "/healthz", nil)
+		rec := httptest.NewRecorder()
+		h.ServeHTTP(rec, req)
+		if rec.Code != http.StatusOK {
+			t.Fatalf("/healthz 失败：%d %s", rec.Code, rec.Body.String())
+		}
+	}
+	body := getMetrics(t, s, "127.0.0.1:5555").Body.String()
+	for _, want := range []string{
+		`dsh_ee_http_requests_total{method="GET",route="/healthz",status="200"} 2`,
+		`dsh_ee_http_request_duration_seconds_bucket{method="GET",route="/healthz",le="+Inf"} 2`,
+		`dsh_ee_http_request_duration_seconds_count{method="GET",route="/healthz"} 2`,
+		"# TYPE dsh_ee_http_requests_total counter",
+		"# TYPE dsh_ee_http_request_duration_seconds histogram",
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("指标里缺少 %q：\n%s", want, body)
+		}
+	}
+}

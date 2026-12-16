@@ -303,11 +303,11 @@ cp /path/to/当前目录/.env .
 - 数据库未就绪：`数据库还没就绪，3 秒后重试`；超过 `DSH_EE_DB_WAIT` 后失败。
 - 后台任务/告警：清理过期会话失败、写审计日志失败、上游请求失败/切换、数据中台没开起来、镜像任务失败等。
 
-**没有实现的**：日志级别开关、文件轮转、syslog/webhook 外发、慢请求日志、请求 ID（设计）。需要长期保留时用容器日志驱动或 journald 的轮转配置在外部处理。**审计日志在数据库里，不在进程日志里**，见 [architecture.md](./architecture.md) §6。
+**没有实现的**：日志级别开关、文件轮转、syslog/webhook 外发、慢请求日志（设计）。需要长期保留时用容器日志驱动或 journald 的轮转配置在外部处理。**审计日志在数据库里，不在进程日志里**，见 [architecture.md](./architecture.md) §6。
 
 ### 7.1 监控指标（`GET /metrics`）
 
-`DSH_EE_METRICS=true` 时开放 Prometheus 文本格式的 `GET /metrics`，只允许本机 / 内网来源抓取（公网直连返回 404）。指标刻意保持低基数，不含账号、IP、模型或请求内容：
+`DSH_EE_METRICS=true` 时开放 Prometheus 文本格式的 `GET /metrics`，只允许本机 / 内网来源抓取（公网直连返回 404）。指标不含账号、IP 或请求内容；HTTP 用注册路由的模板路径，模型调用带管理员配置的 provider / model 标签：
 
 | 指标 | 类型 | 说明 |
 |---|---|---|
@@ -319,9 +319,13 @@ cp /path/to/当前目录/.env .
 | `dsh_ee_login_username_limited_total` | counter | 因用户名锁定被 429 的登录请求数 |
 | `dsh_ee_usage_reasoning_tokens_total` | counter | 记账成功的推理（思考）token 累计数 |
 | `dsh_ee_usage_cached_tokens_total` | counter | 记账成功的命中缓存 prompt token 累计数 |
+| `dsh_ee_http_requests_total{method,route,status}` | counter | 按路由模板、方法和状态码的 HTTP 请求数 |
+| `dsh_ee_http_request_duration_seconds` | histogram | HTTP 请求耗时（秒） |
+| `dsh_ee_llm_requests_total{provider,model,status}` | counter | 记账成功的模型调用数，按上游、模型和状态码拆分 |
+| `dsh_ee_llm_request_duration_seconds` | histogram | 模型调用耗时（秒，含流式响应读完） |
 
 - 计数都在进程内累计：重启清零，多实例各自独立；看长期趋势请用 Prometheus 的 `rate` / `increase`，不要直接拿 counter 当累计总量。
-- 用量细项计数只在网关记账成功后累加，和 `usage_logs` 的口径一致；没有按用户 / 模型拆分标签，避免高基数。
+- 用量细项计数只在网关记账成功后累加，和 `usage_logs` 的口径一致；用量细项本身不拆分标签。HTTP 路由模板和 provider/model 都是有限集合，不含真实 ID、账号、IP、令牌或请求内容。
 - 指标接口不带登录鉴权，只靠来源限制；抓取端应直连服务，服务端不采信 `X-Forwarded-For`。
 
 ## 8. 健康检查
@@ -466,7 +470,7 @@ frame-ancestors 'self' <仅 /a/*：DSH_EE_EMBED_ORIGINS 与设置里追加的来
 |---|---|
 | 内置备份/恢复命令、定时备份、演练脚本 | 没有；按 §6 用外部工具 |
 | 自动升级、降级迁移、版本回滚工具 | 没有；手工换二进制/安装包 |
-| 链路追踪、慢请求日志 | 没有；只有文本日志、最小 `/metrics`（§7.1）与 `/healthz` |
+| 链路追踪、慢请求日志 | 没有；已有 Prometheus 指标（§7.1）、文本日志与 `/healthz` |
 | 日志级别/轮转/syslog/Webhook | 没有；在外部日志设施处理 |
 | 审计导出、保留期、外发 | 没有；只有 `/admin/audit` 页面查询 |
 | 多实例完整水平扩展 | 周期后台任务已用 `background_leases` 租约选主、一次性状态已入数据库 `ephemeral_states`、同步任务已按实例（主机名+监听地址）做作业级归属（§9.2）；每令牌/嵌入限流已用数据库共享（`shared_rate_limits`/`embed_rates`），登录限流、缓存、预载任务、MCP 事件流仍在进程内存，tarball 在本地磁盘，启动迁移已用数据库行锁串行化（`migration_lock`）；共享存储/对象存储没有 |

@@ -585,6 +585,9 @@ func (s *Server) recordUsage(ctx context.Context, k *Principal, p *store.Provide
 		if cached > 0 {
 			s.usageCachedTokens.Add(int64(cached))
 		}
+		if s.opts.Metrics && p != nil {
+			s.llmMetrics.observe(p.Name, model, status, time.Since(start))
+		}
 	}
 	if err == nil && k.LegacyID > 0 {
 		err = s.store.TouchAPIKey(ctx, k.LegacyID)
