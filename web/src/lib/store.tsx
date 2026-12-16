@@ -64,6 +64,7 @@ export const defaultSettings: Settings = {
     requireToken: true,
   },
   embed: { crossSite: null, allowedOrigins: [], apps: [], sessionMinutes: 0 },
+  audit: { retentionDays: 0 },
 };
 
 interface Store {

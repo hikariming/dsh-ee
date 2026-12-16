@@ -211,6 +211,8 @@ export default {
     defaultLanguageHint: "Used when no personal language is set.",
     mainScope: "Main internal scope",
     mainScopeHint: "Internal packages must use this scope; never fall back to public npm.",
+    auditRetention: "Audit log retention (days)",
+    auditRetentionHint: "0 disables automatic cleanup. Cleanup only removes records older than this many days.",
     scoring: "Scores",
     scoringDesc: "Disable to hide scores and turn off score sorting and preload thresholds.",
     enableScoring: "Enable scores",

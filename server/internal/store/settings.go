@@ -120,6 +120,10 @@ type AppSettings struct {
 		// ee_emb_ 会话有效期（分钟）；0 = 跟随部署配置/默认 2h
 		SessionMinutes int `json:"sessionMinutes"`
 	} `json:"embed"`
+	// 审计日志保留。0 表示不自动清理；大于 0 时由后台任务按天清理更早的记录。
+	Audit struct {
+		RetentionDays int `json:"retentionDays"`
+	} `json:"audit"`
 }
 
 // FeedSource 是一个插件源：名称、目录地址（DSH 索引 format 1）与是否启用。
@@ -205,6 +209,7 @@ func DefaultSettings() *AppSettings {
 	s.Registry.RequireToken = true
 	s.Embed.AllowedOrigins = []string{}
 	s.Embed.Apps = []string{}
+	s.Audit.RetentionDays = 0
 	return s
 }
 

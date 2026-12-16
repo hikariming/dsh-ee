@@ -188,6 +188,10 @@ export interface Settings {
     /** ee_emb_ 会话有效期（分钟）；0 = 跟随部署配置 */
     sessionMinutes: number;
   };
+  /** 审计日志保留；0 表示不自动清理。 */
+  audit: {
+    retentionDays: number;
+  };
 }
 
 /** 基于 DSH 运行的企业微应用：界面由 dsh-ee 托管，推理与工具调用交给员工本机 DSH。 */

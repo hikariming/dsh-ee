@@ -84,6 +84,17 @@ export default function AdminSettings() {
           <Field label={t("settingsAdmin.mainScope")} hint={t("settingsAdmin.mainScopeHint")}>
             <input className={cx(inputBase, "w-48 font-mono")} value={s.scope} onChange={(e) => set("scope", e.target.value)} />
           </Field>
+          <Field label={t("settingsAdmin.auditRetention")} hint={t("settingsAdmin.auditRetentionHint")}>
+            <input
+              type="number"
+              min={0}
+              max={3650}
+              step={1}
+              className={cx(inputBase, "w-40 tabular-nums")}
+              value={s.audit.retentionDays}
+              onChange={(e) => set("audit", { retentionDays: Math.max(0, Number(e.target.value) || 0) })}
+            />
+          </Field>
         </Section>
 
         <Section id="settings-scoring" title={t("settingsAdmin.scoring")} desc={t("settingsAdmin.scoringDesc")}>

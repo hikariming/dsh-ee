@@ -224,3 +224,40 @@ func (s *Server) handleListAudit(w http.ResponseWriter, r *http.Request) {
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"logs": logs})
 }
+
+// runAuditRetention 每小时按系统设置清理一次过期审计记录；多实例下用租约选主。
+func (s *Server) runAuditRetention(ctx context.Context) {
+	for {
+		s.runLeased(ctx, leaseAuditRetention, func(ctx context.Context) {
+			s.pruneAudit(ctx)
+		})
+		timer := time.NewTimer(time.Hour)
+		select {
+		case <-ctx.Done():
+			timer.Stop()
+			return
+		case <-timer.C:
+		}
+	}
+}
+
+func (s *Server) pruneAudit(ctx context.Context) {
+	settings, err := s.appSettings(ctx)
+	if err != nil {
+		s.log.Warn("读取审计保留设置失败", "err", err)
+		return
+	}
+	days := settings.Audit.RetentionDays
+	if days <= 0 {
+		return
+	}
+	before := time.Now().UTC().Add(-time.Duration(days) * 24 * time.Hour)
+	n, err := s.store.PurgeAudit(ctx, before)
+	if err != nil {
+		s.log.Warn("清理过期审计日志失败", "err", err)
+		return
+	}
+	if n > 0 {
+		s.log.Info("清理过期审计日志", "days", days, "deleted", n, "before", before.Format(time.RFC3339))
+	}
+}

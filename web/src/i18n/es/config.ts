@@ -212,6 +212,8 @@ export default {
     "defaultLanguageHint": "Se usa si no hay idioma personal.",
     "mainScope": "Ámbito principal interno",
     "mainScopeHint": "Los paquetes internos deben usar este ámbito, sin recurrir al npm público.",
+    "auditRetention": "Retención del registro de auditoría (días)",
+    "auditRetentionHint": "0 desactiva la limpieza automática. La limpieza solo elimina registros más antiguos que este número de días.",
     "scoring": "Puntuación",
     "scoringDesc": "Desactiva para ocultar puntuaciones, ordenación y umbrales de precarga.",
     "enableScoring": "Activar la puntuación",

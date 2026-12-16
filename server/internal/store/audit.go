@@ -141,6 +141,30 @@ func (s *Store) ListAudit(ctx context.Context, f AuditFilter) ([]*AuditLog, erro
 	return out, rows.Err()
 }
 
+// PurgeAudit 删除 created_at 早于 before 的审计记录，分批执行并返回删除总数。
+// 调用方负责按保留策略计算 before；before 为零值时不删除任何记录。
+func (s *Store) PurgeAudit(ctx context.Context, before time.Time) (int64, error) {
+	if before.IsZero() {
+		return 0, nil
+	}
+	const batch = 5000
+	var total int64
+	for {
+		res, err := s.db.ExecContext(ctx, `DELETE FROM audit_logs WHERE created_at < ? LIMIT ?`, before, batch)
+		if err != nil {
+			return total, err
+		}
+		n, err := res.RowsAffected()
+		if err != nil {
+			return total, err
+		}
+		total += n
+		if n < batch || ctx.Err() != nil {
+			return total, ctx.Err()
+		}
+	}
+}
+
 // escapeLike 转义 LIKE 里的通配符（MySQL 默认转义符是反斜杠）。
 func escapeLike(s string) string {
 	return strings.NewReplacer(`\`, `\\`, "%", `\%`, "_", `\_`).Replace(s)

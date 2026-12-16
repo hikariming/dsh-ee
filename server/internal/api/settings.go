@@ -261,6 +261,9 @@ func validateSettings(v *store.AppSettings) string {
 	if len(v.Registry.ExtraScopes) > 20 {
 		return "内部作用域最多 20 个"
 	}
+	if v.Audit.RetentionDays != 0 && (v.Audit.RetentionDays < 30 || v.Audit.RetentionDays > 3650) {
+		return "审计日志保留天数应为 0（不自动清理）或 30–3650"
+	}
 	checks := []struct {
 		val, what string
 		allowed   []string

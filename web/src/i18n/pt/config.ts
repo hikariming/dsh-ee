@@ -212,6 +212,8 @@ export default {
     defaultLanguageHint: "Usado quando não há idioma pessoal definido.",
     mainScope: "Escopo interno principal",
     mainScopeHint: "Pacotes internos devem usar este escopo, sem recorrer ao npm público.",
+    auditRetention: "Retenção do log de auditoria (dias)",
+    auditRetentionHint: "0 desativa a limpeza automática. A limpeza remove apenas registros mais antigos que esse número de dias.",
     scoring: "Notas",
     scoringDesc: "Desative para ocultar notas, ordenação e limites de pré-carga por nota.",
     enableScoring: "Ativar notas",

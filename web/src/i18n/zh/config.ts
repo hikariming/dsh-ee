@@ -209,6 +209,8 @@ export default {
     defaultLanguageHint: "未设置个人语言时使用",
     mainScope: "内部主作用域",
     mainScopeHint: "内部包必须使用此作用域，永不回源公网 npm",
+    auditRetention: "审计日志保留（天）",
+    auditRetentionHint: "0 表示不自动清理；清理只删除早于该天数的记录。",
     scoring: "评分",
     scoringDesc: "关闭后隐藏评分，停用评分排序与预载门槛。",
     enableScoring: "启用评分",
