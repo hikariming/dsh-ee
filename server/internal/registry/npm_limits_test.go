@@ -191,7 +191,7 @@ func TestNpmOnDemandTarballConcurrencyLimit(t *testing.T) {
 	t.Cleanup(unblock)
 
 	type result struct {
-		file *os.File
+		file BlobFile
 		err  error
 	}
 	first := make(chan result, 1)
@@ -273,7 +273,7 @@ func TestNpmOnDemandTarballQueuesThenServes(t *testing.T) {
 	t.Cleanup(unblock)
 
 	type result struct {
-		file *os.File
+		file BlobFile
 		err  error
 	}
 	first := make(chan result, 1)

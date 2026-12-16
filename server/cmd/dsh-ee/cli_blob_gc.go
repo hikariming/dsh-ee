@@ -60,6 +60,12 @@ Exit codes: 0 success; 1 pairing/schema gate refused or runtime error; 2 usage/c
 		fmt.Fprintln(stderr, usage)
 		return 2
 	}
+	if os.Getenv("DSH_EE_S3_BUCKET") != "" {
+		fmt.Fprintln(stderr, tr(
+			"当前启用了对象存储（DSH_EE_S3_BUCKET），blob-gc 只扫描本地 DSH_EE_DATA_DIR/blobs；请改用对象存储的生命周期或外部清理工具。",
+			"DSH_EE_S3_BUCKET is set, but blob-gc only scans the local DSH_EE_DATA_DIR/blobs; use object-storage lifecycle rules or external tooling instead."))
+		return 2
+	}
 	// 相对路径会随当前目录指向另一套数据目录，是 C1 类事故的入口之一：
 	// 连库之前就拒绝，避免「连对库、删错目录」或反过来。
 	if !filepath.IsAbs(dataDir) {

@@ -14,7 +14,7 @@ dsh-ee 的运行时只有三样东西：
 | 一个 MySQL 协议数据库 | **TiDB** 或 **OceanBase（MySQL 模式）**；库不存在时首次启动会尝试创建 | `DSH_EE_DSN` |
 | 一个本地数据目录 | npm tarball（按 sha512 内容寻址）、上游 packument 缓存、企业 logo、DSH 安装包镜像 | `DSH_EE_DATA_DIR`，默认 `./data`，容器里 `/data` |
 
-不依赖 Redis、消息队列、对象存储或单独的 Web 服务器。TLS 由前面的反向代理/负载均衡终止，dsh-ee 自己只监听 HTTP。
+默认不依赖 Redis、消息队列、对象存储或单独的 Web 服务器（内容寻址 blob 可选用 S3/MinIO）。TLS 由前面的反向代理/负载均衡终止，dsh-ee 自己只监听 HTTP。
 
 构建链路（`Dockerfile`、`Makefile`）：
 
@@ -109,7 +109,7 @@ npm publish / 网页上传 .tgz
   │                                │
   │ 开放模式且无失败项可自动上架      └─ 下架（unpublished）/ 驳回（rejected），可恢复
   ▼
-tarball 按 sha512 存进 DSH_EE_DATA_DIR/blobs；download 记 npm_downloads
+tarball 按 sha512 存进 DSH_EE_DATA_DIR/blobs，或配置 DSH_EE_S3_* 后存进对象存储；download 记 npm_downloads
 ```
 
 - 企业作用域（主作用域 + 其它内部作用域）**永不回源**；作用域之外的包按设置「按需回源并缓存」或「只提供已预载的包」。
@@ -242,8 +242,8 @@ tarball 按 sha512 存进 DSH_EE_DATA_DIR/blobs；download 记 npm_downloads
 
 | 能力 | 现状 | 参考 |
 |---|---|---|
-| 多实例完整横向扩展 | 周期后台任务已有租约选主（`background_leases`，见 §4.3 与 [operations.md](./operations.md) §9.2）；登录/设备码限流、缓存、预载任务、MCP 事件流仍在进程内存，每令牌限流已用数据库共享固定窗口（`shared_rate_limits`）；tarball 在本地磁盘，启动迁移已用数据库行锁串行化（`migration_lock`），作业级归属已按实例（主机名+监听地址）做（`sync_jobs.owner`，启动时只中断本实例与升级前无归属的任务），管理员触发的镜像任务仍可能在滚动升级期间被新实例标中断 | [operations.md](./operations.md) §9.2、[server/README.md](../server/README.md) 已知限制 |
-| 对象存储 | tarball 只写本地 `DSH_EE_DATA_DIR` | 同上 |
+| 多实例完整横向扩展 | 周期后台任务已有租约选主（`background_leases`，见 §4.3 与 [operations.md](./operations.md) §9.2）；登录/设备码限流、缓存、预载任务、MCP 事件流仍在进程内存，每令牌限流已用数据库共享固定窗口（`shared_rate_limits`）；内容寻址 blob 可用对象存储，其他数据文件仍在本地磁盘，启动迁移已用数据库行锁串行化（`migration_lock`），作业级归属已按实例（主机名+监听地址）做（`sync_jobs.owner`，启动时只中断本实例与升级前无归属的任务），管理员触发的镜像任务仍可能在滚动升级期间被新实例标中断 | [operations.md](./operations.md) §9.2、[server/README.md](../server/README.md) 已知限制 |
+| 对象存储 | 内容寻址 blob（tarball、知识库原件、包源文件等）支持 S3/MinIO（`DSH_EE_S3_*`）；品牌图、Desktop 安装包、运行产物仍在本地 `DSH_EE_DATA_DIR` | [operations.md](./operations.md) §3、§9.2 |
 | 备份/恢复工具 | 仓库没有内置命令；`.env` 必须和数据库一起备份 | [operations.md](./operations.md)、[roadmap.md](./roadmap.md) 阶段 C |
 | 指标/追踪/慢请求日志 | 只有文本日志和 `/healthz` | roadmap 阶段「企业级运行能力」 |
 | 日志级别/轮转/syslog | 固定 Info 级别写 stderr | 同上 |
@@ -263,7 +263,7 @@ tarball 按 sha512 存进 DSH_EE_DATA_DIR/blobs；download 记 npm_downloads
 
 | design.md 的说法 | 当前实现 |
 |---|---|
-| 默认 SQLite，可选 PostgreSQL + S3/MinIO | 只有 MySQL 协议的 TiDB / OceanBase；tarball 在本地数据目录 |
+| 默认 SQLite，可选 PostgreSQL + S3/MinIO | 只有 MySQL 协议的 TiDB / OceanBase；tarball 可用 S3/MinIO 对象存储，其他数据仍在本地数据目录 |
 | 安装向导生成企业 CA 相关客户端配置 | 没有安装向导；`setup.sh`/`setup.ps1` 走设备码并写 profile 的 `.npmrc` |
 | 自研 registry 是核心 | 仍然成立，但另外有模型网关、MCP 网关、知识库、数据中台、DSH 分发等模块 |
 | 评分可开关 | 没有评分/排行；能力市场只展示已上架内容 |

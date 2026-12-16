@@ -95,7 +95,14 @@ type Config struct {
 	BootstrapAdminPassword string
 	// 本地数据目录：npm 包 tarball、上游元数据缓存。
 	DataDir string
-	Runtime runtime.Settings
+	// 内容寻址 blob 的 S3/MinIO 后端；S3Bucket 为空时用 DataDir/blobs 本地存储。
+	S3Endpoint  string
+	S3Bucket    string
+	S3Region    string
+	S3Prefix    string
+	S3AccessKey string
+	S3SecretKey string
+	Runtime     runtime.Settings
 	// 对外访问地址（如 https://dsh.acme.internal），用于生成 tarball 下载地址；
 	// 为空时按请求的 Host / X-Forwarded-* 推断。
 	PublicURL string
@@ -186,6 +193,8 @@ func Load() (*Config, error) {
 		LLMMaxInflightPerUser: 8,
 		ClientTokenPerMinute:  120,
 		DataDir:               getenv("DSH_EE_DATA_DIR", "./data"),
+		S3Region:              "us-east-1",
+		S3Prefix:              "blobs/",
 		PublicURL:             strings.TrimRight(os.Getenv("DSH_EE_PUBLIC_URL"), "/"),
 		DBWait:                2 * time.Minute,
 		BackgroundLease:       true,
@@ -198,6 +207,22 @@ func Load() (*Config, error) {
 	}
 	if c.DSN == "" {
 		return nil, errors.New("缺少 DSH_EE_DSN，例如 root:@tcp(127.0.0.1:4000)/dsh_ee")
+	}
+	c.S3Endpoint = strings.TrimSpace(os.Getenv("DSH_EE_S3_ENDPOINT"))
+	c.S3Bucket = strings.TrimSpace(os.Getenv("DSH_EE_S3_BUCKET"))
+	if v := strings.TrimSpace(os.Getenv("DSH_EE_S3_REGION")); v != "" {
+		c.S3Region = v
+	}
+	if v := strings.TrimSpace(os.Getenv("DSH_EE_S3_PREFIX")); v != "" {
+		c.S3Prefix = strings.TrimPrefix(v, "/")
+	}
+	c.S3AccessKey = os.Getenv("DSH_EE_S3_ACCESS_KEY")
+	c.S3SecretKey = os.Getenv("DSH_EE_S3_SECRET_KEY")
+	if c.S3Endpoint != "" || c.S3Bucket != "" || c.S3AccessKey != "" || c.S3SecretKey != "" ||
+		os.Getenv("DSH_EE_S3_REGION") != "" || os.Getenv("DSH_EE_S3_PREFIX") != "" {
+		if c.S3Endpoint == "" || c.S3Bucket == "" || c.S3AccessKey == "" || c.S3SecretKey == "" {
+			return nil, errors.New("对象存储需要同时设置 DSH_EE_S3_ENDPOINT、DSH_EE_S3_BUCKET、DSH_EE_S3_ACCESS_KEY、DSH_EE_S3_SECRET_KEY")
+		}
 	}
 	trusted, err := ParseTrustedProxies(os.Getenv("DSH_EE_TRUSTED_PROXIES"))
 	if err != nil {

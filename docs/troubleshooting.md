@@ -61,7 +61,7 @@
 | `405 dsh-ee 不支持用 npm unpublish 删除版本` | 协议不支持删除 | 在网页「能力管理」下架，或发新版本 + `npm deprecate` |
 | 版本已存在 | 同一版本号永远不能重发（驳回/下架过的也不行） | 升版本号 |
 | 发布后 DSH 里看不到 | 审核模式为白名单且还未通过；或 `latest` 指向的版本未上架 | 看「待审核」；通过后 packument 的 `latest` 会回落到最高的已上架正式版 |
-| 审核通过但装不上 | tarball 在数据目录缺失（迁移/恢复不完整） | 检查 `DSH_EE_DATA_DIR/blobs`；重新发布或从离线包恢复 |
+| 审核通过但装不上 | tarball 缺失（迁移/恢复不完整或对象存储恢复错了 bucket/前缀） | 检查 `DSH_EE_DATA_DIR/blobs` 或 `DSH_EE_S3_BUCKET`/`DSH_EE_S3_PREFIX`；重新发布或从备份恢复 |
 
 ### 1.4 `dsh-ee doctor`（PR #122，合并后生效）报告失败
 
@@ -293,7 +293,7 @@
 ## 8. 独立 PR（尚未合入）与还没有实现
 
 - 备份/恢复命令、日志轮转/级别、指标/追踪、审计导出（设计，见 [operations.md](./operations.md) §12）。
-- 多实例部署的一致性、对象存储（设计）；每令牌限流已改为数据库共享计数（`shared_rate_limits`，多实例合计），登录限流仍在进程内存。
+- 多实例部署的一致性（品牌图、安装包等本地文件仍需共享存储）；内容寻址 blob 可用对象存储，每令牌限流已改为数据库共享计数（`shared_rate_limits`，多实例合计），登录限流仍在进程内存。
 - 有独立 PR、尚未合入基线（能力以对应 PR 合入为准）：`/.well-known/dsh-ee`、`/v1/capabilities`、`/v1/apps`、`Dsh-EE-API-Version`（#123）；`dsh-ee package check`/`doctor`（#122）；微应用嵌入 v0/v1（#118；跨站默认关闭，需 `DSH_EE_EMBED_CROSS_SITE` + `DSH_EE_EMBED_ORIGINS`，接入见 [embedding.md](./embedding.md)、设计与未做项见 [cross-site-embedding.md](./cross-site-embedding.md)）；浏览器内 CORS 白名单 `DSH_EE_CORS_ORIGINS`（#127）；MCP `tools/list` 分页与写确认 `_meta`（#128）。
 - #118 范围之外（未做）：管理端「嵌入」设置页、完整扩展消息（`navigate`/`navigate-request`/`open-external`/`logout`、深链 tab 同步）、`fit=auto` sticky 头处理、移动端策略、多实例共享 code/会话存储。
 - 扩展签名、版本回滚、Git 安装、作者自助发布；`extension check` 不接受 URL。

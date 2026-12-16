@@ -10,7 +10,6 @@ import (
 	"io"
 	"log/slog"
 	"net/url"
-	"os"
 	"slices"
 	"strings"
 	"sync/atomic"
@@ -218,7 +217,7 @@ func VersionFromFile(name, file string) (string, bool) {
 }
 
 // Tarball 打开某个版本的 tarball。企业作用域之外、本地还没有的版本在回源模式下现拉现存。
-func (s *Service) Tarball(ctx context.Context, name, version string) (*os.File, *store.NpmVersion, error) {
+func (s *Service) Tarball(ctx context.Context, name, version string) (BlobFile, *store.NpmVersion, error) {
 	v, err := s.store.GetVersion(ctx, name, version)
 	if err == nil {
 		if v.Status != store.StatusPublished {

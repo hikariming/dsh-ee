@@ -42,6 +42,11 @@ func TestCLIBlobGC(t *testing.T) {
 	if _, code, _, stderr := cli("blob-gc", "--delete", "--min-age=-1h"); code != 2 || !strings.Contains(stderr, "min-age") {
 		t.Fatalf("bad min-age: exit=%d, stderr=%q", code, stderr)
 	}
+
+	t.Setenv("DSH_EE_S3_BUCKET", "dsh-ee")
+	if _, code, _, stderr := cli("blob-gc", "--delete"); code != 2 || !strings.Contains(stderr, "对象存储") {
+		t.Fatalf("object storage mode should refuse blob-gc: exit=%d, stderr=%q", code, stderr)
+	}
 }
 
 // TestCLIBlobGCRefusesUnpairedDatabase 复现审计 C1：DSN 指到空库、DATA_DIR 是正确目录时，

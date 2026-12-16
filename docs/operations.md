@@ -18,7 +18,7 @@
 
 ### Conan 与 Raw 制品源
 
-管理后台「分发与源 → npm 源」可配置独立的 Conan 2 和 Raw 托管源与只读代理；部署的反向代理需将 `/conan/` 和 `/raw/` 转发到 dsh-ee，并按需要调整请求体大小和超时。Raw 代理只连接公网 HTTP(S) 上游，Conan 代理指向 ConanCenter；均不会持久化代理制品。托管制品保存在数据库对应的数据目录中，备份和多实例共享存储时与 npm tarball 一起处理。命令和令牌权限见 [服务端 README](../server/README.md#conan-与-raw-源)。
+管理后台「分发与源 → npm 源」可配置独立的 Conan 2 和 Raw 托管源与只读代理；部署的反向代理需将 `/conan/` 和 `/raw/` 转发到 dsh-ee，并按需要调整请求体大小和超时。Raw 代理只连接公网 HTTP(S) 上游，Conan 代理指向 ConanCenter；均不会持久化代理制品。托管制品和 npm tarball 一样按内容寻址存进 blob（本地 `DSH_EE_DATA_DIR/blobs` 或 `DSH_EE_S3_*` 配置的对象存储），备份和多实例共享时一起处理。命令和令牌权限见 [服务端 README](../server/README.md#conan-与-raw-源)。
 
 ### 员工 DSH 依赖镜像（Python / Java）
 
@@ -120,6 +120,11 @@ go run ./cmd/seed                  # 可选：演示数据（角色、员工、�
 | `DSH_EE_SESSION_TTL` | `168h` | 否 | 网页会话有效期 |
 | `DSH_EE_PUBLIC_URL` | 空 | 生产建议 | 对外地址，如 `https://ee.example.com`；生成 tarball/脚本/索引里的外部地址 |
 | `DSH_EE_DATA_DIR` | `./data` | 否 | 数据目录；容器里 `/data` |
+| `DSH_EE_S3_ENDPOINT` | 空 | 对象存储时是 | S3/MinIO 端点（`http(s)://host[:port]`）；和 bucket/access/secret 一起设置后，内容寻址 blob（npm tarball、知识库原件、包源文件等）改用对象存储；不设置时用 `DSH_EE_DATA_DIR/blobs` |
+| `DSH_EE_S3_BUCKET` | 空 | 对象存储时是 | S3 bucket，必须已存在 |
+| `DSH_EE_S3_REGION` | `us-east-1` | 否 | S3 region |
+| `DSH_EE_S3_PREFIX` | `blobs/` | 否 | bucket 里的 key 前缀 |
+| `DSH_EE_S3_ACCESS_KEY` / `DSH_EE_S3_SECRET_KEY` | 空 | 对象存储时是 | 静态 S3 凭据；至少需要 ListBucket、PutObject、GetObject（含 HeadObject）；不要写进日志或提交到仓库 |
 | `DSH_EE_DB_WAIT` | `2m` | 否 | 启动时等数据库就绪的最长时间，超时启动失败 |
 | `DSH_EE_BACKGROUND_LEASE` | `true` | 否 | 多实例后台任务租约开关（§9.2）：周期任务每轮先抢数据库里的一条租约，只有 leader 实例执行。默认开启，单实例也安全；设为 `false` 时每个实例都会执行周期任务，只应在确认单实例部署时关闭 |
 | `DSH_EE_BACKGROUND_LEASE_TTL` | `90s` | 否 | 后台任务租约有效期，`1s`–`1h`；持租实例按 1/3 TTL 续约。进程被强杀后最多这么久其他实例才能接管 |
@@ -128,7 +133,7 @@ go run ./cmd/seed                  # 可选：演示数据（角色、员工、�
 | `DSH_EE_ADMIN_MODE_UNIT` | `1h` | 否 | **只给自动化测试**调整「管理模式 1/8 小时」里「1 小时」的长度，生产不要设 |
 | `DSH_EE_RATE_LIMIT` | `60` | 否 | `/v1/*` 与 `/mcp` 的每令牌限流，单位「次/分钟」；计数在数据库 `shared_rate_limits` 里，多实例部署时是所有实例合计的一份额度，`0` 或 `off` 关闭 |
 | `DSH_EE_NPM_RATE_LIMIT` | 关闭（`0`） | 否 | `/npm/*` 的每令牌限流，单位「次/分钟」；默认关闭，由运维按需开启。与 `DSH_EE_RATE_LIMIT` 分开计数、额度独立。一个依赖多的项目一次 `npm install` 可能上千请求，开启时请给足额度（建议 ≥3000），否则安装会被 429 拉长甚至失败 |
-| `DSH_EE_NPM_CACHE_MAX_BYTES` | 不限（`0`） | 否 | npm 缓存（`blobs` 目录全部 tarball）总量上限，支持 `KiB/MiB/GiB/TiB` 或纯字节数；默认不限，按需开启。达到上限后拒绝新的写盘：上游按需回源、同步预载、发布、离线导入都返回 507，已缓存/已上架内容照常可读、不删除；不做自动淘汰。**开启前先看当前用量**（`du -sh $DSH_EE_DATA_DIR/blobs`，或启动日志「npm 缓存用量」），上限要高于当前用量并留足余量，否则一开启所有新写盘立即 507。用量启动时扫盘 + 写入累加，写盘前距上次全量扫描超过 5 分钟会重扫一次（多实例共享盘时低估最多一个周期） |
+| `DSH_EE_NPM_CACHE_MAX_BYTES` | 不限（`0`） | 否 | npm 缓存（全部 tarball blob）总量上限，支持 `KiB/MiB/GiB/TiB` 或纯字节数；默认不限，按需开启。达到上限后拒绝新的写盘：上游按需回源、同步预载、发布、离线导入都返回 507，已缓存/已上架内容照常可读、不删除；不做自动淘汰。**开启前先看当前用量**（本地模式 `du -sh $DSH_EE_DATA_DIR/blobs`，对象存储模式看 bucket 前缀或启动日志「npm 缓存用量」），上限要高于当前用量并留足余量，否则一开启所有新写盘立即 507。用量启动时扫描 + 写入累加，写盘前距上次全量扫描超过 5 分钟会重扫一次（多实例共享盘时低估最多一个周期；对象存储模式按 bucket 前缀列出对象） |
 | `DSH_EE_NPM_FETCH_CONCURRENCY` | `16` | 否 | `GET /npm/…` 触发的上游按需回源 tarball 的并发上限（每实例一份）；已缓存 / 已上架的 tarball 直接读盘、不占名额 |
 | `DSH_EE_NPM_FETCH_QUEUE_TIMEOUT` | `60s` | 否 | 回源名额满时请求排队等待的最长时间（`0`～`10m`）；等待超时或排队人数超过「并发上限 × 32」时返回 503 + `Retry-After`，npm CLI 会自动重试。`0`/`off` 表示不排队、满员立即 503 |
 | `DSH_EE_DEMO_MODE` 等 `DSH_EE_DEMO_*` | 关闭 | 否 | 仅公开演示站使用（登录页显示初始账号、限制访问本机等）；`server/internal/config/config.go` 有完整列表 |
@@ -224,21 +229,22 @@ cp /path/to/当前目录/.env .
 | 对象 | 内容 | 丢失后果 |
 |---|---|---|
 | 数据库 | 全部业务表（账号、令牌、npm 版本、连接、审计、用量…） | 灾难性；只能恢复到备份时间点 |
-| `DSH_EE_DATA_DIR` | `blobs/`（已发布 tarball）、`brand/`、`dsh-releases/` 等 | 数据库里记录的已发布版本无法下载；品牌图丢失 |
+| `DSH_EE_DATA_DIR` | 未启用对象存储时含 `blobs/`，以及 `brand/`、`dsh-releases/`、`runtime-artifacts/` 等 | 数据库里记录的已发布版本无法下载；品牌图/安装包丢失 |
+| `DSH_EE_S3_BUCKET` | 启用对象存储时的内容寻址 blob（npm tarball、知识库原件、包源文件等） | 已发布版本、知识库原件等无法下载 |
 | `.env` / 环境配置 | `DSH_EE_SECRET_KEY`、`DSH_EE_DSN`、管理员密码等 | 主密钥丢失 = 已存的上游 key、连接凭据永久解不开 |
 
 ### 6.2 建议流程
 
 1. **数据库**：用数据库自己的备份工具做一致性备份（示例：TiDB 用 BR 或 Dumpling；OceanBase 用 OBDUMPER 或 OBS 备份；具体命令以对应版本官方文档为准）。至少要能恢复出一个与备份时刻一致的库。
-2. **数据目录**：`rsync -a --delete` 或存储快照。建议在数据库备份完成后的短窗口内做，减少「库里有版本、blobs 里没有」的不一致。
-3. **环境配置**：`.env`（或 systemd 的 env 文件）单独加密保存，和数据库备份分开存放；至少确认主密钥可读。
+2. **数据目录 / 对象存储**：未启用对象存储时备份 `DSH_EE_DATA_DIR`（至少 `blobs/`、`brand/`、`dsh-releases/`）；启用时，`blobs` 在 `DSH_EE_S3_BUCKET` 的 `DSH_EE_S3_PREFIX` 下，按 bucket 的版本/快照/跨区复制能力备份，`DSH_EE_DATA_DIR` 里其余文件仍需 `rsync -a --delete` 或存储快照。建议在数据库备份完成后的短窗口内做，减少「库里有版本、blobs 里没有」的不一致。
+3. **环境配置**：`.env`（或 systemd 的 env 文件，含启用对象存储时的 `DSH_EE_S3_*`）单独加密保存，和数据库备份分开存放；至少确认主密钥可读。
 4. **记录版本**：`dsh-ee version` 与安装包版本一起记入备份说明。
 5. **演练**：在测试环境按 §6.3 恢复一次，确认能登录、能下载已发布 tarball、能调用模型。
 
 ### 6.3 恢复到新实例
 
 1. 准备新机器/新数据库；把备份恢复到数据库。
-2. 把 `blobs/` 等内容放回 `DSH_EE_DATA_DIR`（目录属主要能被运行用户读写）。
+2. 未启用对象存储时把 `blobs/` 等内容放回 `DSH_EE_DATA_DIR`；启用时把对象存储 bucket 恢复到同一前缀，并把 `brand/`、`dsh-releases/` 等放回 `DSH_EE_DATA_DIR`（目录属主要能被运行用户读写）。
 3. 用**同一份** `DSH_EE_SECRET_KEY` 配置 `.env`，其余变量按新环境改（`DSH_EE_DSN`、`DSH_EE_PUBLIC_URL`、`DSH_EE_COOKIE_SECURE`）。
 4. 启动服务并验证：
    - `GET /healthz` 返回 ok（进程活着）；`GET /readyz` 返回 200（数据库、迁移、数据目录、主密钥都就绪）；
@@ -255,7 +261,7 @@ cp /path/to/当前目录/.env .
 
 ### 6.5 离线清理未引用文件
 
-覆盖 Raw 文件后，旧内容可能仍存放在共享的 `blobs/` 目录。维护窗口内，先停止所有使用该数据库或数据目录的 dsh-ee 副本和导入、同步等写入进程，并备份数据库和数据目录。
+覆盖 Raw 文件后，旧内容可能仍存放在共享的 `blobs/` 目录。维护窗口内，先停止所有使用该数据库或数据目录的 dsh-ee 副本和导入、同步等写入进程，并备份数据库和数据目录。启用 `DSH_EE_S3_*` 时本地 `blobs/` 不再使用，`blob-gc` 会直接拒绝执行；对象存储桶里的孤儿对象请用 bucket 的生命周期规则或外部工具清理。
 
 这个命令会真正删文件，而且「数据库指错、数据目录对」时会把全部 tarball 当成未引用删光，所以按「先预览、核对、再删」的顺序来：
 
@@ -370,7 +376,7 @@ cp /path/to/当前目录/.env .
 - **优雅停机**释放租约，其他实例立刻可以接管；进程被强杀（kill -9 / OOM）时靠 `DSH_EE_BACKGROUND_LEASE_TTL` 到期，期间该任务暂停，不会双跑。
 - **开关**：`DSH_EE_BACKGROUND_LEASE`（默认 `true`，单实例也安全）；只有确认是单实例部署时才可以设 `false`（例如回滚到旧版本期间不想多写这张表）。
 - **多个实例同时启动时迁移已串行化**：启动迁移用 `migration_lock` 行锁选出一个实例执行 DDL，其它实例等待（最多 60s，超时启动失败、重启重试）；持有实例崩溃后 5 分钟陈旧锁可接管，不再要求先起一个再扩容（见 [architecture.md](./architecture.md) §4.1）。
-- **共享存储**：`DSH_EE_DATA_DIR` 里的 npm tarball、品牌图、Desktop 安装包镜像都是本地磁盘；多实例要么挂同一份共享存储（NFS 等），要么在负载均衡上做粘性，否则下载/发布请求会落到没有文件的实例。对象存储仍是设计，没有实现。
+- **共享存储**：内容寻址 blob（npm tarball、知识库原件、包源文件等）可配置 `DSH_EE_S3_*` 放对象存储；未配置时在本地 `DSH_EE_DATA_DIR/blobs`。品牌图、Desktop 安装包镜像、运行时产物等仍在本地磁盘；多实例要么挂同一份共享存储（NFS 等），要么在负载均衡上做粘性，否则对应下载/发布请求会落到没有文件的实例。
 - **进程内状态仍按实例独立**：登录失败限流、上游 packument 内存缓存、知识库关键词索引、MCP 事件流与「能力目录变化」通知（hub）都在各自进程里。后台任务只在 leader 实例写库/审计；管理模式到期的刷新通知由每个实例各自推给连到自己的 DSH 长连接（审计只写一份）。
 - **触发型任务**（`connect.publish`、`dsh.releases`）：kick 只在收到请求的实例内存里，非 leader 收到后不会跨实例转发；靠 leader 的周期兜底补跑（connect 每小时、Desktop 版本 6 小时）。管理员在非 leader 实例点「立即发布/下载」由该实例直接处理（不是周期任务），多实例下同一资源的并发写仍按原有幂等/锁逻辑。
 - **一次性状态已多实例安全**：从 DSH 打开网页的 handoff code、开始使用接入码、OIDC state/PKCE 存在数据库表 `ephemeral_states`，多个实例共享：A 实例生成，B 实例打开链接、收回调或轮询接入进度都能用。一次性由 `UPDATE … SET consumed_at=now() WHERE consumed_at IS NULL AND expires_at>now()` 的 affected rows 保证；过期状态由 `sweepEmbed` 每分钟清理一次（清理只回收空间，有效性判断不依赖它）。要求所有实例连同一个数据库、使用同一个 `DSH_EE_SECRET_KEY`（OIDC state 的 nonce/PKCE verifier 加密后落库）、系统时钟同步（TTL 按应用时间判断）。数据库不可用时这些功能直接失败（fail closed），**不会**回退到进程内存。
@@ -469,7 +475,7 @@ frame-ancestors 'self' <仅 /a/*：DSH_EE_EMBED_ORIGINS 与设置里追加的来
 | 链路追踪、慢请求日志 | 没有；只有文本日志、最小 `/metrics`（§7.1）与 `/healthz` |
 | 日志级别/轮转/syslog/Webhook | 没有；在外部日志设施处理 |
 | 审计导出、保留期、外发 | 没有；只有 `/admin/audit` 页面查询 |
-| 多实例完整水平扩展 | 周期后台任务已用 `background_leases` 租约选主、一次性状态已入数据库 `ephemeral_states`、同步任务已按实例（主机名+监听地址）做作业级归属（§9.2）；每令牌/嵌入限流已用数据库共享（`shared_rate_limits`/`embed_rates`），登录限流、缓存、预载任务、MCP 事件流仍在进程内存，tarball 在本地磁盘，启动迁移已用数据库行锁串行化（`migration_lock`）；共享存储/对象存储没有 |
+| 多实例完整水平扩展 | 周期后台任务已用 `background_leases` 租约选主、一次性状态已入数据库 `ephemeral_states`、同步任务已按实例（主机名+监听地址）做作业级归属（§9.2）；每令牌/嵌入限流已用数据库共享（`shared_rate_limits`/`embed_rates`），登录限流、缓存、预载任务、MCP 事件流仍在进程内存；内容寻址 blob 可用对象存储，其他数据文件仍在本地磁盘；共享存储没有 |
 | 零停机升级、滚动升级 | 没有；升级期间服务不可用 |
 | 容量/限流面板 | 没有；限流头、`Retry-After` 与共享计数语义见 [architecture.md](./architecture.md) §7 与 §9.2 |
 | 备份一致性编排（数据库 + blobs 同一快照） | 没有；靠运维窗口与流程约束 |

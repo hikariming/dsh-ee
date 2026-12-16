@@ -42,8 +42,10 @@ type Options struct {
 	InitCode string
 	// 嵌入的前端；为空时只提供接口（测试、或前端单独部署）。
 	Web http.Handler
-	// npm 源的数据目录（tarball、上游缓存）；为空时用临时目录（测试）。
+	// npm 源的数据目录（上游缓存；未配置 Blobs 时 tarball 也在里面）；为空时用临时目录（测试）。
 	DataDir string
+	// 内容寻址 blob 的对象存储后端；为空时用 DataDir/blobs 本地存储。
+	Blobs   *registry.Blobs
 	Runtime runtime.Settings
 	// 对外地址，用于生成 tarball 下载地址；为空时按请求推断。
 	PublicURL string
@@ -376,10 +378,14 @@ func (s *Server) newRegistry() *registry.Service {
 	if ttl == 0 {
 		ttl = 5 * time.Minute
 	}
-	blobs, err := registry.NewBlobs(dir)
-	if err != nil {
-		s.log.Error("npm 源不可用", "err", err)
-		return nil
+	blobs := s.opts.Blobs
+	if blobs == nil {
+		var err error
+		blobs, err = registry.NewBlobs(dir)
+		if err != nil {
+			s.log.Error("npm 源不可用", "err", err)
+			return nil
+		}
 	}
 	if used := blobs.Usage(); used > 0 {
 		// 启动时把已有缓存计入总量上限（统计口径见 registry.NewBlobs），日志给运维一个基线。

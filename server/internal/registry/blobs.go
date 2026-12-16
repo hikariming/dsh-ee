@@ -1,6 +1,7 @@
 package registry
 
 import (
+	"context"
 	"crypto/sha1"
 	"crypto/sha512"
 	"encoding/base64"
@@ -31,6 +32,10 @@ const defaultBlobRescanInterval = 5 * time.Minute
 // 距上次全量扫描超过 rescanEvery 时，写盘前的用量检查会先从磁盘重扫一次（见 RefreshIfStale）。
 type Blobs struct {
 	dir string
+	// tmpDir 是上传时的临时目录；对象存储模式下用系统临时目录，避免把大 tarball 落到数据目录。
+	tmpDir string
+	// remote 非空时用 S3/MinIO 对象存储；本地模式为 nil。
+	remote *s3Remote
 	// putMu 串行化「目标文件是否已存在 → 改名落盘 → 累加用量」与「全量重扫」这两小段，
 	// 避免并发写入时重复计数、重扫与写入互相覆盖。下载/哈希等耗时部分不在锁内。
 	putMu sync.Mutex
@@ -43,12 +48,21 @@ type Blobs struct {
 
 var blobKey = regexp.MustCompile(`^[0-9a-f]{128}$`)
 
+// BlobFile 是一个已打开的 blob。本地模式是 *os.File，对象存储模式是带 Stat 的 S3 对象读取器。
+type BlobFile interface {
+	io.Reader
+	io.Seeker
+	io.Closer
+	Stat() (os.FileInfo, error)
+}
+
 func NewBlobs(dataDir string) (*Blobs, error) {
 	dir := filepath.Join(dataDir, "blobs")
 	if err := os.MkdirAll(filepath.Join(dir, "tmp"), 0o750); err != nil {
 		return nil, fmt.Errorf("创建数据目录 %s: %w", dir, err)
 	}
 	b := &Blobs{dir: dir, rescanEvery: defaultBlobRescanInterval}
+	b.tmpDir = filepath.Join(dir, "tmp")
 	used, err := b.scanUsage()
 	if err != nil {
 		return nil, fmt.Errorf("统计已缓存 tarball 体积 %s: %w", dir, err)
@@ -67,7 +81,13 @@ func (b *Blobs) Usage() int64 { return b.used.Load() }
 func (b *Blobs) Rescan() (int64, error) {
 	b.putMu.Lock()
 	defer b.putMu.Unlock()
-	total, err := b.scanUsage()
+	var total int64
+	var err error
+	if b.remote != nil {
+		total, err = b.remote.scanUsage(context.Background())
+	} else {
+		total, err = b.scanUsage()
+	}
 	if err != nil {
 		return b.used.Load(), err
 	}
@@ -137,7 +157,7 @@ var ErrTooLarge = errors.New("Tarball exceeds the size limit")
 
 // Put 写入并返回摘要；超过 limit 字节时返回 ErrTooLarge。
 func (b *Blobs) Put(r io.Reader, limit int64) (Digest, error) {
-	tmp, err := os.CreateTemp(filepath.Join(b.dir, "tmp"), "upload-*")
+	tmp, err := os.CreateTemp(b.tmpDir, "upload-*")
 	if err != nil {
 		return Digest{}, err
 	}
@@ -162,6 +182,22 @@ func (b *Blobs) Put(r io.Reader, limit int64) (Digest, error) {
 		Shasum:    hex.EncodeToString(h1.Sum(nil)),
 		Size:      n,
 	}
+	if b.remote != nil {
+		b.putMu.Lock()
+		defer b.putMu.Unlock()
+		if b.remote.has(context.Background(), d.Key) {
+			// 内容已存在（按内容寻址）：不重复上传。
+			return d, nil
+		}
+		if _, err := tmp.Seek(0, io.SeekStart); err != nil {
+			return Digest{}, err
+		}
+		if err := b.remote.put(context.Background(), d.Key, tmp, n); err != nil {
+			return Digest{}, err
+		}
+		b.used.Add(n)
+		return d, nil
+	}
 	dst := b.path(d.Key)
 	b.putMu.Lock()
 	defer b.putMu.Unlock()
@@ -183,9 +219,12 @@ func (b *Blobs) Put(r io.Reader, limit int64) (Digest, error) {
 }
 
 // Open 打开已存的 tarball。
-func (b *Blobs) Open(key string) (*os.File, error) {
+func (b *Blobs) Open(key string) (BlobFile, error) {
 	if !blobKey.MatchString(key) {
 		return nil, fmt.Errorf("Invalid blob key %q", key)
+	}
+	if b.remote != nil {
+		return b.remote.open(context.Background(), key)
 	}
 	return os.Open(b.path(key))
 }
@@ -193,6 +232,9 @@ func (b *Blobs) Open(key string) (*os.File, error) {
 func (b *Blobs) Has(key string) bool {
 	if !blobKey.MatchString(key) {
 		return false
+	}
+	if b.remote != nil {
+		return b.remote.has(context.Background(), key)
 	}
 	_, err := os.Stat(b.path(key))
 	return err == nil

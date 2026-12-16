@@ -19,6 +19,7 @@ import (
 	"github.com/hikariming/dsh-ee/server/internal/extension"
 	"github.com/hikariming/dsh-ee/server/internal/kb"
 	"github.com/hikariming/dsh-ee/server/internal/lease"
+	"github.com/hikariming/dsh-ee/server/internal/registry"
 	"github.com/hikariming/dsh-ee/server/internal/secret"
 	"github.com/hikariming/dsh-ee/server/internal/store"
 	"github.com/hikariming/dsh-ee/server/internal/webui"
@@ -69,6 +70,21 @@ func run(log *slog.Logger) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	var s3Blobs *registry.Blobs
+	if cfg.S3Bucket != "" {
+		s3Blobs, err = registry.NewS3Blobs(ctx, registry.S3Config{
+			Endpoint:  cfg.S3Endpoint,
+			Bucket:    cfg.S3Bucket,
+			Region:    cfg.S3Region,
+			Prefix:    cfg.S3Prefix,
+			AccessKey: cfg.S3AccessKey,
+			SecretKey: cfg.S3SecretKey,
+		})
+		if err != nil {
+			return fmt.Errorf("初始化对象存储: %w", err)
+		}
+		log.Info("npm blob 对象存储已启用", "bucket", cfg.S3Bucket, "region", cfg.S3Region, "prefix", cfg.S3Prefix)
+	}
 
 	st, err := openStore(ctx, cfg, log)
 	if err != nil {
@@ -176,6 +192,7 @@ func run(log *slog.Logger) error {
 		InitCode:       initCode,
 		Web:            webui.Handler(),
 		DataDir:        cfg.DataDir,
+		Blobs:          s3Blobs,
 		Runtime:        cfg.Runtime,
 		PublicURL:      cfg.PublicURL,
 		TrustedProxies: cfg.TrustedProxies,

@@ -4,6 +4,7 @@ import (
 	"encoding/base64"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -27,6 +28,51 @@ func TestLoginIPLimitDefaults(t *testing.T) {
 	}
 	if c.Metrics {
 		t.Fatal("metrics 默认应关闭")
+	}
+}
+
+func TestBlobS3Config(t *testing.T) {
+	setRequiredEnv(t)
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.S3Bucket != "" || c.S3Endpoint != "" || c.S3Region != "us-east-1" || c.S3Prefix != "blobs/" {
+		t.Fatalf("对象存储默认值不对：%+v", c)
+	}
+	t.Setenv("DSH_EE_S3_ENDPOINT", "http://minio:9000")
+	t.Setenv("DSH_EE_S3_BUCKET", "dsh-ee")
+	t.Setenv("DSH_EE_S3_REGION", "cn-east-1")
+	t.Setenv("DSH_EE_S3_PREFIX", "/tenant-a/blobs")
+	t.Setenv("DSH_EE_S3_ACCESS_KEY", "access")
+	t.Setenv("DSH_EE_S3_SECRET_KEY", "secret")
+	c, err = Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.S3Endpoint != "http://minio:9000" || c.S3Bucket != "dsh-ee" || c.S3Region != "cn-east-1" ||
+		c.S3Prefix != "tenant-a/blobs" || c.S3AccessKey != "access" || c.S3SecretKey != "secret" {
+		t.Fatalf("对象存储配置不对：%+v", c)
+	}
+}
+
+func TestBlobS3ConfigInvalid(t *testing.T) {
+	cases := []map[string]string{
+		{"DSH_EE_S3_BUCKET": "dsh-ee"},
+		{"DSH_EE_S3_ENDPOINT": "http://minio:9000", "DSH_EE_S3_BUCKET": "dsh-ee"},
+		{"DSH_EE_S3_ENDPOINT": "http://minio:9000", "DSH_EE_S3_BUCKET": "dsh-ee", "DSH_EE_S3_ACCESS_KEY": "access"},
+		{"DSH_EE_S3_BUCKET": "dsh-ee", "DSH_EE_S3_ACCESS_KEY": "access", "DSH_EE_S3_SECRET_KEY": "secret"},
+	}
+	for i, envs := range cases {
+		t.Run(strconv.Itoa(i), func(t *testing.T) {
+			setRequiredEnv(t)
+			for k, v := range envs {
+				t.Setenv(k, v)
+			}
+			if _, err := Load(); err == nil {
+				t.Fatalf("不完整的对象存储配置应报错：%v", envs)
+			}
+		})
 	}
 }
 
