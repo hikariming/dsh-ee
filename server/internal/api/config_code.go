@@ -276,6 +276,9 @@ func (s *Server) planConfig(ctx context.Context, next *configDoc) (*planResult, 
 			if old.Access != f.Access {
 				res.Changes = append(res.Changes, fmt.Sprintf("字段 %s「用于访问控制」：%v → %v", k, old.Access, f.Access))
 			}
+			if old.Sensitive != f.Sensitive {
+				res.Changes = append(res.Changes, fmt.Sprintf("字段 %s「敏感字段」：%v → %v", k, old.Sensitive, f.Sensitive))
+			}
 			if old.Label != f.Label {
 				res.Changes = append(res.Changes, "字段 "+k+" 改名为 "+f.Label)
 			}

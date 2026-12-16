@@ -451,6 +451,7 @@ export function InstallExtensionButton() {
                             <li key={f.object + f.key}>
                               <span className="font-mono text-xs">{f.key}</span> · {t(`fieldsAdmin.object.${f.object}` as never)} · {t(`fieldsAdmin.type.${f.type}` as never)}
                               {f.access && ` · ${t("objectFields.accessBadge")}`}
+                              {f.sensitive && ` · ${t("objectFields.sensitiveBadge")}`}
                             </li>
                           ))}
                         </ul>

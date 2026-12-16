@@ -43,6 +43,7 @@ export interface AccessField {
   type: FieldType;
   options: string[] | null;
   access: boolean;
+  sensitive?: boolean;
   source?: string;
 }
 
@@ -67,6 +68,7 @@ export interface AccessRule {
 export interface ObjectFieldView extends AccessField {
   value: unknown;
   editable: boolean;
+  redacted?: boolean;
 }
 
 export interface FieldSyncMapping {
@@ -261,7 +263,7 @@ export const extApi = {
   // 字段与规则
   fields: () => request<{ fields: FieldItem[]; rules: AccessRule[]; builtins: string[] }>("GET", "/api/admin/fields"),
   createField: (f: AccessField) => request<AccessField>("POST", "/api/admin/fields", f),
-  patchField: (id: number, p: { label?: string; options?: string[]; access?: boolean }) => request<AccessField>("PATCH", `/api/admin/fields/${id}`, p),
+  patchField: (id: number, p: { label?: string; options?: string[]; access?: boolean; sensitive?: boolean }) => request<AccessField>("PATCH", `/api/admin/fields/${id}`, p),
   deleteField: (id: number) => request<void>("DELETE", `/api/admin/fields/${id}`),
   createRule: (r: AccessRule) => request<AccessRule>("POST", "/api/admin/access-rules", r),
   updateRule: (id: number, r: AccessRule) => request<AccessRule>("PUT", `/api/admin/access-rules/${id}`, r),

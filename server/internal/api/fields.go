@@ -252,11 +252,11 @@ func (s *Server) handleCreateField(w http.ResponseWriter, r *http.Request) {
 		s.internalErr(w, r, err)
 		return
 	}
-	s.audit(r, auditFieldCreate, f.Object+"."+f.Key, map[string]any{"type": f.Type, "access": f.Access})
+	s.audit(r, auditFieldCreate, f.Object+"."+f.Key, map[string]any{"type": f.Type, "access": f.Access, "sensitive": f.Sensitive})
 	writeJSON(w, http.StatusCreated, f)
 }
 
-// PATCH /api/admin/fields/{id} {label, options, access}：类型和键定了不能改；被规则用到的字段不能关掉访问控制、不能删选项。
+// PATCH /api/admin/fields/{id} {label, options, access, sensitive}：类型和键定了不能改；被规则用到的字段不能关掉访问控制、不能删选项。
 func (s *Server) handlePatchField(w http.ResponseWriter, r *http.Request) {
 	if !s.guardDual(w, r) {
 		return
@@ -275,9 +275,10 @@ func (s *Server) handlePatchField(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req struct {
-		Label   *string   `json:"label"`
-		Options *[]string `json:"options"`
-		Access  *bool     `json:"access"`
+		Label     *string   `json:"label"`
+		Options   *[]string `json:"options"`
+		Access    *bool     `json:"access"`
+		Sensitive *bool     `json:"sensitive"`
 	}
 	if !readJSON(w, r, &req) {
 		return
@@ -291,6 +292,9 @@ func (s *Server) handlePatchField(w http.ResponseWriter, r *http.Request) {
 	}
 	if req.Access != nil {
 		f.Access = *req.Access
+	}
+	if req.Sensitive != nil {
+		f.Sensitive = *req.Sensitive
 	}
 	if msg := access.ValidateField(&f); msg != "" {
 		writeErr(w, http.StatusBadRequest, msg)
@@ -321,7 +325,7 @@ func (s *Server) handlePatchField(w http.ResponseWriter, r *http.Request) {
 		s.internalErr(w, r, err)
 		return
 	}
-	s.audit(r, auditFieldUpdate, f.Object+"."+f.Key, map[string]any{"options": f.Options, "access": f.Access})
+	s.audit(r, auditFieldUpdate, f.Object+"."+f.Key, map[string]any{"options": f.Options, "access": f.Access, "sensitive": f.Sensitive})
 	writeJSON(w, http.StatusOK, f)
 }
 
@@ -470,6 +474,8 @@ func (s *Server) handleDeleteRule(w http.ResponseWriter, r *http.Request) {
 type objectFieldView struct {
 	access.Field
 	Value any `json:"value"`
+	// Redacted 表示值是敏感字段，当前查看者没有 fields.manage，拿不到原文
+	Redacted bool `json:"redacted,omitempty"`
 	// 当前这个人能不能改
 	Editable bool `json:"editable"`
 }
@@ -485,7 +491,17 @@ func (s *Server) objectFieldViews(ctx context.Context, c *access.Config, object 
 		if f.Object != object {
 			continue
 		}
-		out = append(out, objectFieldView{Field: f, Value: vals[f.Key], Editable: canManage || (canEdit && !f.Access)})
+		value := vals[f.Key]
+		redacted := f.Sensitive && !canManage && value != nil
+		if redacted {
+			value = nil
+		}
+		out = append(out, objectFieldView{
+			Field:    f,
+			Value:    value,
+			Redacted: redacted,
+			Editable: canManage || (canEdit && !f.Access && !f.Sensitive),
+		})
 	}
 	return out, nil
 }
@@ -598,6 +614,10 @@ func (s *Server) handleSetObjectFields(w http.ResponseWriter, r *http.Request) {
 			writeErr(w, http.StatusForbidden, "「"+f.Label+"」用于访问控制，只有有「管理字段和访问规则」权限的人能改")
 			return
 		}
+		if f.Sensitive && !canManage {
+			writeErr(w, http.StatusForbidden, "「"+f.Label+"」是敏感字段，只有有「管理字段和访问规则」权限的人能改")
+			return
+		}
 		if !f.Access && !canEdit && !canManage {
 			writeErr(w, http.StatusForbidden, "你不能改这个对象的字段")
 			return
@@ -614,7 +634,11 @@ func (s *Server) handleSetObjectFields(w http.ResponseWriter, r *http.Request) {
 			s.internalErr(w, r, err)
 			return
 		}
-		s.audit(r, auditFieldValue, fmt.Sprintf("%s:%d", object, id), map[string]any{"field": ch.f.Key, "value": ch.v, "access": ch.f.Access})
+		detail := map[string]any{"field": ch.f.Key, "value": ch.v, "access": ch.f.Access, "sensitive": ch.f.Sensitive}
+		if ch.f.Sensitive {
+			detail["value"] = "[redacted]"
+		}
+		s.audit(r, auditFieldValue, fmt.Sprintf("%s:%d", object, id), detail)
 	}
 	s.hub.notify()
 	views, err := s.objectFieldViews(r.Context(), c, object, id, canEdit, canManage)
@@ -698,6 +722,39 @@ func (s *Server) explainAccess(ctx context.Context, c *access.Config, u *store.U
 	return ok, steps, nil
 }
 
+// redactSensitiveSteps 在调用者没有 fields.manage 时，把涉及敏感字段的规则判断值从 explain/simulate 里去掉。
+// 规则名重复时只要有一条用到敏感字段就脱敏，宁可少展示也不泄漏。
+func redactSensitiveSteps(c *access.Config, steps []explainStep, canManage bool) {
+	if canManage {
+		return
+	}
+	for i := range steps {
+		st := steps[i].Step
+		if st == nil {
+			continue
+		}
+		sensitive := false
+		for _, r := range c.Rules {
+			if r.Name != st.Rule {
+				continue
+			}
+			if f := c.Field(access.ObjectUser, r.UserField); f != nil && f.Sensitive {
+				sensitive = true
+				break
+			}
+			if f := c.Field(access.ObjectDocument, r.DocField); f != nil && f.Sensitive {
+				sensitive = true
+				break
+			}
+		}
+		if sensitive {
+			st.UserValue = nil
+			st.DocValue = nil
+			st.Reason = "规则涉及敏感字段，值已脱敏"
+		}
+	}
+}
+
 // prepareConfig 检查一份试算用的配置：字段要合法，规则要对得上字段。字段的 id 按键对上现有的（值是按 id 存的）。
 func (s *Server) prepareConfig(ctx context.Context, c *access.Config) (*access.Config, string) {
 	if c == nil {
@@ -755,6 +812,7 @@ func (s *Server) handleExplain(w http.ResponseWriter, r *http.Request) {
 		s.internalErr(w, r, err)
 		return
 	}
+	redactSensitiveSteps(c, steps, viewerOf(r).access.Has(rbac.FieldsManage))
 	writeJSON(w, http.StatusOK, map[string]any{"allowed": ok, "user": u.Username, "doc": d.ID, "title": d.Title, "steps": steps})
 }
 
@@ -836,6 +894,7 @@ func (s *Server) handleSimulate(w http.ResponseWriter, r *http.Request) {
 				s.internalErr(w, r, err)
 				return
 			}
+			redactSensitiveSteps(c, steps, viewerOf(r).access.Has(rbac.FieldsManage))
 			ce := cell{Doc: d.ID, Title: d.Title, Allowed: ok}
 			if !ok {
 				for _, st := range steps {
@@ -872,7 +931,7 @@ func (s *Server) installExtFields(ctx context.Context, m *extension.Manifest, by
 		if slices.ContainsFunc(existing, func(f access.Field) bool { return f.Object == ef.Object && f.Key == key }) {
 			continue
 		}
-		f := access.Field{Object: ef.Object, Key: key, Label: ef.Label.Any(), Type: ef.Type, Options: ef.Options, Access: ef.Access, Source: m.ID}
+		f := access.Field{Object: ef.Object, Key: key, Label: ef.Label.Any(), Type: ef.Type, Options: ef.Options, Access: ef.Access, Sensitive: ef.Sensitive, Source: m.ID}
 		if msg := access.ValidateField(&f); msg != "" {
 			return created, fmt.Errorf("扩展的字段 %s：%s", ef.Key, msg)
 		}

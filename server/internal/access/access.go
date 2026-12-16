@@ -47,6 +47,8 @@ type Field struct {
 	Options []string `json:"options" yaml:"options,omitempty"`
 	// 用于访问控制：只有有「管理字段和规则」权限的人能改它的值
 	Access bool `json:"access" yaml:"access,omitempty"`
+	// 敏感字段：值只对字段管理员显示，只有字段管理员能改；审计里的值脱敏
+	Sensitive bool `json:"sensitive,omitempty" yaml:"sensitive,omitempty"`
 	// 哪个扩展带进来的；手工建的是空
 	Source string `json:"source,omitempty" yaml:"source,omitempty"`
 }

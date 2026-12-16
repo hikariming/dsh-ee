@@ -78,6 +78,8 @@ export default {
     "optionsHint": "Una por línea; los campos de nivel se escriben de menor a mayor",
     "access": "Usar para control de acceso",
     "accessHint": "Solo administradores de campos pueden editar; se auditan los cambios.",
+    "sensitive": "Campo sensible",
+    "sensitiveHint": "Solo los administradores de campos pueden ver o cambiar el valor; los valores de auditoría se redactan",
     "source": "De la extensión {{source}}",
     "values": "{{count}} objetos con valor",
     "usedBy": "Usado por la regla «{{rules}}»",
@@ -197,6 +199,8 @@ export default {
     "save": "Guardar campos",
     "saved": "Guardado",
     "accessBadge": "Control de acceso",
+    "sensitiveBadge": "Sensible",
+    "redacted": "Redactado; visible solo para administradores de campos",
     "readOnly": "Solo puede modificarlo quien gestiona los campos",
     "none": "Sin valor"
   },

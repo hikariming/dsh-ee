@@ -148,6 +148,8 @@ type Field struct {
 	Options []string `json:"options,omitempty"`
 	// 用于访问控制
 	Access bool `json:"access,omitempty"`
+	// 敏感字段：值脱敏展示，只有字段管理员能看和改
+	Sensitive bool `json:"sensitive,omitempty"`
 }
 
 // ConfigField 是管理员安装时填的一项配置。

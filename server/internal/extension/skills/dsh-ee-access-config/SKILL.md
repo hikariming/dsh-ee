@@ -43,7 +43,7 @@ dsh-ee config export > access.yaml
 
 ## 3. 改配置
 
-- **字段**：`object` 是 `document` / `kbase` / `user`；`type` 是 `text` / `number` / `date` / `select` / `tags` / `level`。`level` 的 `options` 从低到高写。用于访问控制的字段写 `access: true`。字段的类型和键定了就不能改，要换类型就新建一个字段。
+- **字段**：`object` 是 `document` / `kbase` / `user`；`type` 是 `text` / `number` / `date` / `select` / `tags` / `level`。`level` 的 `options` 从低到高写。用于访问控制的字段写 `access: true`；值需要脱敏的字段写 `sensitive: true`（非字段管理员只能看到空值和脱敏标记，不能改；审计里的值脱敏）。字段的类型和键定了就不能改，要换类型就新建一个字段。
 - **规则**：只会在知识库原有权限之上**再收紧**，不会放宽。`op` 三选一：
   - `level_gte`：用户的等级 ≥ 文档的等级（`user_field`、`doc_field` 都是 `level` 字段，选项要一致）；
   - `intersects`：文档的值和用户的值至少有一个相同（比如项目）；

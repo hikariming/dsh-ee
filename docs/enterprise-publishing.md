@@ -71,7 +71,7 @@
 | `upstream.manage` | 超级管理员 | 上游预载的在线同步与离线导入 |
 | `connections.manage` | 超级管理员 | 企业连接与扩展的安装 / 升级 / 卸载、凭据 |
 | `distribution.manage` | 超级管理员 | DSH 本体的分发 |
-| `fields.manage` | 超级管理员 | 扩展字段、访问规则、用于访问控制的字段值 |
+| `fields.manage` | 超级管理员 | 扩展字段、访问规则、用于访问控制的字段值、敏感字段值 |
 | `audit.view` | 超级管理员 | 审计日志（发布、审核、权限、设置等操作） |
 | `keys.manage` / `quotas.manage` | 超级管理员 | 令牌与额度 |
 

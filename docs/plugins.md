@@ -213,7 +213,7 @@ acme-hr/
 - `config`：管理员填的配置，字段类型参照 Dify 的 `credentials_schema`：`text`、`secret`、`url`、`select`、`boolean`、`kb`（选一个知识库）、`app`（选一个应用）。`"options": "dynamic"` 表示选项由扩展的 `options` 接口给出。
 - `tools`：服务扩展的工具同时在 MCP 里有定义；清单里的这份是给管理员看、给权限和审批用的。两边不一致时以清单为准，并在健康检查里报警。声明式扩展的 `tools` 写对 OpenAPI 接口的补充（`readOnly`、`fill`、保留字段）。
 - **`readOnly`**：只读的工具才标 `"readOnly": true`，**没标的一律当写操作**（§7.5）。这和现有连接的 `ReadOnly` 字段是同一个意思：MCP 工具取 `readOnlyHint`，OpenAPI 接口只有 GET 算只读，写操作导入时默认不启用。漏标的后果是多确认一次，不会是少确认一次。
-- `fields`：扩展要加的扩展字段和建议的访问规则，比如项目系统的扩展带一个「项目」字段。安装时管理员确认，字段名带扩展前缀。详见 [access-control.md](./access-control.md) §6.0。
+- `fields`：扩展要加的扩展字段（含 `access` / `sensitive` 标记）和建议的访问规则，比如项目系统的扩展带一个「项目」字段。安装时管理员确认，字段名带扩展前缀。详见 [access-control.md](./access-control.md) §6.0。
 - 显示给人看的字段可以写字符串，也可以写 `{zh, en}`。
 
 ### 5.3 扩展反过来调 dsh-ee 的权限
@@ -674,4 +674,3 @@ extensions/
 - roadmap 阶段 D（v0.2 飞书）不变，第 1 批和它并行。
 - roadmap 阶段 E（v0.3 插件系统与多 Agent）由本文第 2 批细化。roadmap 里列的插件类型和这里的扩展点是对应的：业务系统 → 连接器；登录与组织同步 → 组织同步；通知渠道与事件 → 通知、事件；权限策略 → 权限策略；Agent 适配器 → Agent 适配器；文档解析 / OCR 仍按 roadmap 阶段 F 做成外部 HTTP 服务，不走扩展。
 - roadmap 里「写操作的审批卡在 L1 下需要服务端兜底」就是 §7.5 的服务端确认。
-

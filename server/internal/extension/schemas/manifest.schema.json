@@ -198,7 +198,8 @@
           "type": { "enum": ["text", "number", "date", "select", "tags", "level"], "description": "level is an ordered level" },
           "label": { "$ref": "#/$defs/text" },
           "options": { "type": "array", "items": { "type": "string" }, "description": "Options for select / tags; levels from low to high for level" },
-          "access": { "type": "boolean", "description": "Used for access control: only select / tags / level" }
+          "access": { "type": "boolean", "description": "Used for access control: only select / tags / level" },
+          "sensitive": { "type": "boolean", "description": "Sensitive field: values are redacted for users without fields.manage and audit values are redacted" }
         }
       }
     },

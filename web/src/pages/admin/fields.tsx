@@ -118,7 +118,7 @@ function FieldForm({ onDone, onCancel }: { onDone: () => void; onCancel: () => v
   const { t } = useTranslation();
   const { notify } = useStore();
   const { busy, run } = useAction();
-  const [f, setF] = useState<AccessField>({ object: "document", key: "", label: "", type: "select", options: [], access: true });
+  const [f, setF] = useState<AccessField>({ object: "document", key: "", label: "", type: "select", options: [], access: true, sensitive: false });
   const [opts, setOpts] = useState("");
   const withOptions = f.type === "select" || f.type === "tags" || f.type === "level";
   const save = async () => {
@@ -158,6 +158,9 @@ function FieldForm({ onDone, onCancel }: { onDone: () => void; onCancel: () => v
         <div className="sm:col-span-2">
           <ToggleRow label={t("fieldsAdmin.access")} desc={t("fieldsAdmin.accessHint")} checked={f.access} onChange={(v) => setF({ ...f, access: v })} />
         </div>
+        <div className="sm:col-span-2">
+          <ToggleRow label={t("fieldsAdmin.sensitive")} desc={t("fieldsAdmin.sensitiveHint")} checked={!!f.sensitive} onChange={(v) => setF({ ...f, sensitive: v })} />
+        </div>
       </div>
       <div className="mt-4 flex justify-end gap-2">
         <Button variant="secondary" onClick={onCancel}>
@@ -179,8 +182,9 @@ function FieldRow({ f, reload }: { f: FieldItem; reload: () => void }) {
   const [editing, setEditing] = useState(false);
   const [label, setLabel] = useState(f.label);
   const [opts, setOpts] = useState((f.options ?? []).join("\n"));
+  const [sensitive, setSensitive] = useState(!!f.sensitive);
   const withOptions = f.type === "select" || f.type === "tags" || f.type === "level";
-  const patch = async (p: { label?: string; options?: string[]; access?: boolean }) => {
+  const patch = async (p: { label?: string; options?: string[]; access?: boolean; sensitive?: boolean }) => {
     const r = await run(() => extApi.patchField(f.id!, p));
     notify(r.ok ? t("fieldsAdmin.saved") : r.error);
     if (r.ok) {
@@ -195,6 +199,7 @@ function FieldRow({ f, reload }: { f: FieldItem; reload: () => void }) {
         <span className="font-mono text-xs text-neutral-500">{f.key}</span>
         <Badge>{t(`fieldsAdmin.type.${f.type}`)}</Badge>
         {f.access && <Badge tone="amber">{t("objectFields.accessBadge")}</Badge>}
+        {f.sensitive && <Badge tone="red">{t("objectFields.sensitiveBadge")}</Badge>}
         {f.source && <Badge tone="brand">{t("fieldsAdmin.source", { source: f.source })}</Badge>}
         <span className="ml-auto flex items-center gap-2">
           <Toggle checked={f.access} disabled={busy} onChange={(v) => void patch({ access: v })} />
@@ -232,8 +237,11 @@ function FieldRow({ f, reload }: { f: FieldItem; reload: () => void }) {
               <textarea className={textareaCls} rows={4} value={opts} onChange={(e) => setOpts(e.target.value)} />
             </Field>
           )}
+          <div className="sm:col-span-2">
+            <ToggleRow label={t("fieldsAdmin.sensitive")} desc={t("fieldsAdmin.sensitiveHint")} checked={sensitive} onChange={setSensitive} />
+          </div>
           <div className="flex gap-2 sm:col-span-2">
-            <Button size="sm" disabled={busy} onClick={() => void patch({ label: label.trim(), ...(withOptions ? { options: lines(opts) } : {}) })}>
+            <Button size="sm" disabled={busy} onClick={() => void patch({ label: label.trim(), sensitive, ...(withOptions ? { options: lines(opts) } : {}) })}>
               {t("common.save")}
             </Button>
             <Button size="sm" variant="secondary" onClick={() => setEditing(false)}>

@@ -57,8 +57,11 @@ export function ObjectFields({ object, id, compact, showEmpty }: { object: Field
             <span className="mb-1 flex items-center gap-1.5 text-neutral-600">
               {f.label}
               {f.access && <Badge tone="amber">{t("objectFields.accessBadge")}</Badge>}
+              {f.sensitive && <Badge tone="red">{t("objectFields.sensitiveBadge")}</Badge>}
             </span>
-            {f.type === "tags" ? (
+            {f.redacted ? (
+              <span className="block rounded-md border border-neutral-200 bg-neutral-50 px-3 py-2 text-neutral-500">{t("objectFields.redacted")}</span>
+            ) : f.type === "tags" ? (
               <div className="flex flex-wrap gap-x-4 gap-y-1">
                 {opts.map((o) => {
                   const on = (v as string[]).includes(o);
