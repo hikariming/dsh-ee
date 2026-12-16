@@ -65,7 +65,8 @@ type AuditFilter struct {
 	Until time.Time
 }
 
-func (s *Store) ListAudit(ctx context.Context, f AuditFilter) ([]*AuditLog, error) {
+// auditWhere 构造列表与导出共用的筛选条件。
+func auditWhere(f AuditFilter) (string, []any) {
 	where := []string{"1 = 1"}
 	var args []any
 	if f.Before > 0 {
@@ -102,43 +103,89 @@ func (s *Store) ListAudit(ctx context.Context, f AuditFilter) ([]*AuditLog, erro
 		where = append(where, "a.created_at < ?")
 		args = append(args, f.Until)
 	}
+	return strings.Join(where, " AND "), args
+}
+
+// auditRows 按筛选条件查出审计记录；ascending 只用于导出时的稳定顺序。
+func (s *Store) auditRows(ctx context.Context, f AuditFilter, ascending bool, limit int) (*sql.Rows, error) {
+	where, args := auditWhere(f)
+	order := "DESC"
+	if ascending {
+		order = "ASC"
+	}
+	query := `SELECT a.id, a.actor_id, a.actor_name, a.action, a.target, a.detail, a.ip, a.via, a.token_id, a.client, a.created_at,
+		        COALESCE(u.display_name, ''), COALESCE(u.department, '')
+		 FROM audit_logs a LEFT JOIN users u ON u.id = a.actor_id
+		 WHERE ` + where + `
+		 ORDER BY a.id ` + order
+	if limit > 0 {
+		query += ` LIMIT ?`
+		args = append(args, limit)
+	}
+	return s.db.QueryContext(ctx, query, args...)
+}
+
+func scanAudit(rows *sql.Rows) (*AuditLog, error) {
+	var a AuditLog
+	var actor, tokenID sql.NullInt64
+	var detail sql.NullString
+	if err := rows.Scan(&a.ID, &actor, &a.ActorName, &a.Action, &a.Target, &detail, &a.IP, &a.Via, &tokenID, &a.Client, &a.CreatedAt,
+		&a.ActorDisplayName, &a.ActorDepartment); err != nil {
+		return nil, err
+	}
+	if actor.Valid {
+		v := actor.Int64
+		a.ActorID = &v
+	}
+	if tokenID.Valid {
+		a.TokenID = &tokenID.Int64
+	}
+	if detail.Valid && detail.String != "" {
+		_ = json.Unmarshal([]byte(detail.String), &a.Detail)
+	}
+	return &a, nil
+}
+
+func (s *Store) ListAudit(ctx context.Context, f AuditFilter) ([]*AuditLog, error) {
 	limit := f.Limit
 	if limit <= 0 || limit > 200 {
 		limit = 50
 	}
-	args = append(args, limit)
-	rows, err := s.db.QueryContext(ctx,
-		`SELECT a.id, a.actor_id, a.actor_name, a.action, a.target, a.detail, a.ip, a.via, a.token_id, a.client, a.created_at,
-		        COALESCE(u.display_name, ''), COALESCE(u.department, '')
-		 FROM audit_logs a LEFT JOIN users u ON u.id = a.actor_id
-		 WHERE `+strings.Join(where, " AND ")+`
-		 ORDER BY a.id DESC LIMIT ?`, args...)
+	rows, err := s.auditRows(ctx, f, false, limit)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	out := []*AuditLog{}
 	for rows.Next() {
-		var a AuditLog
-		var actor, tokenID sql.NullInt64
-		var detail sql.NullString
-		if err := rows.Scan(&a.ID, &actor, &a.ActorName, &a.Action, &a.Target, &detail, &a.IP, &a.Via, &tokenID, &a.Client, &a.CreatedAt,
-			&a.ActorDisplayName, &a.ActorDepartment); err != nil {
+		a, err := scanAudit(rows)
+		if err != nil {
 			return nil, err
 		}
-		if actor.Valid {
-			v := actor.Int64
-			a.ActorID = &v
-		}
-		if tokenID.Valid {
-			a.TokenID = &tokenID.Int64
-		}
-		if detail.Valid && detail.String != "" {
-			_ = json.Unmarshal([]byte(detail.String), &a.Detail)
-		}
-		out = append(out, &a)
+		out = append(out, a)
 	}
 	return out, rows.Err()
+}
+
+// ExportAudit 按 id 升序逐条读取命中的审计记录；fn 返回错误即停止。
+// 分页参数 Before / Limit 对导出无效，时间范围请用 Since / Until。
+func (s *Store) ExportAudit(ctx context.Context, f AuditFilter, fn func(*AuditLog) error) error {
+	f.Before, f.Limit = 0, 0
+	rows, err := s.auditRows(ctx, f, true, 0)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		a, err := scanAudit(rows)
+		if err != nil {
+			return err
+		}
+		if err := fn(a); err != nil {
+			return err
+		}
+	}
+	return rows.Err()
 }
 
 // escapeLike 转义 LIKE 里的通配符（MySQL 默认转义符是反斜杠）。

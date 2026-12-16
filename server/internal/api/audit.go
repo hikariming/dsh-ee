@@ -1,7 +1,11 @@
 package api
 
 import (
+	"bufio"
 	"context"
+	"encoding/csv"
+	"encoding/json"
+	"fmt"
 	"net/http"
 	"strconv"
 	"strings"
@@ -15,6 +19,8 @@ const (
 	auditLogin          = "auth.login"
 	auditLoginFailed    = "auth.login_failed"
 	auditPasswordChange = "auth.password_change"
+	// 管理员导出审计记录：导出本身也属于审计动作，便于事后回答「谁在何时导出了什么范围」。
+	auditExport = "audit.export"
 
 	// 跨站嵌入 v1（embed.go）：签发一次性 code、撤销 ee_emb_ 会话、拒绝来源/应用等
 	auditEmbedCreate = "embed.session_create"
@@ -193,8 +199,8 @@ func (s *Server) auditSystem(ctx context.Context, action, target string, detail 
 	}
 }
 
-// GET /api/admin/audit?before=&limit=&action=&actor=&q=&since=&until=
-func (s *Server) handleListAudit(w http.ResponseWriter, r *http.Request) {
+// parseAuditFilter 解析列表与导出共用的筛选参数。
+func parseAuditFilter(r *http.Request) (store.AuditFilter, error) {
 	q := r.URL.Query()
 	f := store.AuditFilter{
 		Action: strings.TrimSpace(q.Get("action")),
@@ -208,8 +214,7 @@ func (s *Server) handleListAudit(w http.ResponseWriter, r *http.Request) {
 		if v := q.Get(key); v != "" {
 			t, err := time.Parse(time.RFC3339, v)
 			if err != nil {
-				writeErr(w, http.StatusBadRequest, key+" 必须是 RFC 3339 时间")
-				return
+				return f, fmt.Errorf("%s 必须是 RFC 3339 时间", key)
 			}
 			*dst = t.UTC()
 		}
@@ -217,10 +222,132 @@ func (s *Server) handleListAudit(w http.ResponseWriter, r *http.Request) {
 	if q := []rune(f.Query); len(q) > 100 {
 		f.Query = string(q[:100])
 	}
+	return f, nil
+}
+
+// GET /api/admin/audit?before=&limit=&action=&actor=&q=&since=&until=
+func (s *Server) handleListAudit(w http.ResponseWriter, r *http.Request) {
+	f, err := parseAuditFilter(r)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
 	logs, err := s.store.ListAudit(r.Context(), f)
 	if err != nil {
 		s.internalErr(w, r, err)
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]any{"logs": logs})
+}
+
+func auditIDString(v *int64) string {
+	if v == nil {
+		return ""
+	}
+	return strconv.FormatInt(*v, 10)
+}
+
+func auditCSVRow(a *store.AuditLog) []string {
+	detail := ""
+	if len(a.Detail) > 0 {
+		if b, err := json.Marshal(a.Detail); err == nil {
+			detail = string(b)
+		}
+	}
+	return []string{
+		strconv.FormatInt(a.ID, 10),
+		a.CreatedAt.UTC().Format(time.RFC3339Nano),
+		auditIDString(a.ActorID),
+		csvCell(a.ActorName),
+		csvCell(a.ActorDisplayName),
+		csvCell(a.ActorDepartment),
+		csvCell(a.Action),
+		csvCell(a.Target),
+		csvCell(a.Via),
+		auditIDString(a.TokenID),
+		csvCell(a.Client),
+		csvCell(a.IP),
+		csvCell(detail),
+	}
+}
+
+// GET /api/admin/audit/export?format=csv|jsonl&<与列表相同的筛选条件>
+// 按 id 升序导出全部命中记录。分页参数不生效，时间范围请用 since / until。
+func (s *Server) handleExportAudit(w http.ResponseWriter, r *http.Request) {
+	f, err := parseAuditFilter(r)
+	if err != nil {
+		writeErr(w, http.StatusBadRequest, err.Error())
+		return
+	}
+	format := strings.ToLower(strings.TrimSpace(r.URL.Query().Get("format")))
+	if format == "" {
+		format = "csv"
+	}
+	if format != "csv" && format != "jsonl" {
+		writeErr(w, http.StatusBadRequest, "format 只能是 csv 或 jsonl")
+		return
+	}
+	f.Before, f.Limit = 0, 0
+
+	stamp := time.Now().UTC().Format("20060102-150405")
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Content-Disposition", fmt.Sprintf(`attachment; filename="audit-%s.%s"`, stamp, format))
+
+	count := 0
+	var exportErr error
+	switch format {
+	case "csv":
+		w.Header().Set("Content-Type", "text/csv; charset=utf-8")
+		// 带 BOM，Excel 打开中文不乱码。
+		_, _ = w.Write([]byte("\xEF\xBB\xBF"))
+		cw := csv.NewWriter(w)
+		_ = cw.Write([]string{"id", "created_at", "actor_id", "actor_name", "actor_display_name", "actor_department", "action", "target", "via", "token_id", "client", "ip", "detail"})
+		exportErr = s.store.ExportAudit(r.Context(), f, func(a *store.AuditLog) error {
+			if err := cw.Write(auditCSVRow(a)); err != nil {
+				return err
+			}
+			count++
+			return nil
+		})
+		cw.Flush()
+		if exportErr == nil {
+			exportErr = cw.Error()
+		}
+	case "jsonl":
+		w.Header().Set("Content-Type", "application/x-ndjson; charset=utf-8")
+		bw := bufio.NewWriter(w)
+		enc := json.NewEncoder(bw)
+		exportErr = s.store.ExportAudit(r.Context(), f, func(a *store.AuditLog) error {
+			if err := enc.Encode(a); err != nil {
+				return err
+			}
+			count++
+			return nil
+		})
+		if flushErr := bw.Flush(); exportErr == nil {
+			exportErr = flushErr
+		}
+	}
+
+	detail := map[string]any{"format": format, "count": count}
+	if f.Action != "" {
+		detail["action"] = f.Action
+	}
+	if f.Via != "" {
+		detail["via"] = f.Via
+	}
+	if !f.Since.IsZero() {
+		detail["since"] = f.Since.Format(time.RFC3339)
+	}
+	if !f.Until.IsZero() {
+		detail["until"] = f.Until.Format(time.RFC3339)
+	}
+	if exportErr != nil {
+		s.log.Warn("导出审计日志失败", "format", format, "err", exportErr)
+		detail["error"] = exportErr.Error()
+		s.audit(r, auditExport, "audit", detail)
+		return
+	}
+	s.audit(r, auditExport, "audit", detail)
 }

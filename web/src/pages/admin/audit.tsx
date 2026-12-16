@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { api, formatTime, type AuditLog } from "../../lib/api";
 import { AUDIT_CATEGORIES, auditAction, auditActor, auditDetail, auditTone } from "../../lib/audit";
-import { Badge, Button, Card, cx, inputBase, PageHeader, Empty } from "../../components/ui";
+import { Badge, Button, buttonCls, Card, cx, inputBase, PageHeader, Empty } from "../../components/ui";
 import { Combobox } from "../../components/pickers";
 import { LoadState } from "../../components/api-ui";
 
@@ -46,9 +46,31 @@ export default function AdminAudit() {
   );
   useEffect(() => load(), [load]);
 
+  const exportHref = (format: "csv" | "jsonl") => {
+    const params = new URLSearchParams();
+    if (category) params.set("action", `${category}.`);
+    if (via) params.set("via", via);
+    if (q) params.set("q", q);
+    params.set("format", format);
+    return `/api/admin/audit/export?${params.toString()}`;
+  };
+
   return (
     <div>
-      <PageHeader title={t("auditLog.title")} desc={t("auditLog.desc")} />
+      <PageHeader
+        title={t("auditLog.title")}
+        desc={t("auditLog.desc")}
+        actions={
+          <>
+            <a className={buttonCls("secondary", "sm")} href={exportHref("csv")} download>
+              {t("auditLog.exportCsv")}
+            </a>
+            <a className={buttonCls("secondary", "sm")} href={exportHref("jsonl")} download>
+              {t("auditLog.exportJsonl")}
+            </a>
+          </>
+        }
+      />
       <div className="mb-4 flex flex-wrap items-center gap-2.5">
         <input
           className={cx(inputBase, "w-full sm:w-64")}

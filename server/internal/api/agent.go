@@ -85,6 +85,7 @@ var agentExcluded = map[string]string{
 	"POST /api/runtime/tasks/{id}/cancel":                "云任务取消只能由员工显式操作",
 	"GET /api/runtime/tasks/{id}/artifacts":              "云任务产物只供员工查看",
 	"GET /api/runtime/tasks/{id}/artifacts/{artifact}":   "云任务产物只供员工下载",
+	"GET /api/admin/audit/export":                        "审计导出是文件流，由管理员在后台按需下载，不作为 Agent 工具",
 	"GET /api/runtime/chat/bots":                         "网页对话只供员工本人在浏览器里使用",
 	"GET /api/runtime/chat/bots/{id}/profile":            "机器人资料只供员工本人在浏览器里查看",
 	"PUT /api/runtime/chat/bots/{id}/approval":           "审批模式决定机器人的写操作要不要人批，只能由员工本人在浏览器里显式切换，不能交给 Agent",

@@ -36,6 +36,7 @@ export default {
       data: "数据中台",
       directory: "企业目录",
       client: "API 客户端",
+      audit: "审计",
     },
     colTime: "时间",
     colActor: "操作人",
@@ -50,6 +51,8 @@ export default {
     anonymous: "匿名",
     loadMore: "加载更多",
     noMore: "没有更多了",
+    exportCsv: "导出 CSV",
+    exportJsonl: "导出 JSONL",
     empty: "没有符合条件的记录。",
     actions: {
       auth: { login: "登录", login_failed: "登录失败", password_change: "修改密码" },
@@ -87,6 +90,7 @@ export default {
       directory: { apply: "登记企业目录" },
       client: { create: "创建 API 客户端", revoke: "禁用 API 客户端" },
       files: { upload: "上传文件", delete: "删除文件", list: "列出文件" },
+      audit: { export: "导出审计日志" },
     },
   },
 };

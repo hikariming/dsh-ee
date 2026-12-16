@@ -38,7 +38,8 @@ export default {
       "app_data": "Datos de aplicaciones",
       "data": "Hub de datos",
       "directory": "Directorio empresarial",
-      "client": "Clientes de API"
+      "client": "Clientes de API",
+      "audit": "Auditoría"
     },
     "colTime": "Hora",
     "colActor": "Actor",
@@ -59,6 +60,8 @@ export default {
     "anonymous": "Anónimo",
     "loadMore": "Cargar más",
     "noMore": "No hay más registros",
+    "exportCsv": "Exportar CSV",
+    "exportJsonl": "Exportar JSONL",
     "empty": "No hay registros que coincidan.",
     "actions": {
       "auth": {
@@ -235,6 +238,9 @@ export default {
         "upload": "Uploaded file",
         "delete": "Deleted file",
         "list": "Listed files"
+      },
+      "audit": {
+        "export": "Exportó el registro de auditoría"
       }
     }
   }

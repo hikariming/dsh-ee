@@ -39,6 +39,7 @@ export default {
       data: "Plataforma de dados",
       directory: "Diretório da empresa",
       client: "Cliente de API",
+      audit: "Auditoria",
     },
     colTime: "Hora",
     colActor: "Operador",
@@ -59,6 +60,8 @@ export default {
     anonymous: "Anônimo",
     loadMore: "Carregar mais",
     noMore: "Não há mais registros",
+    exportCsv: "Exportar CSV",
+    exportJsonl: "Exportar JSONL",
     empty: "Nenhum registro correspondente.",
     actions: {
       auth: {
@@ -235,6 +238,9 @@ export default {
         upload: "Uploaded file",
         delete: "Deleted file",
         list: "Listed files",
+      },
+      audit: {
+        export: "Exportou o log de auditoria",
       },
     },
   },

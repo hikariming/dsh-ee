@@ -472,6 +472,7 @@ func (s *Server) routes() []route {
 		// 统计与审计
 		prm("GET /api/admin/stats", s.handleStats, rbac.DashboardView),
 		prm("GET /api/admin/audit", s.handleListAudit, rbac.AuditView),
+		prm("GET /api/admin/audit/export", s.handleExportAudit, rbac.AuditView),
 		prm("GET /api/me/overview", s.handleMyOverview, rbac.PortalView),
 
 		// 能力市场与发布（员工）

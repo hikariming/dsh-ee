@@ -38,6 +38,7 @@ export default {
       data: "Data hub",
       directory: "Enterprise directory",
       client: "API clients",
+      audit: "Audit",
     },
     colTime: "Time",
     colActor: "Actor",
@@ -52,6 +53,8 @@ export default {
     anonymous: "Anonymous",
     loadMore: "Load more",
     noMore: "No more records",
+    exportCsv: "Export CSV",
+    exportJsonl: "Export JSONL",
     empty: "No matching records.",
     actions: {
       auth: { login: "Signed in", login_failed: "Sign-in failed", password_change: "Changed password" },
@@ -89,6 +92,7 @@ export default {
       directory: { apply: "Registered enterprise directory" },
       client: { create: "Created API client", revoke: "Disabled API client" },
       files: { upload: "Uploaded file", delete: "Deleted file", list: "Listed files" },
+      audit: { export: "Exported audit log" },
     },
   },
 } satisfies Messages<typeof zh>;

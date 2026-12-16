@@ -234,7 +234,7 @@ tarball 按 sha512 存进 DSH_EE_DATA_DIR/blobs；download 记 npm_downloads
 | 运行日志 | 进程 stderr（slog TextHandler） | 启动/关闭、每个 HTTP 请求（method/path/status/ms）、后台任务告警、审计写失败等；没有日志级别配置、轮转或 syslog（设计） |
 | 健康检查 | `GET /healthz` | 公开，返回 `{"status":"ok","version":"…"}`；**只证明进程活着，不检查数据库** |
 
-没有指标（Prometheus）、链路追踪、慢请求日志、审计导出/保留期设置——这些在 [roadmap.md](./roadmap.md) §4「企业级运行能力」里列为后续工作。
+没有指标（Prometheus）、链路追踪、慢请求日志、审计外发/保留期设置——这些在 [roadmap.md](./roadmap.md) §4「企业级运行能力」里列为后续工作。
 
 ## 7. 独立 PR（尚未合入）与明确没有实现
 
@@ -247,7 +247,7 @@ tarball 按 sha512 存进 DSH_EE_DATA_DIR/blobs；download 记 npm_downloads
 | 备份/恢复工具 | 仓库没有内置命令；`.env` 必须和数据库一起备份 | [operations.md](./operations.md)、[roadmap.md](./roadmap.md) 阶段 C |
 | 指标/追踪/慢请求日志 | 只有文本日志和 `/healthz` | roadmap 阶段「企业级运行能力」 |
 | 日志级别/轮转/syslog | 固定 Info 级别写 stderr | 同上 |
-| 审计导出、保留期、外发 | 只有网页查询接口 | roadmap 阶段「企业级运行能力」 |
+| 审计外发、保留期 | 网页查询与 CSV / JSONL 导出已有；外发与保留期尚未实现 | roadmap 阶段「企业级运行能力」 |
 | MCP `tools/list` 分页、写确认结构化 `_meta` | 基线一次全量 + 文本确认；见 PR #128，合并后生效 | [troubleshooting.md](./troubleshooting.md) §4.2 |
 | CORS（浏览器内第三方 Harness） | 见 PR #127（白名单 `DSH_EE_CORS_ORIGINS`，默认关闭），合并后生效 | [l1-client.md](./l1-client.md) |
 | Git 安装、自动升级、作者自助发布 | 没有；安装只经管理员。扩展签名、企业目录登记、版本回滚已做最小闭环 | [plugins.md](./plugins.md) §9 |

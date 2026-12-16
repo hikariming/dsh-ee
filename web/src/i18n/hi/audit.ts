@@ -38,7 +38,8 @@ export default {
       "app_data": "ऐप डेटा",
       "data": "डेटा हब",
       "directory": "एंटरप्राइज़ निर्देशिका",
-      "client": "API क्लाइंट"
+      "client": "API क्लाइंट",
+      "audit": "ऑडिट"
     },
     "colTime": "समय",
     "colActor": "कार्रवाई करने वाला",
@@ -59,6 +60,8 @@ export default {
     "anonymous": "गुमनाम",
     "loadMore": "और लोड करें",
     "noMore": "और रिकॉर्ड नहीं हैं",
+    "exportCsv": "CSV निर्यात करें",
+    "exportJsonl": "JSONL निर्यात करें",
     "empty": "कोई मेल खाता रिकॉर्ड नहीं।",
     "actions": {
       "auth": {
@@ -235,6 +238,9 @@ export default {
         "upload": "Uploaded file",
         "delete": "Deleted file",
         "list": "Listed files"
+      },
+      "audit": {
+        "export": "ऑडिट लॉग निर्यात किया"
       }
     }
   }
