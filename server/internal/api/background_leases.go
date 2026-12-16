@@ -22,6 +22,7 @@ const (
 	leaseDshReleases         = "dsh.releases"
 	leaseConnectPublish      = "connect.publish"
 	leaseRegistryCheckUpdate = "registry.check-updates"
+	leaseAuditWebhook        = "audit.webhook"
 )
 
 // runLeased 在持有后台任务租约时执行 fn，返回 fn 是否执行。

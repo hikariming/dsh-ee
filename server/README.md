@@ -10,7 +10,7 @@ Go 写的 dsh-ee 服务端。目前实现：
 - **上游共享文件（DeepSeek `file_id`）访问拦截**：请求里引用上游文件（`file` 块的 `file_id`、`document` / `image` 的 `source.file_id`）时，`/v1/chat/completions` 与 `/v1/messages` 在转发前检查：普通员工默认 403 `file_access_denied`（Anthropic 壳为 `permission_error` + `error.code`）且不请求上游；管理员（账号有任一管理权限）与 `account_type=bot` 机器人账号放行；`DSH_EE_DEEPSEEK_TOOLS_ALLOW_EMPLOYEE=true` 才对全体员工放行（默认 `false`，fail closed）。只做拦截，不做 Files 端点 / 审计，见 `server/internal/api/file_access.go`。
 - **内置 npm 源**（`/npm/`）：企业作用域的托管与发布、逐版本审核、上游回源与镜像、上游预载（连同依赖闭包）、离线包导入导出，以及由已上架插件生成的 DSH 插件索引（`/index/dsh-index.json`）。详见下文「npm 源」。
 - **LDAP / AD 登录**：员工用公司域账号登录网页与 `npm login`；首次登录自动开通，每次登录同步显示名、部门、邮箱与组映射的角色；每小时核对目录，离职（被删除或在 AD 里禁用）的账号自动禁用。详见下文「LDAP / AD」。
-- **运营统计与审计日志**：按本地日期统计能力安装、模型调用与 Token（含推理 / 缓存命中细项），按部门、能力、模型、终端（npm 客户端 User-Agent 里的系统与架构）汇总；登录、账号与权限、模型接入、设置、发布与审核等操作写入审计日志。
+- **运营统计与审计日志**：按本地日期统计能力安装、模型调用与 Token（含推理 / 缓存命中细项），按部门、能力、模型、终端（npm 客户端 User-Agent 里的系统与架构）汇总；登录、账号与权限、模型接入、设置、发布与审核等操作写入审计日志，并可通过 `DSH_EE_AUDIT_WEBHOOK_URL` 增量外发到 SIEM / webhook（见 [docs/operations.md](../docs/operations.md) §7.2）。
 - **能力中心**：技能、提示词、微应用与企业连接的版本、审核、可用范围（部门 / 角色 / 指定人）与下发方式（自动生效 / 自己启用）；插件也可以设范围与「自动安装」。详见下文「能力中心与 DSH 接入」。
 - **单文件部署**：前端在构建时嵌进二进制（`internal/webui`），同一个端口提供界面与全部接口。部署方式见 [../deploy](../deploy/README.md)。
 - **OpenAI Responses API 兼容入口**：`POST /v1/responses`（v0，另有 DeepSeek 习惯的等价别名 `POST /responses`），Codex / OpenAI Agents SDK 等按 Responses 协议写的客户端可用同一枚企业令牌接入。`vendor=deepseek` 的上游走**原生透传**（只改 model 后转发 `<base>/responses`；响应/SSE 逐字节转发，保留 web_search、citations、refusal、title、image/file 等；dsh-ee 只做鉴权/额度/限流/用量记账），其它 vendor 走 **chat completions 转换层（降级）**：只支持 function 工具子集、流式为完整结果回放。故障转移只在同协议/厂商内进行，详见 [../docs/dev/responses-api.md](../docs/dev/responses-api.md)。
@@ -210,6 +210,9 @@ OceanBase 单机最低也要几 GB 内存，本地机器紧张时先用 TiDB 调
 | `DSH_EE_LOGIN_IP_LIMIT` | 同一客户端 IP 在窗口内允许的登录失败次数，默认 `50`；设为 `0` / `off` 关闭 |
 | `DSH_EE_LOGIN_IP_WINDOW` | 按 IP 统计登录失败的固定窗口，默认 `15m`，取值 `1m`～`24h` |
 | `DSH_EE_METRICS` | 设为 `true` 时开放 `GET /metrics`（Prometheus 文本格式，只允许本机 / 内网抓取）；默认关闭 |
+| `DSH_EE_AUDIT_WEBHOOK_URL` | 审计日志增量外发目标（完整的 `http(s)://` 地址）；为空关闭。启用后后台按 `audit_logs.id` 游标批量投递新日志；见 [docs/operations.md](../docs/operations.md) §7.2 |
+| `DSH_EE_AUDIT_WEBHOOK_SECRET` | 可选的 HMAC-SHA256 共享密钥；请求体签名放在 `X-DshEE-Signature: sha256=…` |
+| `DSH_EE_AUDIT_WEBHOOK_BACKFILL` | 首次启用且游标不存在时，设为 `true` 从最早审计日志补发；默认 `false`，只从当前最大 id 之后开始 |
 | `DSH_EE_RATE_LIMIT` | `/v1/*`、`/beta/*` 与 `/mcp` 的每令牌限流，单位「次/分钟」，默认 `60`；`0` 或 `off` 关闭。计数在数据库 `shared_rate_limits` 里，多实例部署时是合计额度（窗口按分钟对齐，依赖各实例时钟同步）；数据库不可用时退回单实例内存限流 |
 | `DSH_EE_NPM_RATE_LIMIT` | `/npm/*`（packument、tarball、publish 等）的每令牌限流，单位「次/分钟」，默认 `0` = 关闭，由运维按需开启（一次大项目安装可能上千请求，开启时建议 ≥3000）。与 `DSH_EE_RATE_LIMIT` 使用各自的 key、互不占用额度；同样落数据库共享计数，超限返回 429 + `Retry-After`/`X-RateLimit-*`，npm CLI 会自动退避重试 |
 | `DSH_EE_NPM_CACHE_MAX_BYTES` | npm 缓存（`blobs` 目录里全部 tarball）的总字节上限，默认 `0` = 不限，按需开启；支持单位 `KiB/MiB/GiB/TiB`（也接受纯字节数），`0` 或 `off` 表示不限。超限后拒绝**新的写盘**（上游按需回源、同步预载、发布、离线导入）并返回 507、错误文案带调整方式；已缓存 / 已上架内容与审核动作不受影响，不删除已有内容、不做自动淘汰。**开启前先确认当前用量**（启动日志「npm 缓存用量」或 `du -sh blobs`），上限要留足余量，否则开启后新写盘立即 507。用量每 5 分钟由下一次写盘触发重扫（多实例共享盘时低估最多一个扫描周期） |

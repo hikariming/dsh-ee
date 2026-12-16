@@ -61,6 +61,45 @@ func TestLoginIPLimitCanBeDisabled(t *testing.T) {
 	}
 }
 
+func TestLoadAuditWebhookConfig(t *testing.T) {
+	setRequiredEnv(t)
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.AuditWebhookURL != "" || cfg.AuditWebhookSecret != "" || cfg.AuditWebhookBackfill {
+		t.Fatalf("审计 webhook 默认应关闭：%+v", cfg)
+	}
+
+	t.Setenv("DSH_EE_AUDIT_WEBHOOK_URL", "https://siem.example/hook")
+	t.Setenv("DSH_EE_AUDIT_WEBHOOK_SECRET", "s3cret")
+	t.Setenv("DSH_EE_AUDIT_WEBHOOK_BACKFILL", "true")
+	cfg, err = Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if cfg.AuditWebhookURL != "https://siem.example/hook" || cfg.AuditWebhookSecret != "s3cret" || !cfg.AuditWebhookBackfill {
+		t.Fatalf("审计 webhook 配置没生效：%+v", cfg)
+	}
+}
+
+func TestLoadAuditWebhookInvalid(t *testing.T) {
+	for _, tc := range []struct{ key, value string }{
+		{"DSH_EE_AUDIT_WEBHOOK_URL", "not-a-url"},
+		{"DSH_EE_AUDIT_WEBHOOK_URL", "ftp://siem.example/hook"},
+		{"DSH_EE_AUDIT_WEBHOOK_URL", "https://user:pass@siem.example/hook"},
+		{"DSH_EE_AUDIT_WEBHOOK_BACKFILL", "maybe"},
+	} {
+		t.Run(tc.key+"="+tc.value, func(t *testing.T) {
+			setRequiredEnv(t)
+			t.Setenv(tc.key, tc.value)
+			if _, err := Load(); err == nil {
+				t.Fatalf("%s=%q 应报错", tc.key, tc.value)
+			}
+		})
+	}
+}
+
 func TestLoginIPLimitInvalid(t *testing.T) {
 	cases := []struct{ key, value string }{
 		{"DSH_EE_LOGIN_IP_LIMIT", "-1"},

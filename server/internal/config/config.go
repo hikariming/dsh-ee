@@ -40,6 +40,12 @@ type Config struct {
 	LoginIPWindow time.Duration
 	// 是否开放 GET /metrics（Prometheus 文本格式，只允许本机 / 内网抓取）。默认关闭。
 	Metrics bool
+	// 审计日志增量外发：空表示关闭；投递目标必须是 http(s) 的完整 URL。
+	AuditWebhookURL string
+	// 可选的 HMAC-SHA256 共享密钥；请求体签名放在 X-DshEE-Signature。
+	AuditWebhookSecret string
+	// 首次启用时是否从审计表最早一条开始补发；默认 false，只从当前最大 id 之后开始。
+	AuditWebhookBackfill bool
 	// 公开协议面（/v1/*、/beta/* 与 /mcp）的每令牌限流，单位「次/分钟」；默认 60，0 或 off 关闭。
 	RateLimitPerMinute int
 	// npm 源（/npm/*）的每令牌限流，单位「次/分钟」；默认 0 = 关闭（运维按需开启，
@@ -476,6 +482,24 @@ func Load() (*Config, error) {
 			return nil, fmt.Errorf("DSH_EE_METRICS: %w", err)
 		}
 		c.Metrics = b
+	}
+	if v := strings.TrimSpace(os.Getenv("DSH_EE_AUDIT_WEBHOOK_URL")); v != "" {
+		u, err := url.Parse(v)
+		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
+			return nil, errors.New("DSH_EE_AUDIT_WEBHOOK_URL 必须是完整的 http:// 或 https:// 地址")
+		}
+		if u.User != nil {
+			return nil, errors.New("DSH_EE_AUDIT_WEBHOOK_URL 不应包含用户名密码；认证用 DSH_EE_AUDIT_WEBHOOK_SECRET")
+		}
+		c.AuditWebhookURL = v
+	}
+	c.AuditWebhookSecret = os.Getenv("DSH_EE_AUDIT_WEBHOOK_SECRET")
+	if v := strings.TrimSpace(os.Getenv("DSH_EE_AUDIT_WEBHOOK_BACKFILL")); v != "" {
+		b, err := strconv.ParseBool(v)
+		if err != nil {
+			return nil, fmt.Errorf("DSH_EE_AUDIT_WEBHOOK_BACKFILL: %w", err)
+		}
+		c.AuditWebhookBackfill = b
 	}
 	// DeepSeek Chatbot 选项：只接受文档里的取值，写错让启动失败，避免以为开了其实没开。
 	switch v := strings.ToLower(strings.TrimSpace(os.Getenv("DSH_EE_SAFETY_CHECK"))); v {

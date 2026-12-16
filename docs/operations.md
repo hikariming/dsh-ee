@@ -131,6 +131,9 @@ go run ./cmd/seed                  # 可选：演示数据（角色、员工、�
 | `DSH_EE_NPM_CACHE_MAX_BYTES` | 不限（`0`） | 否 | npm 缓存（`blobs` 目录全部 tarball）总量上限，支持 `KiB/MiB/GiB/TiB` 或纯字节数；默认不限，按需开启。达到上限后拒绝新的写盘：上游按需回源、同步预载、发布、离线导入都返回 507，已缓存/已上架内容照常可读、不删除；不做自动淘汰。**开启前先看当前用量**（`du -sh $DSH_EE_DATA_DIR/blobs`，或启动日志「npm 缓存用量」），上限要高于当前用量并留足余量，否则一开启所有新写盘立即 507。用量启动时扫盘 + 写入累加，写盘前距上次全量扫描超过 5 分钟会重扫一次（多实例共享盘时低估最多一个周期） |
 | `DSH_EE_NPM_FETCH_CONCURRENCY` | `16` | 否 | `GET /npm/…` 触发的上游按需回源 tarball 的并发上限（每实例一份）；已缓存 / 已上架的 tarball 直接读盘、不占名额 |
 | `DSH_EE_NPM_FETCH_QUEUE_TIMEOUT` | `60s` | 否 | 回源名额满时请求排队等待的最长时间（`0`～`10m`）；等待超时或排队人数超过「并发上限 × 32」时返回 503 + `Retry-After`，npm CLI 会自动重试。`0`/`off` 表示不排队、满员立即 503 |
+| `DSH_EE_AUDIT_WEBHOOK_URL` | 空 | 否 | 审计日志增量外发目标（完整 `http(s)://` 地址）；为空关闭。见 §7.2 |
+| `DSH_EE_AUDIT_WEBHOOK_SECRET` | 空 | 否 | 审计 webhook 的 HMAC-SHA256 共享密钥；签名在 `X-DshEE-Signature: sha256=…` |
+| `DSH_EE_AUDIT_WEBHOOK_BACKFILL` | `false` | 否 | 首次启用且游标不存在时是否从最早审计日志补发；已有游标时忽略 |
 | `DSH_EE_DEMO_MODE` 等 `DSH_EE_DEMO_*` | 关闭 | 否 | 仅公开演示站使用（登录页显示初始账号、限制访问本机等）；`server/internal/config/config.go` 有完整列表 |
 | `DSH_EE_CSP` | `enforce` | 否 | 内容安全策略：`off` / `report` / `enforce`。不设置时默认 `enforce`（下发内置基线策略，见 §10.1）；`off` 显式关闭完整策略、只保留 `frame-ancestors` 嵌入收口（升级前行为，回滚用）；`report` 用 `Content-Security-Policy-Report-Only` 只报告。非法值启动失败 |
 | `DSH_EE_CSP_REPORT_URI` | 空 | 否 | CSP 违规报告地址（`http(s)://…`，可选）。`DSH_EE_CSP` 不是 `off` 时写进策略的 `report-uri`；非法地址启动失败 |
@@ -303,7 +306,7 @@ cp /path/to/当前目录/.env .
 - 数据库未就绪：`数据库还没就绪，3 秒后重试`；超过 `DSH_EE_DB_WAIT` 后失败。
 - 后台任务/告警：清理过期会话失败、写审计日志失败、上游请求失败/切换、数据中台没开起来、镜像任务失败等。
 
-**没有实现的**：日志级别开关、文件轮转、syslog/webhook 外发、慢请求日志、请求 ID（设计）。需要长期保留时用容器日志驱动或 journald 的轮转配置在外部处理。**审计日志在数据库里，不在进程日志里**，见 [architecture.md](./architecture.md) §6。
+**没有实现的**：日志级别开关、文件轮转、进程日志的 syslog/webhook 外发、慢请求日志（设计）。需要长期保留时用容器日志驱动或 journald 的轮转配置在外部处理。**审计日志在数据库里，不在进程日志里**，见 [architecture.md](./architecture.md) §6；审计日志可选 webhook 增量外发见 §7.2。
 
 ### 7.1 监控指标（`GET /metrics`）
 
@@ -323,6 +326,47 @@ cp /path/to/当前目录/.env .
 - 计数都在进程内累计：重启清零，多实例各自独立；看长期趋势请用 Prometheus 的 `rate` / `increase`，不要直接拿 counter 当累计总量。
 - 用量细项计数只在网关记账成功后累加，和 `usage_logs` 的口径一致；没有按用户 / 模型拆分标签，避免高基数。
 - 指标接口不带登录鉴权，只靠来源限制；抓取端应直连服务，服务端不采信 `X-Forwarded-For`。
+
+### 7.2 审计日志 webhook 外发
+
+设置 `DSH_EE_AUDIT_WEBHOOK_URL` 后，服务按 `audit_logs.id` 游标把新审计事件批量投递到企业 webhook / SIEM。后台任务租约名是 `audit.webhook`，多实例部署时只有一个实例发送；投递失败的批次不推进游标，下一轮重试（至少一次）。游标存于 `audit_forward_state`，默认首次启用时从当前最大 id 之后开始。
+
+建议使用 `https://` 目标并设置 `DSH_EE_AUDIT_WEBHOOK_SECRET`；未设置密钥时服务仍会投递，但会启动告警且请求不带签名。
+
+| 环境变量 | 说明 |
+|---|---|
+| `DSH_EE_AUDIT_WEBHOOK_URL` | `http(s)://` 完整地址；为空关闭。启动时校验，不接受 URL 里的用户名密码 |
+| `DSH_EE_AUDIT_WEBHOOK_SECRET` | 可选。设置后用 HMAC-SHA256 对**请求体原文**签名，放在 `X-DshEE-Signature: sha256=<hex>` |
+| `DSH_EE_AUDIT_WEBHOOK_BACKFILL` | 默认 `false`。设为 `true` 且游标还不存在时，从最早审计日志开始补发；已有游标时不会重发 |
+
+请求体（`POST`，`Content-Type: application/json`）：
+
+```json
+{
+  "type": "dsh-ee.audit.batch",
+  "version": 1,
+  "sent_at": "2026-12-16T12:00:00Z",
+  "events": [
+    {
+      "id": 100,
+      "actor_id": 1,
+      "actor_name": "admin",
+      "action": "user.create",
+      "target": "alice",
+      "detail": {},
+      "ip": "192.0.2.10",
+      "via": "web",
+      "token_id": null,
+      "client": "",
+      "created_at": "2026-12-16T11:59:59.999Z",
+      "actor_display_name": "管理员",
+      "actor_department": "运维部"
+    }
+  ]
+}
+```
+
+每批最多 200 条，按 `id` 升序；`events` 字段与 `/api/admin/audit` 返回对象一致。收到 2xx 后游标才前进，非 2xx、超时和跳转都视为失败。webhook 客户端不跟随 3xx，避免把审计内容与签名送到其他主机。调整或重新开始补发前，先停用外发并删除对应游标：`DELETE FROM audit_forward_state WHERE name = 'webhook'`。
 
 ## 8. 健康检查
 
@@ -363,6 +407,7 @@ cp /path/to/当前目录/.env .
 | `dsh.releases` | Desktop 安装包同步/下载与启动恢复 |
 | `connect.publish` | DSH 接入插件发布检查（启动、触发与每小时兜底） |
 | `registry.check-updates` | 上游新版本检查（启动 1 分钟后、之后每 6 小时） |
+| `audit.webhook` | 审计日志增量 webhook 外发（每 5 秒；失败退避重试，见 §7.2） |
 | `sessions.sweep` | 过期会话/嵌入会话/确认码/设备码/写确认记录清理（每小时） |
 | `embed.sweep` | 一次性 embed code 与限流窗口清理 |
 
@@ -468,7 +513,7 @@ frame-ancestors 'self' <仅 /a/*：DSH_EE_EMBED_ORIGINS 与设置里追加的来
 | 自动升级、降级迁移、版本回滚工具 | 没有；手工换二进制/安装包 |
 | 链路追踪、慢请求日志 | 没有；只有文本日志、最小 `/metrics`（§7.1）与 `/healthz` |
 | 日志级别/轮转/syslog/Webhook | 没有；在外部日志设施处理 |
-| 审计导出、保留期、外发 | 没有；只有 `/admin/audit` 页面查询 |
+| 审计导出、保留期、外发 | 审计 webhook 增量外发已实现（§7.2）；导出与保留期设置尚未实现，只有 `/admin/audit` 页面查询 |
 | 多实例完整水平扩展 | 周期后台任务已用 `background_leases` 租约选主、一次性状态已入数据库 `ephemeral_states`、同步任务已按实例（主机名+监听地址）做作业级归属（§9.2）；每令牌/嵌入限流已用数据库共享（`shared_rate_limits`/`embed_rates`），登录限流、缓存、预载任务、MCP 事件流仍在进程内存，tarball 在本地磁盘，启动迁移已用数据库行锁串行化（`migration_lock`）；共享存储/对象存储没有 |
 | 零停机升级、滚动升级 | 没有；升级期间服务不可用 |
 | 容量/限流面板 | 没有；限流头、`Retry-After` 与共享计数语义见 [architecture.md](./architecture.md) §7 与 §9.2 |

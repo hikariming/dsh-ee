@@ -152,7 +152,7 @@ tarball 按 sha512 存进 DSH_EE_DATA_DIR/blobs；download 记 npm_downloads
 | 能力中心 | `assets`、`asset_versions`、`asset_subscriptions`、`asset_usage`、`app_rows` |
 | 企业连接 | `connection_tools`、`connection_calls`、`connection_shared_credentials`、`write_confirmations` |
 | 知识库/字段/权限配置 | `kb_*`、`field_defs`、`field_values`、`access_rules`、`change_requests` |
-| 运维与审计 | `audit_logs`、`settings`、`feedback`、`data_*`、`dsh_releases`、`background_leases`、`shared_rate_limits`（`/v1`、`/mcp` 每令牌共享限流窗口） |
+| 运维与审计 | `audit_logs`、`audit_forward_state`、`settings`、`feedback`、`data_*`、`dsh_releases`、`background_leases`、`shared_rate_limits`（`/v1`、`/mcp` 每令牌共享限流窗口） |
 
 `schema_migrations` 记录已执行的迁移。**多实例同时首次启动时迁移已用数据库行锁串行化**：同一时刻只有一个实例执行 DDL，其它实例等待（最多 60s 后报错重试）；持有实例崩溃后 5 分钟陈旧锁可接管，不再要求先起一个再扩容（[server/README.md](../server/README.md) 已知限制）。
 
@@ -228,13 +228,14 @@ tarball 按 sha512 存进 DSH_EE_DATA_DIR/blobs；download 记 npm_downloads
 | 数据 | 位置 | 内容 |
 |---|---|---|
 | 操作审计 | `audit_logs`，`GET /api/admin/audit`（按动作、操作人、时间、关键词过滤） | 登录/密码、用户/角色/权限/菜单、模型接入、设置、发布与审核、扩展与连接、数据中台、DSH 分发、npm 令牌等；`via` 区分 `user`/`token`/`agent`/`system`/`cli`，Agent 与令牌操作会记工具名和令牌 ID |
+| 审计外发 | `audit_forward_state`、后台任务 `audit.webhook` | 可选 webhook 增量投递（`DSH_EE_AUDIT_WEBHOOK_URL`），按 `audit_logs.id` 游标批量发送、HMAC 可选；见 [operations.md](./operations.md) §7.2 |
 | 模型用量 | `usage_logs` | 账号、令牌、模型、上游、prompt/completion/token 数、状态码、耗时；`/api/admin/stats` 与运营报表读它 |
 | npm 下载 | `npm_downloads` | 每次 tarball 下载（安装审计与企业内热门） |
 | 连接调用 | `connection_calls` | 用户、工具、连接、扩展、auth_mode；写确认另记 `args_sha256` |
 | 运行日志 | 进程 stderr（slog TextHandler） | 启动/关闭、每个 HTTP 请求（method/path/status/ms）、后台任务告警、审计写失败等；没有日志级别配置、轮转或 syslog（设计） |
 | 健康检查 | `GET /healthz` | 公开，返回 `{"status":"ok","version":"…"}`；**只证明进程活着，不检查数据库** |
 
-没有指标（Prometheus）、链路追踪、慢请求日志、审计导出/保留期设置——这些在 [roadmap.md](./roadmap.md) §4「企业级运行能力」里列为后续工作。
+审计日志可按游标增量外发 webhook（见 [operations.md](./operations.md) §7.2）；没有指标（Prometheus）、链路追踪、慢请求日志、审计导出/保留期设置——这些在 [roadmap.md](./roadmap.md) §4「企业级运行能力」里列为后续工作。
 
 ## 7. 独立 PR（尚未合入）与明确没有实现
 
@@ -247,7 +248,7 @@ tarball 按 sha512 存进 DSH_EE_DATA_DIR/blobs；download 记 npm_downloads
 | 备份/恢复工具 | 仓库没有内置命令；`.env` 必须和数据库一起备份 | [operations.md](./operations.md)、[roadmap.md](./roadmap.md) 阶段 C |
 | 指标/追踪/慢请求日志 | 只有文本日志和 `/healthz` | roadmap 阶段「企业级运行能力」 |
 | 日志级别/轮转/syslog | 固定 Info 级别写 stderr | 同上 |
-| 审计导出、保留期、外发 | 只有网页查询接口 | roadmap 阶段「企业级运行能力」 |
+| 审计导出、保留期、外发 | 已支持 webhook 增量外发；导出与保留期设置未实现 | roadmap 阶段「企业级运行能力」 |
 | MCP `tools/list` 分页、写确认结构化 `_meta` | 基线一次全量 + 文本确认；见 PR #128，合并后生效 | [troubleshooting.md](./troubleshooting.md) §4.2 |
 | CORS（浏览器内第三方 Harness） | 见 PR #127（白名单 `DSH_EE_CORS_ORIGINS`，默认关闭），合并后生效 | [l1-client.md](./l1-client.md) |
 | Git 安装、自动升级、作者自助发布 | 没有；安装只经管理员。扩展签名、企业目录登记、版本回滚已做最小闭环 | [plugins.md](./plugins.md) §9 |

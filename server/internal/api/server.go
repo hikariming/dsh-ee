@@ -83,6 +83,10 @@ type Options struct {
 	LoginIPWindow time.Duration
 	// 是否开放 GET /metrics（给监控抓取）。默认关闭。见 metrics.go。
 	Metrics bool
+	// 审计日志增量外发目标；为空表示关闭。见 audit_webhook.go。
+	AuditWebhookURL      string
+	AuditWebhookSecret   string
+	AuditWebhookBackfill bool
 	// 协议面（/v1/* 与 /mcp）每令牌每分钟的请求数；0 表示关闭。
 	// 线上默认由 config 的 DSH_EE_RATE_LIMIT 给 60，测试里按需设置。
 	RateLimitPerMinute int
@@ -682,6 +686,7 @@ func (s *Server) RunBackground(ctx context.Context) {
 	go s.runAppRowPurge(ctx)
 	go s.runRuntimeChatUploadGC(ctx)
 	go s.runDshReleases(ctx)
+	go s.runAuditWebhook(ctx)
 	if s.registry == nil {
 		return
 	}

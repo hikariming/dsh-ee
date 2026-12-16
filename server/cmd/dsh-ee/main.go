@@ -228,6 +228,9 @@ func run(log *slog.Logger) error {
 		LoginIPLimit:           cfg.LoginIPLimit,
 		LoginIPWindow:          cfg.LoginIPWindow,
 		Metrics:                cfg.Metrics,
+		AuditWebhookURL:        cfg.AuditWebhookURL,
+		AuditWebhookSecret:     cfg.AuditWebhookSecret,
+		AuditWebhookBackfill:   cfg.AuditWebhookBackfill,
 		EmbedMintPerMinute:     cfg.EmbedMintPerMinute,
 		EmbedExchangePerMinute: cfg.EmbedExchangePerMinute,
 
