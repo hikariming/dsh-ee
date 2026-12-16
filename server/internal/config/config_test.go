@@ -30,6 +30,52 @@ func TestLoginIPLimitDefaults(t *testing.T) {
 	}
 }
 
+func TestObservabilityConfig(t *testing.T) {
+	setRequiredEnv(t)
+	c, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.SlowRequestThreshold != 0 || c.OTLPEndpoint != "" || c.OTELServiceName != "dsh-ee" || c.OTELSampleRatio != 1 {
+		t.Fatalf("可观测性默认值不对：%+v", c)
+	}
+	t.Setenv("DSH_EE_SLOW_REQUEST_MS", "250")
+	t.Setenv("DSH_EE_OTEL_ENDPOINT", "http://collector:4318/v1/traces")
+	t.Setenv("DSH_EE_OTEL_SERVICE_NAME", "dsh-ee-test")
+	t.Setenv("DSH_EE_OTEL_SAMPLE_RATIO", "0.25")
+	c, err = Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if c.SlowRequestThreshold != 250*time.Millisecond || c.OTLPEndpoint != "http://collector:4318/v1/traces" ||
+		c.OTELServiceName != "dsh-ee-test" || c.OTELSampleRatio != 0.25 {
+		t.Fatalf("可观测性配置不对：%+v", c)
+	}
+}
+
+func TestObservabilityConfigInvalid(t *testing.T) {
+	cases := []struct {
+		key, value string
+	}{
+		{"DSH_EE_SLOW_REQUEST_MS", "abc"},
+		{"DSH_EE_SLOW_REQUEST_MS", "-1"},
+		{"DSH_EE_OTEL_ENDPOINT", "collector:4318/v1/traces"},
+		{"DSH_EE_OTEL_ENDPOINT", "ftp://collector/v1/traces"},
+		{"DSH_EE_OTEL_SAMPLE_RATIO", "-0.1"},
+		{"DSH_EE_OTEL_SAMPLE_RATIO", "1.1"},
+		{"DSH_EE_OTEL_SAMPLE_RATIO", "NaN"},
+	}
+	for _, c := range cases {
+		t.Run(c.key+"="+c.value, func(t *testing.T) {
+			setRequiredEnv(t)
+			t.Setenv(c.key, c.value)
+			if _, err := Load(); err == nil {
+				t.Fatalf("%s=%q 应启动失败", c.key, c.value)
+			}
+		})
+	}
+}
+
 func TestLoginIPLimitEnv(t *testing.T) {
 	setRequiredEnv(t)
 	t.Setenv("DSH_EE_LOGIN_IP_LIMIT", "7")

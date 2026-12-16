@@ -21,6 +21,7 @@ import (
 	"github.com/hikariming/dsh-ee/server/internal/lease"
 	"github.com/hikariming/dsh-ee/server/internal/secret"
 	"github.com/hikariming/dsh-ee/server/internal/store"
+	"github.com/hikariming/dsh-ee/server/internal/tracing"
 	"github.com/hikariming/dsh-ee/server/internal/webui"
 )
 
@@ -69,6 +70,28 @@ func run(log *slog.Logger) error {
 	}
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	shutdownTracing, err := tracing.Setup(ctx, tracing.Config{
+		Endpoint:    cfg.OTLPEndpoint,
+		ServiceName: cfg.OTELServiceName,
+		Version:     version,
+		SampleRatio: cfg.OTELSampleRatio,
+	})
+	if err != nil {
+		return fmt.Errorf("初始化链路追踪: %w", err)
+	}
+	defer func() {
+		closeCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		if err := shutdownTracing(closeCtx); err != nil {
+			log.Warn("关闭链路追踪失败", "err", err)
+		}
+	}()
+	if cfg.OTLPEndpoint != "" {
+		log.Info("链路追踪已启用", "service", cfg.OTELServiceName, "sample_ratio", cfg.OTELSampleRatio)
+	}
+	if cfg.SlowRequestThreshold > 0 {
+		log.Info("慢请求日志已启用", "threshold_ms", cfg.SlowRequestThreshold.Milliseconds())
+	}
 
 	st, err := openStore(ctx, cfg, log)
 	if err != nil {
@@ -228,6 +251,7 @@ func run(log *slog.Logger) error {
 		LoginIPLimit:           cfg.LoginIPLimit,
 		LoginIPWindow:          cfg.LoginIPWindow,
 		Metrics:                cfg.Metrics,
+		SlowRequestThreshold:   cfg.SlowRequestThreshold,
 		EmbedMintPerMinute:     cfg.EmbedMintPerMinute,
 		EmbedExchangePerMinute: cfg.EmbedExchangePerMinute,
 

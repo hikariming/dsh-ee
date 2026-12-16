@@ -17,6 +17,7 @@ import (
 	"github.com/hikariming/dsh-ee/server/internal/rbac"
 	"github.com/hikariming/dsh-ee/server/internal/registry"
 	"github.com/hikariming/dsh-ee/server/internal/store"
+	"github.com/hikariming/dsh-ee/server/internal/tracing"
 )
 
 // 企业目录条目的安装 / 升级（docs/plugin-signing.md §8 的下一步）。directory.go 只负责把
@@ -320,21 +321,21 @@ func (t *directoryTransport) RoundTrip(req *http.Request) (*http.Response, error
 func (s *Server) directoryFetchClient(trusted bool) *http.Client {
 	var base http.RoundTripper
 	if s.upstream != nil {
-		base = s.upstream.Transport
+		base = tracing.BaseTransport(s.upstream.Transport)
 	}
 	if base == nil {
 		base = http.DefaultTransport
 	}
 	tr, ok := base.(*http.Transport)
 	if !ok || tr == nil || tr.DialTLSContext != nil || tr.DialTLS != nil {
-		return &http.Client{Transport: base, Timeout: dirExtFetchTimeout, CheckRedirect: sameHostRedirect}
+		return &http.Client{Transport: tracing.NewTransport(base), Timeout: dirExtFetchTimeout, CheckRedirect: sameHostRedirect}
 	}
 	direct := tr.Clone()
 	direct.Proxy = nil
 	direct.DialContext = guardedDirectoryDialContext(tr.DialContext, trusted)
 	// 不跟随跨主机重定向：那等于把「只从这个地址下载」绕过去了。重定向仍逐跳过 sameHostRedirect。
 	return &http.Client{
-		Transport:     &directoryTransport{direct: direct, proxied: tr, proxy: tr.Proxy},
+		Transport:     tracing.NewTransport(&directoryTransport{direct: direct, proxied: tr, proxy: tr.Proxy}),
 		Timeout:       dirExtFetchTimeout,
 		CheckRedirect: sameHostRedirect,
 	}

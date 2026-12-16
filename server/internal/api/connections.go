@@ -22,6 +22,7 @@ import (
 	"github.com/hikariming/dsh-ee/server/internal/openapi"
 	"github.com/hikariming/dsh-ee/server/internal/secret"
 	"github.com/hikariming/dsh-ee/server/internal/store"
+	"github.com/hikariming/dsh-ee/server/internal/tracing"
 )
 
 // 企业连接：上游是 MCP 服务或 OpenAPI 描述的接口。凭据只存在 dsh-ee（主密钥加密），
@@ -291,7 +292,7 @@ func (s *Server) connTestHTTP(sp *assetSpec) *http.Client {
 		return ValidateConnTestURL(req.Context(), req.URL.String())
 	}
 	var bt *http.Transport
-	switch t := s.upstream.Transport.(type) {
+	switch t := tracing.BaseTransport(s.upstream.Transport).(type) {
 	case nil:
 		bt = http.DefaultTransport.(*http.Transport).Clone()
 		// DefaultTransport 自带的拨号没有额外的安全限制，换成本函数的 guard。

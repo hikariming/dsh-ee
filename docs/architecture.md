@@ -231,10 +231,10 @@ tarball 按 sha512 存进 DSH_EE_DATA_DIR/blobs；download 记 npm_downloads
 | 模型用量 | `usage_logs` | 账号、令牌、模型、上游、prompt/completion/token 数、状态码、耗时；`/api/admin/stats` 与运营报表读它 |
 | npm 下载 | `npm_downloads` | 每次 tarball 下载（安装审计与企业内热门） |
 | 连接调用 | `connection_calls` | 用户、工具、连接、扩展、auth_mode；写确认另记 `args_sha256` |
-| 运行日志 | 进程 stderr（slog TextHandler） | 启动/关闭、每个 HTTP 请求（method/path/status/ms）、后台任务告警、审计写失败等；没有日志级别配置、轮转或 syslog（设计） |
+| 运行日志 | 进程 stderr（slog TextHandler） | 启动/关闭、每个 HTTP 请求（method/path/status/ms/request_id，启用追踪时带 trace_id）、慢请求 WARN、后台任务告警、审计写失败等；没有日志级别配置、轮转或 syslog（设计） |
 | 健康检查 | `GET /healthz` | 公开，返回 `{"status":"ok","version":"…"}`；**只证明进程活着，不检查数据库** |
 
-没有指标（Prometheus）、链路追踪、慢请求日志、审计导出/保留期设置——这些在 [roadmap.md](./roadmap.md) §4「企业级运行能力」里列为后续工作。
+指标接口见 [operations.md](./operations.md) §7.1；链路追踪和慢请求日志见 §7.2 与 §7。审计导出/保留期设置、日志级别开关/轮转等仍在 [roadmap.md](./roadmap.md) §4「企业级运行能力」里列为后续工作。
 
 ## 7. 独立 PR（尚未合入）与明确没有实现
 
@@ -245,7 +245,7 @@ tarball 按 sha512 存进 DSH_EE_DATA_DIR/blobs；download 记 npm_downloads
 | 多实例完整横向扩展 | 周期后台任务已有租约选主（`background_leases`，见 §4.3 与 [operations.md](./operations.md) §9.2）；登录/设备码限流、缓存、预载任务、MCP 事件流仍在进程内存，每令牌限流已用数据库共享固定窗口（`shared_rate_limits`）；tarball 在本地磁盘，启动迁移已用数据库行锁串行化（`migration_lock`），作业级归属已按实例（主机名+监听地址）做（`sync_jobs.owner`，启动时只中断本实例与升级前无归属的任务），管理员触发的镜像任务仍可能在滚动升级期间被新实例标中断 | [operations.md](./operations.md) §9.2、[server/README.md](../server/README.md) 已知限制 |
 | 对象存储 | tarball 只写本地 `DSH_EE_DATA_DIR` | 同上 |
 | 备份/恢复工具 | 仓库没有内置命令；`.env` 必须和数据库一起备份 | [operations.md](./operations.md)、[roadmap.md](./roadmap.md) 阶段 C |
-| 指标/追踪/慢请求日志 | 只有文本日志和 `/healthz` | roadmap 阶段「企业级运行能力」 |
+| 指标/追踪/慢请求日志 | 指标接口见 operations §7.1；慢请求 WARN 与 OpenTelemetry 链路追踪已实现（§7、§7.2） | [operations.md](./operations.md) §7 |
 | 日志级别/轮转/syslog | 固定 Info 级别写 stderr | 同上 |
 | 审计导出、保留期、外发 | 只有网页查询接口 | roadmap 阶段「企业级运行能力」 |
 | MCP `tools/list` 分页、写确认结构化 `_meta` | 基线一次全量 + 文本确认；见 PR #128，合并后生效 | [troubleshooting.md](./troubleshooting.md) §4.2 |

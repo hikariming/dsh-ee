@@ -29,6 +29,7 @@ import (
 	"github.com/hikariming/dsh-ee/server/internal/runtime"
 	"github.com/hikariming/dsh-ee/server/internal/secret"
 	"github.com/hikariming/dsh-ee/server/internal/store"
+	"github.com/hikariming/dsh-ee/server/internal/tracing"
 )
 
 type Options struct {
@@ -83,6 +84,8 @@ type Options struct {
 	LoginIPWindow time.Duration
 	// 是否开放 GET /metrics（给监控抓取）。默认关闭。见 metrics.go。
 	Metrics bool
+	// 访问日志里耗时达到这个值的请求记 WARN；0 表示关闭。见 logRequests。
+	SlowRequestThreshold time.Duration
 	// 协议面（/v1/* 与 /mcp）每令牌每分钟的请求数；0 表示关闭。
 	// 线上默认由 config 的 DSH_EE_RATE_LIMIT 给 60，测试里按需设置。
 	RateLimitPerMinute int
@@ -322,6 +325,8 @@ func New(st *store.Store, box *secret.Box, opts Options, log *slog.Logger) *Serv
 			CheckRedirect: sameHostRedirect,
 		}
 	}
+	up = tracing.WrapClient(up)
+	opts.OIDCClient = tracing.WrapClient(opts.OIDCClient)
 	s := &Server{store: st, box: box, opts: opts, log: log, leases: opts.BackgroundLeases, limiter: newLoginLimiter(), deviceCodeRate: newIPRate(deviceCodePerMinute), deviceTokenRate: newIPRate(deviceTokenPerMinute), trustedProxies: opts.TrustedProxies, upstream: up, connectKick: make(chan struct{}, 1), elevationKick: make(chan struct{}, 1), streamsDone: make(chan struct{})}
 	s.teamComputer = s.runtimeTeamComputer
 	if opts.RateLimitPerMinute > 0 {
@@ -445,7 +450,7 @@ func (s *Server) Handler() http.Handler {
 	// securityHeaders 在最外层，harnessAPI 直接写出的响应同样带文档安全头。
 	// 每令牌限流（DSH_EE_RATE_LIMIT）放在 cors 里面，429 也带 CORS 头，浏览器能读到 Retry-After；
 	// requestID 在最外层，日志与响应用同一个请求号。
-	return s.requestID(s.logRequests(s.securityHeaders(s.cors(s.rateLimit(harnessAPI(runtimeTokenRoute(packageSourcePaths(mux))))))))
+	return s.requestID(s.traceRequests(s.logRequests(s.securityHeaders(s.cors(s.rateLimit(harnessAPI(runtimeTokenRoute(packageSourcePaths(mux)))))))))
 }
 
 func (s *Server) logRequests(next http.Handler) http.Handler {
@@ -453,7 +458,22 @@ func (s *Server) logRequests(next http.Handler) http.Handler {
 		start := time.Now()
 		rec := &statusRecorder{ResponseWriter: w, status: 200}
 		next.ServeHTTP(rec, r)
-		s.log.Info("http", "method", r.Method, "path", redactLogPath(r.URL.Path), "status", rec.status, "ms", time.Since(start).Milliseconds(), "request_id", requestIDFrom(r))
+		elapsed := time.Since(start)
+		fields := []any{
+			"method", r.Method,
+			"path", redactLogPath(r.URL.Path),
+			"status", rec.status,
+			"ms", elapsed.Milliseconds(),
+			"request_id", requestIDFrom(r),
+		}
+		if id := requestTraceID(r); id != "" {
+			fields = append(fields, "trace_id", id)
+		}
+		if s.opts.SlowRequestThreshold > 0 && elapsed >= s.opts.SlowRequestThreshold {
+			s.log.Warn("http", fields...)
+		} else {
+			s.log.Info("http", fields...)
+		}
 	})
 }
 

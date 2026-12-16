@@ -21,6 +21,7 @@ import (
 	"github.com/hikariming/dsh-ee/server/internal/rbac"
 	"github.com/hikariming/dsh-ee/server/internal/secret"
 	"github.com/hikariming/dsh-ee/server/internal/store"
+	"github.com/hikariming/dsh-ee/server/internal/tracing"
 )
 
 // OIDC 登录：和 LDAP 并列，员工在登录页点「用企业统一登录」跳到 IdP，回来时按声明建号、同步资料与角色。
@@ -203,6 +204,7 @@ func (s *Server) oidcHTTP() *oidc.Client {
 		if hc == nil {
 			hc = &http.Client{Timeout: 15 * time.Second, Transport: s.opts.DemoSite.guard(&http.Transport{Proxy: http.ProxyFromEnvironment})}
 		}
+		hc = tracing.WrapClient(hc)
 		s.oidcClient = oidc.NewClient(hc)
 	})
 	return s.oidcClient

@@ -43,6 +43,7 @@ Go 写的 dsh-ee 服务端。目前实现：
 - **统一接入令牌**：`ee_at_…` 同时用于 npm 源、模型网关（`/v1`）、技能目录（`/api/dsh/*`）与企业连接（`/mcp`）。每次请求按账号 RBAC 与令牌 scope 求交集，可配置令牌级月度额度、模型范围和有效期；明文只显示一次，服务端只存 sha256。旧 `ee_npm_…`、`sk-ee-…` 保持原有权限与额度行为。
 - **npm 源按需回源的并发与缓存上限**：`GET /npm/…` 触发的上游 tarball 按需回源有全局并发上限（`DSH_EE_NPM_FETCH_CONCURRENCY`，默认 16；名额满时排队等待，最多 `DSH_EE_NPM_FETCH_QUEUE_TIMEOUT`（默认 60s），超时或队列也满才返回 503 + `Retry-After`，npm 会自动退避重试），避免一个员工令牌循环请求不同大包/版本就同时拉起任意多个上游下载；已缓存 / 已上架的 tarball 直接读盘，不占名额。`blobs` 目录可设总量上限（`DSH_EE_NPM_CACHE_MAX_BYTES`，默认不限，按需开启；开启前确认上限高于当前用量）：达到上限后拒绝**新的写盘**——按需回源、同步预载、企业作用域发布与离线导入都会在写盘前返回 507（文案说明调整方式），已缓存 / 已上架 / 审核中的内容与审核动作照常工作、不会被删除；不做自动淘汰（缓存按内容寻址、无法安全判断旧 blob 是否还有版本引用，删错会导致已上架版本丢失内容），空间不足时由管理员调大上限或人工清理。用量按「启动扫盘 + 写入累加」统计，写盘前距上次全量扫描超过 5 分钟会先从磁盘重扫一次（多实例共享同一块盘时把低估压到一个扫描周期内）。`/npm/*` 也可开启每令牌限流（`DSH_EE_NPM_RATE_LIMIT`，默认关闭，按需开启），与模型协议面分开计数、额度独立。
 - **接入限流与请求 ID**：`/v1/*`、`/beta/*` 与 `/mcp` 按令牌做固定窗口限流（同一令牌共用一份额度），默认每分钟 60 次，可用 `DSH_EE_RATE_LIMIT` 调整，`0` 或 `off` 关闭。计数在数据库 `shared_rate_limits` 表里：多实例连同一个库时是**所有实例合计**的一份额度，不会按实例数量放大（窗口按分钟对齐，部署建议开 NTP）。数据库不可用时退回进程内限流（每实例一份额度）并写告警日志：仍然限流，不会 fail open，也不会因为限流存储故障把协议面整体打成 5xx。超限返回 429，带 `Retry-After` 与 `X-RateLimit-Limit/Remaining/Reset`；正常响应也带 `X-RateLimit-*`，便于客户端提前退避。所有响应带 `X-Request-Id`：请求里已有合法值时原样沿用（不覆盖），否则服务端生成；同一个 id 会写进访问日志，方便和客户端 / 反向代理对账。限流只影响错误头，不改 `/v1` 的 OpenAI 错误体与 `/mcp` 的 JSON-RPC 错误体形状。
+- **链路追踪与慢请求日志**：设置 `DSH_EE_OTEL_ENDPOINT` 后通过 OTLP/HTTP 导出 OpenTelemetry traces；入口请求、模型/扩展/连接复用的 `upstream` 客户端、OIDC 与目录下载有 span，并转发 W3C `traceparent`。访问日志超过 `DSH_EE_SLOW_REQUEST_MS` 记 `WARN`；启用追踪时同一条日志带 `trace_id`。详见 [docs/operations.md](../docs/operations.md) §7、§7.2。
 - **API 客户端（client_credentials）**：给第三方 Harness / CI 按集成方注册 `client_id` / `client_secret`（`POST /api/admin/clients`，需要 `keys.manage`），客户端用 `POST /api/auth/client-token` 换 1 小时有效的 `ee_at_`，不必把管理员令牌交给对方。scope 取注册范围 ∩ owner 账号当前权限（收权立即生效）；secret 只存 sha256、只在创建时显示一次；凭据失败统一 `invalid_client`，换 token 按 IP 限流。详见 [docs/token-lifecycle.md](../docs/token-lifecycle.md) §6。
 - **设备登录**：`POST /api/device/code` 发起 RFC 8628 设备码流程，员工在 `/device` 登录并确认；设备令牌只能领取一次，默认滑动有效 90 天，同账号同设备再次登录会吊销旧令牌。机器人账号由管理员创建并指定负责人，不能会话登录。
 - **技能、提示词、微应用**：存在 `assets` / `asset_versions`；员工提交的版本在白名单模式下要审核。DSH 通过 `GET /api/dsh/catalog`（带 ETag，没变化回 304）拿到自己此刻应有的目录，`GET /api/dsh/skills/{name}` 取正文。提示词与微应用以「只给人调用」的 skill 下发（DSH 里输入 `/名字`）。
@@ -210,6 +211,10 @@ OceanBase 单机最低也要几 GB 内存，本地机器紧张时先用 TiDB 调
 | `DSH_EE_LOGIN_IP_LIMIT` | 同一客户端 IP 在窗口内允许的登录失败次数，默认 `50`；设为 `0` / `off` 关闭 |
 | `DSH_EE_LOGIN_IP_WINDOW` | 按 IP 统计登录失败的固定窗口，默认 `15m`，取值 `1m`～`24h` |
 | `DSH_EE_METRICS` | 设为 `true` 时开放 `GET /metrics`（Prometheus 文本格式，只允许本机 / 内网抓取）；默认关闭 |
+| `DSH_EE_SLOW_REQUEST_MS` | 访问日志里耗时达到该毫秒数的请求记 `WARN`；默认 `0` 关闭 |
+| `DSH_EE_OTEL_ENDPOINT` | OpenTelemetry OTLP/HTTP traces 端点（完整 URL 或 base URL；只给 base 时补 `/v1/traces`）；默认空，关闭链路追踪 |
+| `DSH_EE_OTEL_SERVICE_NAME` | 链路追踪的 `service.name`，默认 `dsh-ee` |
+| `DSH_EE_OTEL_SAMPLE_RATIO` | 根 span 采样比例，`0`～`1`，默认 `1` |
 | `DSH_EE_RATE_LIMIT` | `/v1/*`、`/beta/*` 与 `/mcp` 的每令牌限流，单位「次/分钟」，默认 `60`；`0` 或 `off` 关闭。计数在数据库 `shared_rate_limits` 里，多实例部署时是合计额度（窗口按分钟对齐，依赖各实例时钟同步）；数据库不可用时退回单实例内存限流 |
 | `DSH_EE_NPM_RATE_LIMIT` | `/npm/*`（packument、tarball、publish 等）的每令牌限流，单位「次/分钟」，默认 `0` = 关闭，由运维按需开启（一次大项目安装可能上千请求，开启时建议 ≥3000）。与 `DSH_EE_RATE_LIMIT` 使用各自的 key、互不占用额度；同样落数据库共享计数，超限返回 429 + `Retry-After`/`X-RateLimit-*`，npm CLI 会自动退避重试 |
 | `DSH_EE_NPM_CACHE_MAX_BYTES` | npm 缓存（`blobs` 目录里全部 tarball）的总字节上限，默认 `0` = 不限，按需开启；支持单位 `KiB/MiB/GiB/TiB`（也接受纯字节数），`0` 或 `off` 表示不限。超限后拒绝**新的写盘**（上游按需回源、同步预载、发布、离线导入）并返回 507、错误文案带调整方式；已缓存 / 已上架内容与审核动作不受影响，不删除已有内容、不做自动淘汰。**开启前先确认当前用量**（启动日志「npm 缓存用量」或 `du -sh blobs`），上限要留足余量，否则开启后新写盘立即 507。用量每 5 分钟由下一次写盘触发重扫（多实例共享盘时低估最多一个扫描周期） |
@@ -384,4 +389,5 @@ curl localhost:8080/v1/chat/completions -H 'Authorization: Bearer sk-ee-…' -H 
 - 共享限流在数据库不可用时退回单实例内存计数：仍然会 429，不会 fail open，也不会把 `/v1`、`/mcp` 整体打成 5xx；代价是多实例下额度暂时放大 N 倍，并会限频写告警日志。为避免无效令牌把限流表刷大，每个实例每个窗口最多为 1 万个 key 建行；其后的陌生 key 共用一个溢出 key（所有实例、所有陌生令牌合计不超过一次正常令牌额度），正常令牌数量远低于这个量级。
 - 多实例部署：周期后台任务（LDAP/飞书/知识源同步、上游检查、接入插件发布、Desktop 版本同步、到期与清理）已用数据库租约选主（`background_leases`，默认开启，见 [docs/operations.md](../docs/operations.md) §9.2），同一任务不会重复执行；但登录限流、上游 packument 的内存缓存、MCP 事件流等仍在单个进程里，多个实例同时启动时数据库迁移由 `migration_lock` 行锁串行化（同一时刻只有一个实例迁移，其余等待），tarball 存在本地磁盘，多实例需要共享存储（NFS 等）或以后改成对象存储。启动时的 `FailRunningJobs` 已按实例（主机名+监听地址）做作业级归属（`sync_jobs.owner`）：管理员手动触发的镜像任务与离线包导入都记在创建它的实例名下，启动时只中断本实例与升级前无归属的 running 任务，不再误伤其它在线实例正在跑的任务；滚动升级期间旧版本实例创建的任务没有归属，仍可能被新实例启动时标中断。
 - 离线包没有签名（导入时只校验每个 tarball 的 sha512）；dshfind 签名种子包对接后再加 ed25519 校验。
+- 链路追踪只覆盖入口 HTTP、模型/扩展/连接复用 `upstream` 的请求、OIDC 和目录下载；npm 上游、DSH 发行包下载等使用独立 HTTP 客户端的请求暂未加 client span。OTLP 导出是异步批量，collector 不可用不影响业务请求。
 - 上游支持匿名、Bearer 令牌及 Basic 用户名密码认证的 npm 兼容端点；不提供 Maven、PyPI、OCI 等协议适配。配置方式见「企业制品仓库上游」。
