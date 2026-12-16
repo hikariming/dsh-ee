@@ -3,7 +3,7 @@ import { Link, useSearchParams } from "react-router";
 import { ArrowLeft, Printer } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { api, formatTime, formatTokens, type MonthlyReport, type ReportParams } from "../lib/api";
-import { formatNumber } from "../lib/format";
+import { formatDecimal, formatNumber } from "../lib/format";
 import { useAction, useApi } from "../lib/use-api";
 import { useStore } from "../lib/store";
 import { BarList, DailyBars } from "../components/charts";
@@ -64,6 +64,7 @@ function ParamsForm({ value, onSaved }: { value: ReportParams; onSaved: () => vo
         {num("minutesPerToolCall", t("report.paramTool"))}
         {num("minutesPerKbHit", t("report.paramKb"))}
         {num("hourlyCost", t("report.paramCost"))}
+        {num("monthlyModelBudget", t("report.paramBudget"))}
         <Button
           variant="secondary"
           disabled={busy}
@@ -89,7 +90,7 @@ function ReportBody({ d }: { d: MonthlyReport }) {
   const dates = r.days.map((x) => x.date);
   return (
     <>
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <Kpi
           label={t("report.kpiActive")}
           value={pct(r.active_users, r.users)}
@@ -111,6 +112,18 @@ function ReportBody({ d }: { d: MonthlyReport }) {
           label={t("report.kpiSatisfaction")}
           value={d.satisfaction === null ? "—" : `${Math.round(d.satisfaction * 100)}%`}
           hint={d.satisfaction === null ? t("report.kpiSatisfactionNone") : undefined}
+        />
+        <Kpi
+          label={t("report.kpiCost")}
+          value={formatDecimal(r.model_cost, 2)}
+          hint={
+            d.params.monthlyModelBudget > 0
+              ? r.model_cost > d.params.monthlyModelBudget
+                ? t("report.kpiCostOver", { budget: formatDecimal(d.params.monthlyModelBudget, 2) })
+                : t("report.kpiCostBudget", { budget: formatDecimal(d.params.monthlyModelBudget, 2) })
+              : t("report.kpiCostNoBudget")
+          }
+          sub={t("report.vsLast", { value: formatDecimal(d.previous.model_cost, 2) })}
         />
       </div>
 
@@ -197,6 +210,7 @@ function ReportBody({ d }: { d: MonthlyReport }) {
               <th className={cx(th, "text-right")}>{t("report.colActive")}</th>
               <th className={cx(th, "text-right")}>{t("report.colRuns")}</th>
               <th className={cx(th, "text-right")}>{t("report.colTokens")}</th>
+              <th className={cx(th, "text-right")}>{t("report.colCost")}</th>
             </tr>
           </thead>
           <tbody>
@@ -208,6 +222,7 @@ function ReportBody({ d }: { d: MonthlyReport }) {
                 </td>
                 <td className={cx(td, "text-right tabular-nums")}>{formatNumber(x.app_runs)}</td>
                 <td className={cx(td, "text-right tabular-nums")}>{formatTokens(x.tokens)}</td>
+                <td className={cx(td, "text-right tabular-nums")}>{formatDecimal(x.model_cost, 2)}</td>
               </tr>
             ))}
           </tbody>
@@ -230,6 +245,7 @@ function ReportBody({ d }: { d: MonthlyReport }) {
         <p className="mt-1 text-sm text-neutral-700">{t("report.methodBreakdown", { app: d.estimate.app_hours, tool: d.estimate.tool_hours, kb: d.estimate.kb_hours })}</p>
         <p className="mt-2 text-xs text-neutral-500">{t("report.activeNote")}</p>
         <p className="mt-1 text-xs text-neutral-500">{t("report.satisfactionNote")}</p>
+        <p className="mt-1 text-xs text-neutral-500">{t("report.costNote")}</p>
       </Block>
     </>
   );

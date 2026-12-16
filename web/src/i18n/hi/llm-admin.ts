@@ -78,6 +78,11 @@ export default {
     "reasoningEffortsPlaceholder": "e.g. low,high,max",
     "colInput": "Inputs",
     "inputModalitiesHint": "text हमेशा शामिल; केवल घोषणा, अनुरोध जाँच या रूपांतरण नहीं।",
+    "colPrice": "मूल्य (इनपुट/आउटपुट, युआन/1M)",
+    "inputPrice": "इनपुट मूल्य",
+    "outputPrice": "आउटपुट मूल्य",
+    "cachedPrice": "कैश्ड इनपुट",
+    "priceInvalid": "मूल्य 0 या उससे बड़ी संख्या होनी चाहिए",
     "modalities": {
       "text": "Text",
       "image": "Image",

@@ -147,7 +147,7 @@ tarball 按 sha512 存进 DSH_EE_DATA_DIR/blobs；download 记 npm_downloads
 |---|---|
 | 账号与权限 | `users`、`roles`、`role_permissions`、`permissions`、`user_roles`、`menus`、`recovery_accounts` |
 | 登录与令牌 | `sessions`、`access_tokens`、`api_keys`、`npm_tokens`、`device_codes`、`agent_confirms`、`user_credentials`、`ephemeral_states`（一次性状态：web link / 接入码 / OIDC state） |
-| 模型 | `providers`、`models`、`usage_logs` |
+| 模型 | `providers`、`models`（含 token 单价）、`usage_logs`（含每次调用的费用快照） |
 | npm 源 | `npm_packages`、`npm_versions`、`npm_downloads`、`sync_jobs` |
 | 能力中心 | `assets`、`asset_versions`、`asset_subscriptions`、`asset_usage`、`app_rows` |
 | 企业连接 | `connection_tools`、`connection_calls`、`connection_shared_credentials`、`write_confirmations` |
@@ -228,7 +228,7 @@ tarball 按 sha512 存进 DSH_EE_DATA_DIR/blobs；download 记 npm_downloads
 | 数据 | 位置 | 内容 |
 |---|---|---|
 | 操作审计 | `audit_logs`，`GET /api/admin/audit`（按动作、操作人、时间、关键词过滤） | 登录/密码、用户/角色/权限/菜单、模型接入、设置、发布与审核、扩展与连接、数据中台、DSH 分发、npm 令牌等；`via` 区分 `user`/`token`/`agent`/`system`/`cli`，Agent 与令牌操作会记工具名和令牌 ID |
-| 模型用量 | `usage_logs` | 账号、令牌、模型、上游、prompt/completion/token 数、状态码、耗时；`/api/admin/stats` 与运营报表读它 |
+| 模型用量 | `usage_logs` | 账号、令牌、模型、上游、prompt/completion/token 数、状态码、耗时、费用快照；`/api/admin/stats` 与运营报表读它 |
 | npm 下载 | `npm_downloads` | 每次 tarball 下载（安装审计与企业内热门） |
 | 连接调用 | `connection_calls` | 用户、工具、连接、扩展、auth_mode；写确认另记 `args_sha256` |
 | 运行日志 | 进程 stderr（slog TextHandler） | 启动/关闭、每个 HTTP 请求（method/path/status/ms）、后台任务告警、审计写失败等；没有日志级别配置、轮转或 syslog（设计） |

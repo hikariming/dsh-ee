@@ -77,6 +77,11 @@ export default {
     reasoningEffortsPlaceholder: "e.g. low,high,max",
     colInput: "Inputs",
     inputModalitiesHint: "Always includes text; declaration only, no request validation or conversion.",
+    colPrice: "Price (input/output, CNY/1M)",
+    inputPrice: "Input price",
+    outputPrice: "Output price",
+    cachedPrice: "Cached input",
+    priceInvalid: "Prices must be numbers ≥ 0",
     modalities: {
       text: "Text",
       image: "Image",

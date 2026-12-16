@@ -75,7 +75,8 @@ func TestMonthlyReport(t *testing.T) {
 	}{{"a3", "年假能不能跨年", 0}, {"a2", "年假能不能跨年", 0}, {"a3", "差旅住宿标准", 3}, {"a3", "差旅住宿标准", 2}, {"a3", "差旅住宿标准", 1}} {
 		exec("INSERT INTO kb_queries (user_id, tool, query, bases, docs, hits, created_at) VALUES (?, 'search', ?, '[]', '[]', ?, ?)", ids[q.user], q.query, q.hits, mid)
 	}
-	exec("INSERT INTO usage_logs (api_key_id, user_id, provider_id, model, total_tokens, status_code, latency_ms, created_at) VALUES (0, ?, 0, 'deepseek-chat', 1200, 200, 100, ?)", ids["a1"], mid)
+	exec("INSERT INTO usage_logs (api_key_id, user_id, provider_id, model, total_tokens, status_code, latency_ms, created_at, cost) VALUES (0, ?, 0, 'deepseek-chat', 1200, 200, 100, ?, 3.25)", ids["a1"], mid)
+	exec("INSERT INTO usage_logs (api_key_id, user_id, provider_id, model, total_tokens, status_code, latency_ms, created_at, cost) VALUES (0, ?, 0, 'deepseek-chat', 100, 200, 100, ?, 1.25)", ids["a3"], lastMonth)
 
 	code, body = admin.do("GET", "/api/admin/report/monthly?month="+month+"&tz=480", nil, nil)
 	expect(t, "月度报告", code, 200, body)
@@ -83,7 +84,8 @@ func TestMonthlyReport(t *testing.T) {
 		Month    string
 		Report   store.MonthlyReport
 		Previous struct {
-			AppRuns int `json:"app_runs"`
+			AppRuns   int     `json:"app_runs"`
+			ModelCost float64 `json:"model_cost"`
 		}
 		Params   map[string]float64
 		Estimate struct {
@@ -100,7 +102,7 @@ func TestMonthlyReport(t *testing.T) {
 	if got.Month != month || r.Users != 5 || r.ActiveUsers != 3 {
 		t.Fatalf("人数：%s", body)
 	}
-	if r.AppRuns != 9 || r.AppUsers != 2 || r.SkillRuns != 1 || r.ToolCalls != 4 || r.ToolErrors != 1 || r.KBSearches != 5 || r.KBHits != 3 || r.Tokens != 1200 {
+	if r.AppRuns != 9 || r.AppUsers != 2 || r.SkillRuns != 1 || r.ToolCalls != 4 || r.ToolErrors != 1 || r.KBSearches != 5 || r.KBHits != 3 || r.Tokens != 1200 || r.ModelCost != 3.25 {
 		t.Fatalf("用量：%s", body)
 	}
 	if len(r.Apps) != 2 || r.Apps[0].Slug != "visit" || r.Apps[0].Runs != 6 || r.Apps[1].Runs != 3 {
@@ -109,7 +111,7 @@ func TestMonthlyReport(t *testing.T) {
 	if len(r.Questions) != 2 || r.Questions[0].Query != "差旅住宿标准" || r.Questions[0].Count != 3 || r.Questions[1].Misses != 2 || r.Questions[1].Users != 2 {
 		t.Fatalf("热门问题：%+v", r.Questions)
 	}
-	if got.Previous.AppRuns != 1 {
+	if got.Previous.AppRuns != 1 || got.Previous.ModelCost != 1.25 {
 		t.Fatalf("上个月对比：%s", body)
 	}
 	// 默认参数：应用 10 分钟、工具 3 分钟（只算成功的）、查到资料 5 分钟
@@ -122,21 +124,27 @@ func TestMonthlyReport(t *testing.T) {
 			sales = &r.Departments[i]
 		}
 	}
-	if sales == nil || sales.Users != 2 || sales.ActiveUsers != 2 || sales.AppRuns != 9 {
+	if sales == nil || sales.Users != 2 || sales.ActiveUsers != 2 || sales.AppRuns != 9 || sales.ModelCost != 3.25 {
 		t.Fatalf("部门：%+v", r.Departments)
 	}
 	if len(r.Days) < 28 || r.Days[0].AppRuns != 9 || r.Days[0].ActiveUsers != 3 {
 		t.Fatalf("每天：%+v", r.Days[:2])
 	}
 
-	code, body = admin.do("PUT", "/api/admin/report/params", map[string]any{"minutesPerAppRun": 20, "minutesPerToolCall": 0, "minutesPerKbHit": 0, "hourlyCost": 200}, nil)
+	code, body = admin.do("PUT", "/api/admin/report/params", map[string]any{"minutesPerAppRun": 20, "minutesPerToolCall": 0, "minutesPerKbHit": 0, "hourlyCost": 200, "monthlyModelBudget": 1000}, nil)
 	expect(t, "改参数", code, 200, body)
-	code, body = admin.do("PUT", "/api/admin/report/params", map[string]any{"minutesPerAppRun": -1, "minutesPerToolCall": 0, "minutesPerKbHit": 0, "hourlyCost": 0}, nil)
+	code, body = admin.do("PUT", "/api/admin/report/params", map[string]any{"minutesPerAppRun": -1, "minutesPerToolCall": 0, "minutesPerKbHit": 0, "hourlyCost": 0, "monthlyModelBudget": 0}, nil)
 	expect(t, "参数不合法", code, 400, body)
+	code, body = admin.do("PUT", "/api/admin/report/params", map[string]any{"minutesPerAppRun": 10, "minutesPerToolCall": 3, "minutesPerKbHit": 5, "hourlyCost": 0, "monthlyModelBudget": -1}, nil)
+	expect(t, "预算不合法", code, 400, body)
 	code, body = admin.do("GET", "/api/admin/report/monthly?month="+month+"&tz=480", nil, nil)
 	expect(t, "再看报告", code, 200, body)
-	if e := decodeAs[resp](t, body).Estimate; e.Hours != 3 || e.Cost != 600 {
+	after := decodeAs[resp](t, body)
+	if e := after.Estimate; e.Hours != 3 || e.Cost != 600 {
 		t.Fatalf("改参数后的估算：%+v", e)
+	}
+	if after.Params["monthlyModelBudget"] != 1000 || after.Report.ModelCost != 3.25 {
+		t.Fatalf("预算或费用：%s", body)
 	}
 	code, body = admin.do("GET", "/api/admin/report/monthly?month=2026-13", nil, nil)
 	expect(t, "月份不对", code, 400, body)

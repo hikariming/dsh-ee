@@ -563,6 +563,7 @@ func (s *Server) recordUsage(ctx context.Context, k *Principal, p *store.Provide
 		u.TotalTokens = u.PromptTokens + u.CompletionTokens
 	}
 	reasoning, cached := u.reasoningTokens(), u.cachedTokens()
+	cost := s.modelUsageCost(ctx, p, model, u.PromptTokens, u.CompletionTokens, cached)
 	err := s.store.RecordUsage(ctx, store.Usage{
 		APIKeyID:         k.LegacyID,
 		UserID:           k.User.ID,
@@ -576,6 +577,7 @@ func (s *Server) recordUsage(ctx context.Context, k *Principal, p *store.Provide
 		LatencyMS:        int(time.Since(start).Milliseconds()),
 		ReasoningTokens:  reasoning,
 		CachedTokens:     cached,
+		Cost:             cost,
 	})
 	if err == nil {
 		// 指标只累计真正写进库的调用，和 usage_logs 的累计口径一致。

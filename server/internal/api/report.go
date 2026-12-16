@@ -14,7 +14,7 @@ import (
 
 const reportParamsKey = "report_params"
 
-// reportParams 是估算节省工时的参数，管理员可以按公司实际情况调整。
+// reportParams 是月度报告参数：估算节省工时的参数与每月模型费用预算，管理员可以按公司实际情况调整。
 type reportParams struct {
 	// 打开一次应用、调用一次企业系统工具、查到一次资料，分别替员工省下多少分钟
 	MinutesPerAppRun   float64 `json:"minutesPerAppRun"`
@@ -22,10 +22,12 @@ type reportParams struct {
 	MinutesPerKBHit    float64 `json:"minutesPerKbHit"`
 	// 每小时人力成本（元），0 表示不估算金额
 	HourlyCost float64 `json:"hourlyCost"`
+	// 每月模型费用预算（元），0 表示不设预算；只用于报告对照，不做强制拦截
+	MonthlyModelBudget float64 `json:"monthlyModelBudget"`
 }
 
 func defaultReportParams() reportParams {
-	return reportParams{MinutesPerAppRun: 10, MinutesPerToolCall: 3, MinutesPerKBHit: 5, HourlyCost: 0}
+	return reportParams{MinutesPerAppRun: 10, MinutesPerToolCall: 3, MinutesPerKBHit: 5, HourlyCost: 0, MonthlyModelBudget: 0}
 }
 
 func (s *Server) loadReportParams(r *http.Request) (reportParams, error) {
@@ -113,7 +115,7 @@ func (s *Server) handleMonthlyReport(w http.ResponseWriter, r *http.Request) {
 		"org_name": set.OrgName,
 		"report":   rep,
 		"previous": map[string]any{"users": prev.Users, "active_users": prev.ActiveUsers, "app_runs": prev.AppRuns, "tool_calls": prev.ToolCalls, "kb_searches": prev.KBSearches, "tokens": prev.Tokens,
-			"reasoning_tokens": prev.ReasoningTokens, "cached_tokens": prev.CachedTokens},
+			"reasoning_tokens": prev.ReasoningTokens, "cached_tokens": prev.CachedTokens, "model_cost": prev.ModelCost},
 		"params":   p,
 		"estimate": estimate(rep, p),
 		// 好评率：还没有收集评价（👍👎 在后续版本上线），为 null 时页面写明
@@ -138,10 +140,14 @@ func (s *Server) handlePutReportParams(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, "每小时人力成本应在 0–100000 之间")
 		return
 	}
+	if p.MonthlyModelBudget < 0 || p.MonthlyModelBudget > 1_000_000_000 {
+		writeErr(w, http.StatusBadRequest, "每月模型费用预算应在 0–1000000000 之间")
+		return
+	}
 	if err := s.store.PutSettingJSON(r.Context(), reportParamsKey, p, currentUser(r).ID); err != nil {
 		s.internalErr(w, r, err)
 		return
 	}
-	s.audit(r, auditSettingsUpdate, "report_params", map[string]any{"app": p.MinutesPerAppRun, "tool": p.MinutesPerToolCall, "kb": p.MinutesPerKBHit, "hourly_cost": p.HourlyCost})
+	s.audit(r, auditSettingsUpdate, "report_params", map[string]any{"app": p.MinutesPerAppRun, "tool": p.MinutesPerToolCall, "kb": p.MinutesPerKBHit, "hourly_cost": p.HourlyCost, "monthly_model_budget": p.MonthlyModelBudget})
 	writeJSON(w, http.StatusOK, p)
 }

@@ -75,6 +75,11 @@ export default {
     reasoningEffortsPlaceholder: "如 low,high,max",
     colInput: "输入模态",
     inputModalitiesHint: "始终含 text，仅声明能力，不校验或转换请求",
+    colPrice: "价格（输入/输出，元/1M）",
+    inputPrice: "输入价格",
+    outputPrice: "输出价格",
+    cachedPrice: "缓存输入",
+    priceInvalid: "价格必须是不小于 0 的数字",
     modalities: {
       text: "文本",
       image: "图片",

@@ -78,6 +78,11 @@ export default {
     "reasoningEffortsPlaceholder": "e.g. low,high,max",
     "colInput": "Inputs",
     "inputModalitiesHint": "Siempre incluye text; solo declaración, sin validar ni convertir solicitudes.",
+    "colPrice": "Precio (entrada/salida, CNY/1 M)",
+    "inputPrice": "Precio de entrada",
+    "outputPrice": "Precio de salida",
+    "cachedPrice": "Entrada en caché",
+    "priceInvalid": "Los precios deben ser números ≥ 0",
     "modalities": {
       "text": "Text",
       "image": "Image",

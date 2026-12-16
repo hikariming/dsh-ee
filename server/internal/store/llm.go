@@ -254,18 +254,22 @@ type Model struct {
 	ReasoningEfforts []string `json:"reasoning_efforts"`
 	// InputModalities 是该模型接受的请求输入模态（text / image / file，text 始终存在）。
 	// 只用于能力公布与 dsh-connect 生成配置；网关不据此校验或转换请求内容。
-	InputModalities []string  `json:"input_modalities"`
-	CreatedAt       time.Time `json:"created_at"`
-	UpdatedAt       time.Time `json:"updated_at"`
+	InputModalities []string `json:"input_modalities"`
+	// 价格单位：元 / 百万 token；0 表示未定价（费用按 0 计）。
+	InputPrice       float64   `json:"input_price"`
+	OutputPrice      float64   `json:"output_price"`
+	CachedInputPrice float64   `json:"cached_input_price"`
+	CreatedAt        time.Time `json:"created_at"`
+	UpdatedAt        time.Time `json:"updated_at"`
 }
 
-const modelCols = "m.id, m.provider_id, p.name, m.name, m.upstream_model, m.display_name, m.enabled, m.supports_reasoning, m.reasoning_efforts, m.input_modalities, m.created_at, m.updated_at"
+const modelCols = "m.id, m.provider_id, p.name, m.name, m.upstream_model, m.display_name, m.enabled, m.supports_reasoning, m.reasoning_efforts, m.input_modalities, m.input_price, m.output_price, m.cached_input_price, m.created_at, m.updated_at"
 
 func scanModel(row interface{ Scan(...any) error }) (*Model, error) {
 	var m Model
 	var efforts, modalities string
 	err := row.Scan(&m.ID, &m.ProviderID, &m.ProviderName, &m.Name, &m.UpstreamModel, &m.DisplayName, &m.Enabled,
-		&m.SupportsReasoning, &efforts, &modalities, &m.CreatedAt, &m.UpdatedAt)
+		&m.SupportsReasoning, &efforts, &modalities, &m.InputPrice, &m.OutputPrice, &m.CachedInputPrice, &m.CreatedAt, &m.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -299,11 +303,30 @@ func (s *Store) GetModel(ctx context.Context, id int64) (*Model, error) {
 	return scanModel(s.db.QueryRowContext(ctx, "SELECT "+modelCols+" FROM models m JOIN providers p ON p.id = m.provider_id WHERE m.id = ?", id))
 }
 
+type ModelPrice struct {
+	InputPrice       float64
+	OutputPrice      float64
+	CachedInputPrice float64
+}
+
+// GetModelPrice 取一个线路（provider + 对外模型名）的当前单价；费用记账时使用。
+func (s *Store) GetModelPrice(ctx context.Context, providerID int64, name string) (ModelPrice, error) {
+	var p ModelPrice
+	err := s.db.QueryRowContext(ctx,
+		"SELECT input_price, output_price, cached_input_price FROM models WHERE provider_id = ? AND name = ?", providerID, name).
+		Scan(&p.InputPrice, &p.OutputPrice, &p.CachedInputPrice)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ModelPrice{}, ErrNotFound
+	}
+	return p, err
+}
+
 func (s *Store) CreateModel(ctx context.Context, m *Model) error {
 	t := now()
 	res, err := s.db.ExecContext(ctx,
-		`INSERT INTO models (provider_id, name, upstream_model, display_name, enabled, supports_reasoning, reasoning_efforts, input_modalities, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		m.ProviderID, m.Name, m.UpstreamModel, m.DisplayName, m.Enabled, m.SupportsReasoning, joinCSV(m.ReasoningEfforts), joinCSV(m.InputModalities), t, t)
+		`INSERT INTO models (provider_id, name, upstream_model, display_name, enabled, supports_reasoning, reasoning_efforts, input_modalities, input_price, output_price, cached_input_price, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		m.ProviderID, m.Name, m.UpstreamModel, m.DisplayName, m.Enabled, m.SupportsReasoning, joinCSV(m.ReasoningEfforts), joinCSV(m.InputModalities),
+		m.InputPrice, m.OutputPrice, m.CachedInputPrice, t, t)
 	if isDuplicate(err) {
 		return ErrDuplicate
 	}
@@ -323,6 +346,9 @@ type ModelPatch struct {
 	SupportsReasoning *bool
 	ReasoningEfforts  *[]string
 	InputModalities   *[]string
+	InputPrice        *float64
+	OutputPrice       *float64
+	CachedInputPrice  *float64
 }
 
 func (s *Store) UpdateModel(ctx context.Context, id int64, p ModelPatch) error {
@@ -352,6 +378,15 @@ func (s *Store) UpdateModel(ctx context.Context, id int64, p ModelPatch) error {
 	}
 	if p.InputModalities != nil {
 		add("input_modalities", joinCSV(*p.InputModalities))
+	}
+	if p.InputPrice != nil {
+		add("input_price", *p.InputPrice)
+	}
+	if p.OutputPrice != nil {
+		add("output_price", *p.OutputPrice)
+	}
+	if p.CachedInputPrice != nil {
+		add("cached_input_price", *p.CachedInputPrice)
 	}
 	args = append(args, id)
 	res, err := s.db.ExecContext(ctx, "UPDATE models SET "+strings.Join(sets, ", ")+" WHERE id = ?", args...)

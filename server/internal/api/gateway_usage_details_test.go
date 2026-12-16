@@ -91,6 +91,66 @@ func lastUsageRow(t *testing.T, f *principalFixture) (prompt, completion, total,
 	return
 }
 
+// 模型价格在记账时快照成 usage_logs.cost；改价不影响已经写入的历史费用。
+func TestGatewayRecordsUsageCost(t *testing.T) {
+	f := newPrincipalFixture(t)
+	up, _ := newUsageDetailsUpstream(t)
+	ctx := context.Background()
+	if _, err := f.st.DB().ExecContext(ctx, "UPDATE providers SET base_url = ?, api_key_origin = ?", up.URL, up.URL); err != nil {
+		t.Fatal(err)
+	}
+	u := f.user(t, "usage-cost", nil)
+	f.token(t, u.ID, "ee_at_usage_cost", []string{rbac.ScopeModels}, nil, nil)
+	c := newClient(t, f.ts.URL)
+	bearer := bearer("ee_at_usage_cost")
+
+	_, body := f.admin.do("GET", "/api/admin/models", nil, nil)
+	modelID := decodeAs[struct {
+		Models []struct {
+			ID   int64  `json:"id"`
+			Name string `json:"name"`
+		} `json:"models"`
+	}](t, body).Models[0].ID
+
+	code, body := f.admin.do("PATCH", "/api/admin/models/"+itoa(modelID), map[string]any{"input_price": -1}, nil)
+	expect(t, "负价格应拒绝", code, 400, body)
+
+	code, body = f.admin.do("PATCH", "/api/admin/models/"+itoa(modelID), map[string]any{
+		"input_price": 10, "output_price": 20, "cached_input_price": 5,
+	}, nil)
+	expect(t, "设置模型价格", code, 200, body)
+
+	code, body = c.do("POST", "/v1/chat/completions", map[string]any{
+		"model":    "chat",
+		"metadata": map[string]string{"variant": "openai"},
+		"messages": []map[string]string{{"role": "user", "content": "你好"}},
+	}, bearer)
+	expect(t, "带计费的模型调用", code, 200, body)
+	// prompt=100（其中 64 命中缓存）、completion=40：
+	// (36×10 + 64×5 + 40×20) / 1,000,000 = 0.00148。
+	var cost float64
+	if err := f.st.DB().QueryRowContext(ctx, "SELECT cost FROM usage_logs ORDER BY id DESC LIMIT 1").Scan(&cost); err != nil {
+		t.Fatal(err)
+	}
+	if diff := cost - 0.00148; diff < -1e-9 || diff > 1e-9 {
+		t.Fatalf("调用费用应为 0.00148，得到 %v", cost)
+	}
+
+	// 没有缓存细项的旧响应：全部 prompt 按输入价，completion 按输出价。
+	code, body = c.do("POST", "/v1/chat/completions", map[string]any{
+		"model":    "chat",
+		"metadata": map[string]string{"variant": "legacy"},
+		"messages": []map[string]string{{"role": "user", "content": "你好"}},
+	}, bearer)
+	expect(t, "旧响应计费", code, 200, body)
+	if err := f.st.DB().QueryRowContext(ctx, "SELECT cost FROM usage_logs ORDER BY id DESC LIMIT 1").Scan(&cost); err != nil {
+		t.Fatal(err)
+	}
+	if diff := cost - 0.0002; diff < -1e-9 || diff > 1e-9 {
+		t.Fatalf("旧响应费用应为 0.0002，得到 %v", cost)
+	}
+}
+
 // 网关把上游 usage 的细项写进 usage_logs：非流式 OpenAI 嵌套格式 / DeepSeek 顶层缓存字段 /
 // 旧响应都兼容；响应 JSON 原样转发，不改形状。
 func TestGatewayRecordsUsageDetails(t *testing.T) {

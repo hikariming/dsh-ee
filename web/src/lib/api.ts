@@ -179,6 +179,10 @@ export interface Model {
   reasoning_efforts: string[];
   /** 接受的请求输入模态（text/image/file，text 始终存在）；只用于能力公布与 dsh-connect 配置。 */
   input_modalities: string[];
+  /** 模型价格，单位：元 / 百万 token；0 表示未定价。 */
+  input_price: number;
+  output_price: number;
+  cached_input_price: number;
 }
 
 export interface GetStarted {
@@ -704,10 +708,12 @@ export interface MonthlyReport {
     apps: ReportUsage[];
     capabilities: ReportUsage[];
     questions: { query: string; count: number; users: number; misses: number }[];
-    departments: { department: string; users: number; active_users: number; app_runs: number; tokens: number }[];
+    departments: { department: string; users: number; active_users: number; app_runs: number; tokens: number; model_cost: number }[];
     days: { date: string; active_users: number; app_runs: number }[];
+    /** 窗口内模型调用费用（元，按调用时价格快照累加）。 */
+    model_cost: number;
   };
-  previous: { users: number; active_users: number; app_runs: number; tool_calls: number; kb_searches: number; tokens: number };
+  previous: { users: number; active_users: number; app_runs: number; tool_calls: number; kb_searches: number; tokens: number; model_cost: number };
   params: ReportParams;
   estimate: { app_hours: number; tool_hours: number; kb_hours: number; hours: number; cost: number };
   satisfaction: number | null;
@@ -719,6 +725,7 @@ export interface ReportParams {
   minutesPerToolCall: number;
   minutesPerKbHit: number;
   hourlyCost: number;
+  monthlyModelBudget: number;
 }
 
 export interface LdapTestResult {
@@ -2005,6 +2012,9 @@ export const api = {
       supports_reasoning?: boolean;
       reasoning_efforts?: string[];
       input_modalities?: string[];
+      input_price?: number;
+      output_price?: number;
+      cached_input_price?: number;
     }[],
   ) => request<{ created: Model[]; skipped: string[] }>("POST", "/api/admin/models", { provider_id, items }),
   updateModel: (
@@ -2017,6 +2027,9 @@ export const api = {
       supports_reasoning: boolean;
       reasoning_efforts: string[];
       input_modalities: string[];
+      input_price: number;
+      output_price: number;
+      cached_input_price: number;
     }>,
   ) => request<Model>("PATCH", `/api/admin/models/${id}`, patch),
   deleteModel: (id: number) => request<void>("DELETE", `/api/admin/models/${id}`),

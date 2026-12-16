@@ -4,6 +4,7 @@ import { api, formatTime, type CheckResult, type Model, type Provider } from "..
 import { useStore } from "../../lib/store";
 import { useAction, useApi } from "../../lib/use-api";
 import { ErrorNote, LoadState } from "../../components/api-ui";
+import { formatNumber } from "../../lib/format";
 import zhLlm from "../../i18n/zh/llm-admin";
 import { Badge, Button, Card, CardHeader, cx, Field, inputBase, inputCls, PageHeader, PasswordInput, Toggle, Empty } from "../../components/ui";
 import { useTranslation } from "react-i18next";
@@ -245,8 +246,16 @@ function ModelRow({ m, onChanged }: { m: Model; onChanged: () => void }) {
   const [reasoning, setReasoning] = useState(m.supports_reasoning);
   const [efforts, setEfforts] = useState(m.reasoning_efforts.join(","));
   const [modalities, setModalities] = useState<string[]>(m.input_modalities);
+  const [inputPrice, setInputPrice] = useState(String(m.input_price ?? 0));
+  const [outputPrice, setOutputPrice] = useState(String(m.output_price ?? 0));
+  const [cachedPrice, setCachedPrice] = useState(String(m.cached_input_price ?? 0));
 
   const save = async () => {
+    const prices = [inputPrice, outputPrice, cachedPrice].map(Number);
+    if (prices.some((v) => !Number.isFinite(v) || v < 0)) {
+      notify(t("providers.priceInvalid"));
+      return;
+    }
     const r = await run(() =>
       api.updateModel(m.id, {
         name,
@@ -255,6 +264,9 @@ function ModelRow({ m, onChanged }: { m: Model; onChanged: () => void }) {
         supports_reasoning: reasoning,
         reasoning_efforts: parseEfforts(efforts),
         input_modalities: modalities,
+        input_price: prices[0],
+        output_price: prices[1],
+        cached_input_price: prices[2],
       }),
     );
     notify(r.ok ? t("providers.modelSaved", { name }) : r.error);
@@ -303,6 +315,13 @@ function ModelRow({ m, onChanged }: { m: Model; onChanged: () => void }) {
         <td className="px-5 py-2">
           <ModalityPicker value={modalities} onChange={setModalities} />
         </td>
+        <td className="px-5 py-2">
+          <div className="flex flex-wrap gap-1">
+            <input aria-label={t("providers.inputPrice")} title={t("providers.inputPrice")} type="number" min={0} step="any" className={cx(inputBase, "h-8 w-20")} value={inputPrice} onChange={(e) => setInputPrice(e.target.value)} />
+            <input aria-label={t("providers.outputPrice")} title={t("providers.outputPrice")} type="number" min={0} step="any" className={cx(inputBase, "h-8 w-20")} value={outputPrice} onChange={(e) => setOutputPrice(e.target.value)} />
+            <input aria-label={t("providers.cachedPrice")} title={t("providers.cachedPrice")} type="number" min={0} step="any" className={cx(inputBase, "h-8 w-20")} value={cachedPrice} onChange={(e) => setCachedPrice(e.target.value)} />
+          </div>
+        </td>
         <td className="px-5 py-2" colSpan={2}>
           <div className="flex justify-end gap-2">
             <Button size="sm" disabled={busy} onClick={save}>
@@ -333,6 +352,16 @@ function ModelRow({ m, onChanged }: { m: Model; onChanged: () => void }) {
       </td>
       <td className="px-5 py-2.5">
         <ModalityBadges value={m.input_modalities} />
+      </td>
+      <td className="px-5 py-2.5 text-xs tabular-nums text-neutral-600">
+        <div>
+          {formatNumber(m.input_price, undefined, { maximumFractionDigits: 6 })} / {formatNumber(m.output_price, undefined, { maximumFractionDigits: 6 })}
+        </div>
+        {m.cached_input_price > 0 && (
+          <div className="text-[11px] text-neutral-500">
+            {t("providers.cachedPrice")} {formatNumber(m.cached_input_price, undefined, { maximumFractionDigits: 6 })}
+          </div>
+        )}
       </td>
       <td className="px-5 py-2.5">
         <Toggle checked={m.enabled} disabled={busy} onChange={toggle} />
@@ -491,6 +520,7 @@ function ProviderCard({ p, models, onChanged }: { p: Provider; models: Model[]; 
                   <th className="px-5 py-2">{t("providers.colDisplay")}</th>
                   <th className="px-5 py-2">{t("providers.colReasoning")}</th>
                   <th className="px-5 py-2">{t("providers.colInput")}</th>
+                  <th className="px-5 py-2">{t("providers.colPrice")}</th>
                   <th className="px-5 py-2">{t("providers.colEnabled")}</th>
                   <th className="px-5 py-2" />
                 </tr>

@@ -515,6 +515,9 @@ type createModelsReq struct {
 		SupportsReasoning bool     `json:"supports_reasoning"`
 		ReasoningEfforts  []string `json:"reasoning_efforts"`
 		InputModalities   []string `json:"input_modalities"`
+		InputPrice        float64  `json:"input_price"`
+		OutputPrice       float64  `json:"output_price"`
+		CachedInputPrice  float64  `json:"cached_input_price"`
 	} `json:"items"`
 }
 
@@ -603,6 +606,10 @@ func (s *Server) handleCreateModels(w http.ResponseWriter, r *http.Request) {
 	var created []*store.Model
 	var skipped []string
 	for _, it := range req.Items {
+		if !validModelPrice(it.InputPrice) || !validModelPrice(it.OutputPrice) || !validModelPrice(it.CachedInputPrice) {
+			writeErr(w, http.StatusBadRequest, "模型价格必须在 0 到 1000000 之间")
+			return
+		}
 		efforts, err := normalizeReasoningEfforts(it.ReasoningEfforts)
 		if err != nil {
 			writeErr(w, http.StatusBadRequest, err.Error())
@@ -622,6 +629,9 @@ func (s *Server) handleCreateModels(w http.ResponseWriter, r *http.Request) {
 			SupportsReasoning: it.SupportsReasoning,
 			ReasoningEfforts:  efforts,
 			InputModalities:   modalities,
+			InputPrice:        it.InputPrice,
+			OutputPrice:       it.OutputPrice,
+			CachedInputPrice:  it.CachedInputPrice,
 		}
 		if m.Name == "" {
 			m.Name = m.UpstreamModel
@@ -659,6 +669,9 @@ type updateModelReq struct {
 	SupportsReasoning *bool     `json:"supports_reasoning"`
 	ReasoningEfforts  *[]string `json:"reasoning_efforts"`
 	InputModalities   *[]string `json:"input_modalities"`
+	InputPrice        *float64  `json:"input_price"`
+	OutputPrice       *float64  `json:"output_price"`
+	CachedInputPrice  *float64  `json:"cached_input_price"`
 }
 
 func (s *Server) handleUpdateModel(w http.ResponseWriter, r *http.Request) {
@@ -683,6 +696,12 @@ func (s *Server) handleUpdateModel(w http.ResponseWriter, r *http.Request) {
 		d := strings.TrimSpace(*req.DisplayName)
 		req.DisplayName = &d
 	}
+	for _, v := range []*float64{req.InputPrice, req.OutputPrice, req.CachedInputPrice} {
+		if v != nil && !validModelPrice(*v) {
+			writeErr(w, http.StatusBadRequest, "模型价格必须在 0 到 1000000 之间")
+			return
+		}
+	}
 	var efforts []string
 	if req.ReasoningEfforts != nil {
 		var err error
@@ -702,6 +721,7 @@ func (s *Server) handleUpdateModel(w http.ResponseWriter, r *http.Request) {
 	patch := store.ModelPatch{
 		Name: req.Name, UpstreamModel: req.UpstreamModel, DisplayName: req.DisplayName, Enabled: req.Enabled,
 		SupportsReasoning: req.SupportsReasoning,
+		InputPrice:        req.InputPrice, OutputPrice: req.OutputPrice, CachedInputPrice: req.CachedInputPrice,
 	}
 	if req.ReasoningEfforts != nil {
 		patch.ReasoningEfforts = &efforts
@@ -729,7 +749,8 @@ func (s *Server) handleUpdateModel(w http.ResponseWriter, r *http.Request) {
 	s.audit(r, auditModelChange, m.Name, map[string]any{
 		"op": "update", "id": id, "upstream_model": m.UpstreamModel, "enabled": m.Enabled,
 		"supports_reasoning": m.SupportsReasoning, "reasoning_efforts": m.ReasoningEfforts,
-		"input_modalities": m.InputModalities,
+		"input_modalities": m.InputModalities, "input_price": m.InputPrice,
+		"output_price": m.OutputPrice, "cached_input_price": m.CachedInputPrice,
 	})
 	s.kickConnect()
 	writeJSON(w, http.StatusOK, m)
