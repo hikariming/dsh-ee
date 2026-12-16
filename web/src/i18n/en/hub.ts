@@ -99,6 +99,7 @@ export default {
     tools: "Tools",
     toolReadOnly: "Read-only",
     toolWrite: "Changes data",
+    toolChanged: "Definition changed — re-enable to confirm",
     toolEnabled: "Enabled",
     toolRoles: "Limit to roles",
     toolRolesAll: "Everyone in scope",

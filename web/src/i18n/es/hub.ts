@@ -112,6 +112,7 @@ export default {
     "tools": "Herramientas",
     "toolReadOnly": "Solo lectura",
     "toolWrite": "Modifica datos",
+    "toolChanged": "Definición cambiada: vuelve a activar para confirmar",
     "toolEnabled": "Activada",
     "toolRoles": "Roles restringidos",
     "toolRolesAll": "Cualquiera dentro del alcance puede usarla",

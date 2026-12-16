@@ -112,6 +112,7 @@ export default {
     tools: "Ferramentas",
     toolReadOnly: "Somente leitura",
     toolWrite: "Altera dados",
+    toolChanged: "Definição alterada — reative para confirmar",
     toolEnabled: "Ativada",
     toolRoles: "Limitar a perfis",
     toolRolesAll: "Todos no escopo",

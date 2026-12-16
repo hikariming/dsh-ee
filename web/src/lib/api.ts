@@ -1021,6 +1021,8 @@ export interface ConnectionTool {
   enabled: boolean;
   roles: number[] | null;
   updated_at: string;
+  /** 上游工具定义在上次批准后发生变化；重新启用即确认。 */
+  needs_review?: boolean;
 }
 
 export interface ConnectionCall {

@@ -112,6 +112,7 @@ export default {
     "tools": "टूल",
     "toolReadOnly": "केवल पढ़ें",
     "toolWrite": "डेटा बदलेगा",
+    "toolChanged": "परिभाषा बदल गई — पुष्टि के लिए फिर से सक्षम करें",
     "toolEnabled": "सक्षम",
     "toolRoles": "निर्धारित भूमिकाएँ",
     "toolRolesAll": "दायरे के सभी लोग उपयोग कर सकते हैं",

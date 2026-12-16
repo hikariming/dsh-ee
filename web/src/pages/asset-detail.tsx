@@ -450,6 +450,7 @@ function AssetDetail() {
                         <div className="flex flex-wrap items-center gap-2">
                           <span className="font-mono text-sm text-neutral-900">{tool.name}</span>
                           <Badge tone={tool.read_only ? "slate" : "amber"}>{tool.read_only ? t("asset.toolReadOnly") : t("asset.toolWrite")}</Badge>
+                          {a.can_manage && tool.needs_review && <Badge tone="red">{t("asset.toolChanged")}</Badge>}
                           {a.can_manage && (tool.roles?.length ?? 0) > 0 && <Badge tone="brand">{tool.roles!.map(opts.roleName).join("、")}</Badge>}
                         </div>
                         <p className="mt-0.5 line-clamp-2 text-sm text-neutral-600">{tool.description}</p>

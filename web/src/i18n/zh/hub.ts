@@ -97,6 +97,7 @@ export default {
     tools: "工具",
     toolReadOnly: "只读",
     toolWrite: "会修改数据",
+    toolChanged: "定义已变化，重新启用即确认",
     toolEnabled: "启用",
     toolRoles: "限定角色",
     toolRolesAll: "范围内的人都能用",

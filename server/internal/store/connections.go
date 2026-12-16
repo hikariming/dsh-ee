@@ -2,7 +2,9 @@ package store
 
 import (
 	"context"
+	"crypto/sha256"
 	"database/sql"
+	"encoding/hex"
 	"encoding/json"
 	"time"
 )
@@ -20,6 +22,11 @@ type ConnectionTool struct {
 	// 额外限定的角色；空表示连接可用范围内的人都能用
 	Roles     []int64   `json:"roles"`
 	UpdatedAt time.Time `json:"updated_at"`
+	// Fingerprint 是当前定义（上游身份、描述、Schema、读写属性、Operation）的 sha256。
+	// ApprovedFingerprint 是管理员上次批准的定义；两者不同表示上游改了定义，需要重新确认。
+	Fingerprint         string `json:"-"`
+	ApprovedFingerprint string `json:"-"`
+	NeedsReview         bool   `json:"needs_review,omitempty"`
 }
 
 // MCPToolOp 是 MCP 工具在 operation 里记的东西：上游的原名（和对外的名字不一样时才记）。
@@ -44,13 +51,13 @@ func (t *ConnectionTool) UpstreamName() string {
 	return t.Name
 }
 
-const connToolCols = "asset_id, name, description, input_schema, operation, read_only, enabled, roles, updated_at"
+const connToolCols = "asset_id, name, description, input_schema, operation, read_only, enabled, roles, updated_at, fingerprint, approved_fingerprint"
 
 func scanConnTool(row interface{ Scan(...any) error }) (*ConnectionTool, error) {
 	var t ConnectionTool
 	var schema string
 	var op, roles sql.NullString
-	if err := row.Scan(&t.AssetID, &t.Name, &t.Description, &schema, &op, &t.ReadOnly, &t.Enabled, &roles, &t.UpdatedAt); err != nil {
+	if err := row.Scan(&t.AssetID, &t.Name, &t.Description, &schema, &op, &t.ReadOnly, &t.Enabled, &roles, &t.UpdatedAt, &t.Fingerprint, &t.ApprovedFingerprint); err != nil {
 		return nil, err
 	}
 	t.InputSchema = json.RawMessage(schema)
@@ -61,7 +68,58 @@ func scanConnTool(row interface{ Scan(...any) error }) (*ConnectionTool, error) 
 	if roles.Valid && roles.String != "" {
 		_ = json.Unmarshal([]byte(roles.String), &t.Roles)
 	}
+	t.NeedsReview = t.Fingerprint != "" && t.Fingerprint != t.ApprovedFingerprint
 	return &t, nil
+}
+
+// definitionFingerprint 把会影响调用安全与语义的字段规范化后算 sha256。
+// Schema 和 Operation 先按 JSON 语义重排，避免上游只是换了空白或键顺序就误报。
+func (t *ConnectionTool) definitionFingerprint() string {
+	h := sha256.New()
+	write := func(s string) {
+		_, _ = h.Write([]byte(s))
+		_, _ = h.Write([]byte{0})
+	}
+	write(t.UpstreamName())
+	write(t.Description)
+	write(t.operationFingerprint())
+	write(canonicalJSON(t.InputSchema))
+	write(jsonBool(t.ReadOnly))
+	return hex.EncodeToString(h.Sum(nil))
+}
+
+// operationFingerprint 记录上游工具身份。MCP 工具的 operation 只有上游原名；
+// 对外名字因重名而规范 / 去重时，不算工具定义变化（设置仍按上游身份对回来）。
+// OpenAPI 工具的 operation 是实际请求定义，必须参与比较。
+func (t *ConnectionTool) operationFingerprint() string {
+	if len(t.Operation) == 0 {
+		return "mcp:" + t.UpstreamName()
+	}
+	var op MCPToolOp
+	if json.Unmarshal(t.Operation, &op) == nil && op.Name != "" {
+		return "mcp:" + op.Name
+	}
+	return "json:" + canonicalJSON(t.Operation)
+}
+
+func canonicalJSON(raw json.RawMessage) string {
+	if len(raw) == 0 {
+		return ""
+	}
+	var v any
+	if err := json.Unmarshal(raw, &v); err == nil {
+		if b, err := json.Marshal(v); err == nil {
+			return string(b)
+		}
+	}
+	return string(raw)
+}
+
+func jsonBool(v bool) string {
+	if v {
+		return "true"
+	}
+	return "false"
 }
 
 // ConnectionTools 列出连接的工具；assetIDs 为空表示全部连接。
@@ -127,6 +185,9 @@ func (s *Store) ReplaceConnectionTools(ctx context.Context, assetID int64, tools
 			olds[i], taken[old] = old, true
 		}
 	}
+	for _, t := range tools {
+		t.Fingerprint = t.definitionFingerprint()
+	}
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -140,19 +201,30 @@ func (s *Store) ReplaceConnectionTools(ctx context.Context, assetID int64, tools
 		if old := olds[i]; old != nil {
 			t.Roles = old.Roles
 			// 原来只读、现在成了写操作的工具不沿用「已启用」：等管理员确认后再打开（docs/plugins.md §9.4）
-			if !old.ReadOnly || t.ReadOnly {
+			if old.ApprovedFingerprint != "" && old.ApprovedFingerprint != t.Fingerprint {
+				// 上游改了已经批准过的定义：先停用，管理员重新启用时才更新批准指纹。
+				t.ApprovedFingerprint = old.ApprovedFingerprint
+				t.Enabled = false
+			} else if !old.ReadOnly || t.ReadOnly {
 				t.Enabled = old.Enabled
+				t.ApprovedFingerprint = t.Fingerprint
+			} else {
+				t.ApprovedFingerprint = t.Fingerprint
 			}
+		} else {
+			// 新工具仍沿用原有默认启用规则；指纹先作为基线，后续再变化才需要确认。
+			t.ApprovedFingerprint = t.Fingerprint
 		}
+		t.NeedsReview = t.Fingerprint != "" && t.Fingerprint != t.ApprovedFingerprint
 		roles, _ := json.Marshal(nonNilIDs(t.Roles))
 		var op any
 		if len(t.Operation) > 0 {
 			op = string(t.Operation)
 		}
 		if _, err := tx.ExecContext(ctx,
-			`INSERT INTO connection_tools (asset_id, name, description, input_schema, operation, read_only, enabled, roles, updated_at)
-			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			assetID, t.Name, t.Description, string(t.InputSchema), op, t.ReadOnly, t.Enabled, string(roles), t0); err != nil {
+			`INSERT INTO connection_tools (asset_id, name, description, input_schema, operation, read_only, enabled, roles, updated_at, fingerprint, approved_fingerprint)
+			 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			assetID, t.Name, t.Description, string(t.InputSchema), op, t.ReadOnly, t.Enabled, string(roles), t0, t.Fingerprint, t.ApprovedFingerprint); err != nil {
 			return err
 		}
 	}
@@ -169,8 +241,11 @@ func nonNilIDs(xs []int64) []int64 {
 // SetConnectionTool 修改一个工具的启用状态与角色限定。
 func (s *Store) SetConnectionTool(ctx context.Context, assetID int64, name string, enabled bool, roles []int64) error {
 	b, _ := json.Marshal(nonNilIDs(roles))
-	res, err := s.db.ExecContext(ctx, "UPDATE connection_tools SET enabled = ?, roles = ?, updated_at = ? WHERE asset_id = ? AND name = ?",
-		enabled, string(b), now(), assetID, name)
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE connection_tools SET enabled = ?, roles = ?, updated_at = ?,
+		   approved_fingerprint = CASE WHEN ? THEN fingerprint ELSE approved_fingerprint END
+		 WHERE asset_id = ? AND name = ?`,
+		enabled, string(b), now(), enabled, assetID, name)
 	if err != nil {
 		return err
 	}
