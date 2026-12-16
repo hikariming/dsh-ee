@@ -334,6 +334,15 @@ func New(st *store.Store, box *secret.Box, opts Options, log *slog.Logger) *Serv
 	if opts.ClientTokenPerMinute > 0 {
 		s.clientTokenRate = newIPRate(opts.ClientTokenPerMinute)
 	}
+	if st != nil {
+		// 设备码、设备轮询与 API 客户端换令牌按 IP 限流同样落数据库，多实例共用额度；
+		// 数据库不可用时退回进程内计数并复用共享限流的限频告警。
+		s.deviceCodeRate = newSharedIPRate(deviceCodePerMinute, "device_code", st, s.warnRateLimitFallback)
+		s.deviceTokenRate = newSharedIPRate(deviceTokenPerMinute, "device_token", st, s.warnRateLimitFallback)
+		if s.clientTokenRate != nil {
+			s.clientTokenRate = newSharedIPRate(opts.ClientTokenPerMinute, "client_token", st, s.warnRateLimitFallback)
+		}
+	}
 	s.startedAt = time.Now()
 	s.kb.ix = kb.NewIndex()
 	s.extEndpointRate.limit = extEndpointPerMinute

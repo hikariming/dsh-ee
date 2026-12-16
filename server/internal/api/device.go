@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
@@ -32,9 +33,22 @@ type ipRate struct {
 	mu    sync.Mutex
 	limit int
 	items map[string]*rateWindow
+	// store 非空时用数据库共享窗口，多实例共用同一份额度；出错时退回进程内计数。
+	kind  string
+	store *store.Store
+	onErr func(error)
+	now   func() time.Time
 }
 
-func newIPRate(limit int) *ipRate { return &ipRate{limit: limit, items: map[string]*rateWindow{}} }
+func newIPRate(limit int) *ipRate {
+	return &ipRate{limit: limit, items: map[string]*rateWindow{}, now: time.Now}
+}
+
+func newSharedIPRate(limit int, kind string, st *store.Store, onErr func(error)) *ipRate {
+	l := newIPRate(limit)
+	l.kind, l.store, l.onErr = kind, st, onErr
+	return l
+}
 
 // 发起登录与轮询分开限流。轮询的单设备速度由 slow_down 约束，这里只防滥用：
 // 公司内网常常多人共用一个出口 IP，额度要够几十台设备同时按 5 秒间隔轮询。
@@ -44,9 +58,24 @@ const (
 )
 
 func (l *ipRate) allow(ip string) bool {
+	if l.store != nil {
+		ctx, cancel := context.WithTimeout(context.Background(), sharedRateDBTimeout)
+		allowed, err := l.store.TakeIPRateLimit(ctx, l.kind, secret.Hash(l.kind+":"+ip), l.now(), time.Minute, l.limit)
+		cancel()
+		if err == nil {
+			return allowed
+		}
+		if l.onErr != nil {
+			l.onErr(err)
+		}
+	}
+	return l.allowMemory(ip)
+}
+
+func (l *ipRate) allowMemory(ip string) bool {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	now := time.Now()
+	now := l.now()
 	w := l.items[ip]
 	if w == nil || now.Sub(w.start) >= time.Minute {
 		if len(l.items) > 10000 {

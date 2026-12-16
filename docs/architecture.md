@@ -146,7 +146,7 @@ tarball 按 sha512 存进 DSH_EE_DATA_DIR/blobs；download 记 npm_downloads
 | 域 | 主要表 |
 |---|---|
 | 账号与权限 | `users`、`roles`、`role_permissions`、`permissions`、`user_roles`、`menus`、`recovery_accounts` |
-| 登录与令牌 | `sessions`、`access_tokens`、`api_keys`、`npm_tokens`、`device_codes`、`agent_confirms`、`user_credentials`、`ephemeral_states`（一次性状态：web link / 接入码 / OIDC state） |
+| 登录与令牌 | `sessions`、`access_tokens`、`api_keys`、`npm_tokens`、`device_codes`、`agent_confirms`、`user_credentials`、`ephemeral_states`（一次性状态：web link / 接入码 / OIDC state）、`ip_rate_limits`（设备码 / API 客户端按 IP 共享限流） |
 | 模型 | `providers`、`models`、`usage_logs` |
 | npm 源 | `npm_packages`、`npm_versions`、`npm_downloads`、`sync_jobs` |
 | 能力中心 | `assets`、`asset_versions`、`asset_subscriptions`、`asset_usage`、`app_rows` |
@@ -169,7 +169,7 @@ tarball 按 sha512 存进 DSH_EE_DATA_DIR/blobs；download 记 npm_downloads
 
 ### 4.3 进程内状态（不持久化）
 
-- 登录失败限流（按用户名 5 次失败锁 15 分钟、按登录 IP 固定窗口）与设备码按 IP 限流，仍在进程内存；`/v1/*`、`/mcp` 与 `/npm/*` 的每令牌限流已改为数据库共享固定窗口（`shared_rate_limits`），多实例合计一份额度（协议面用 `DSH_EE_RATE_LIMIT`，npm 源用 `DSH_EE_NPM_RATE_LIMIT`，两份额度分开计数）。
+- 登录失败限流（按用户名 5 次失败锁 15 分钟、按登录 IP 固定窗口）仍在进程内存；设备码发起 / 轮询与 API 客户端换令牌按 IP 限流已改为数据库共享（`ip_rate_limits`，每个 kind + IP 摘要一行，窗口起点由第一次请求决定），多实例合计一份额度；`/v1/*`、`/mcp` 与 `/npm/*` 的每令牌限流也已改为数据库共享固定窗口（`shared_rate_limits`），多实例合计一份额度（协议面用 `DSH_EE_RATE_LIMIT`，npm 源用 `DSH_EE_NPM_RATE_LIMIT`，两份额度分开计数）。
 - npm 按需回源的并发闸门（默认 16 个名额，满员有界排队最多 60s）与缓存用量计数是进程内的：闸门每实例一份；缓存总量上限（`DSH_EE_NPM_CACHE_MAX_BYTES`）按「启动扫描 `blobs/` + 本实例新增写入累加」统计，并在写盘前距上次全量扫描超过 5 分钟时同步重扫一次，多实例共用同一块盘时低估最多持续一个扫描周期（仍非实时精确；扫盘会阻塞那一次写请求，目录越大越明显）。
 - 上游 packument 内存缓存、知识库关键词索引、流式响应、MCP 事件流。
 - 预载/导入任务：任务记录在 `sync_jobs`，进程重启时启动阶段会把本实例「运行中」的任务标为失败（`FailRunningJobs`，按 `sync_jobs.owner` 归属），不会自动续跑。
@@ -242,7 +242,7 @@ tarball 按 sha512 存进 DSH_EE_DATA_DIR/blobs；download 记 npm_downloads
 
 | 能力 | 现状 | 参考 |
 |---|---|---|
-| 多实例完整横向扩展 | 周期后台任务已有租约选主（`background_leases`，见 §4.3 与 [operations.md](./operations.md) §9.2）；登录/设备码限流、缓存、预载任务、MCP 事件流仍在进程内存，每令牌限流已用数据库共享固定窗口（`shared_rate_limits`）；tarball 在本地磁盘，启动迁移已用数据库行锁串行化（`migration_lock`），作业级归属已按实例（主机名+监听地址）做（`sync_jobs.owner`，启动时只中断本实例与升级前无归属的任务），管理员触发的镜像任务仍可能在滚动升级期间被新实例标中断 | [operations.md](./operations.md) §9.2、[server/README.md](../server/README.md) 已知限制 |
+| 多实例完整横向扩展 | 周期后台任务已有租约选主（`background_leases`，见 §4.3 与 [operations.md](./operations.md) §9.2）；登录失败限流、缓存、预载任务、MCP 事件流仍在进程内存，设备码 / API 客户端 IP 限流与每令牌限流已用数据库共享（`ip_rate_limits` / `shared_rate_limits`）；tarball 在本地磁盘，启动迁移已用数据库行锁串行化（`migration_lock`），作业级归属已按实例（主机名+监听地址）做（`sync_jobs.owner`，启动时只中断本实例与升级前无归属的任务），管理员触发的镜像任务仍可能在滚动升级期间被新实例标中断 | [operations.md](./operations.md) §9.2、[server/README.md](../server/README.md) 已知限制 |
 | 对象存储 | tarball 只写本地 `DSH_EE_DATA_DIR` | 同上 |
 | 备份/恢复工具 | 仓库没有内置命令；`.env` 必须和数据库一起备份 | [operations.md](./operations.md)、[roadmap.md](./roadmap.md) 阶段 C |
 | 指标/追踪/慢请求日志 | 只有文本日志和 `/healthz` | roadmap 阶段「企业级运行能力」 |

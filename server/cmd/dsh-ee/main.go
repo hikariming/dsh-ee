@@ -424,6 +424,13 @@ func sweepEmbed(ctx context.Context, st *store.Store, log *slog.Logger, leases *
 		} else if n > 0 {
 			log.Info("已清理共享限流窗口", "count", n)
 		}
+		// 设备码 / 客户端换令牌的按 IP 窗口同样是每分钟一个活动窗口；多留 10 分钟再回收，
+		// 避免和正在使用的窗口边界抢清理。
+		if n, err := st.DeleteOldIPRateLimits(ctx, time.Now().UTC().Add(-10*time.Minute).Truncate(time.Millisecond)); err != nil {
+			log.Warn("清理按 IP 限流窗口失败", "err", err)
+		} else if n > 0 {
+			log.Info("已清理按 IP 限流窗口", "count", n)
+		}
 	}
 	leases.Run(ctx, leaseSweepEmbed, clean)
 	t := time.NewTicker(time.Minute)
