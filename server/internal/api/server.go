@@ -247,6 +247,8 @@ type Server struct {
 	rateKeys rateKeyAdmission
 	// 「退回内存限流」告警的限频时间（UnixNano），避免数据库持续故障时每个请求刷一条日志。
 	rateDBWarnedAt atomic.Int64
+	// 登录限流退回内存计数时的告警限频时间（UnixNano）。
+	loginLimitWarnedAt atomic.Int64
 	// 示例内容里演示差旅系统的内存数据
 	demo demoTravel
 	crm  demoCRM
@@ -330,7 +332,12 @@ func New(st *store.Store, box *secret.Box, opts Options, log *slog.Logger) *Serv
 	if opts.NpmRateLimitPerMinute > 0 {
 		s.npmTokenRate = newTokenRate(opts.NpmRateLimitPerMinute, opts.RateLimitWindow)
 	}
-	s.loginIPLimiter = newLoginIPLimiter(opts.LoginIPLimit, opts.LoginIPWindow)
+	if st != nil {
+		s.limiter = newLoginLimiterWithStore(st, s.warnLoginLimitFallback)
+		s.loginIPLimiter = newLoginIPLimiterWithStore(opts.LoginIPLimit, opts.LoginIPWindow, st, s.warnLoginLimitFallback)
+	} else {
+		s.loginIPLimiter = newLoginIPLimiter(opts.LoginIPLimit, opts.LoginIPWindow)
+	}
 	if opts.ClientTokenPerMinute > 0 {
 		s.clientTokenRate = newIPRate(opts.ClientTokenPerMinute)
 	}
@@ -680,6 +687,7 @@ func (s *Server) RunBackground(ctx context.Context) {
 	go s.runElevationExpiry(ctx)
 	go s.runRecoveryExpiry(ctx)
 	go s.runAppRowPurge(ctx)
+	go s.runLoginLimitPurge(ctx)
 	go s.runRuntimeChatUploadGC(ctx)
 	go s.runDshReleases(ctx)
 	if s.registry == nil {

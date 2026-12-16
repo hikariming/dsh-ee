@@ -156,6 +156,9 @@ type loginLimiter struct {
 	fails map[string]*failState
 	// now 可替换，测试里用假时钟验证锁定到期与续期语义。
 	now func() time.Time
+	// store 非空时把失败状态放进数据库，多实例共享；为空用进程内 map（单测与无数据库场景）。
+	store *store.Store
+	onErr func(error)
 }
 
 type failState struct {
@@ -176,6 +179,15 @@ func newLoginLimiter() *loginLimiter {
 
 // lockRemaining 返回该用户名锁定的剩余时间；不在锁定窗口内返回 0。
 func (l *loginLimiter) lockRemaining(user string) time.Duration {
+	if l.store != nil {
+		if remaining, ok := l.sharedLockRemaining(user); ok {
+			return remaining
+		}
+	}
+	return l.memoryLockRemaining(user)
+}
+
+func (l *loginLimiter) memoryLockRemaining(user string) time.Duration {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	f := l.fails[user]
@@ -194,6 +206,15 @@ func (l *loginLimiter) locked(user string) bool {
 }
 
 func (l *loginLimiter) fail(user string) {
+	if l.store != nil {
+		if ok := l.sharedLockFailure(user); ok {
+			return
+		}
+	}
+	l.memoryFail(user)
+}
+
+func (l *loginLimiter) memoryFail(user string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	t := l.now()
@@ -223,6 +244,15 @@ func (l *loginLimiter) fail(user string) {
 }
 
 func (l *loginLimiter) reset(user string) {
+	if l.store != nil {
+		if ok := l.sharedLockReset(user); ok {
+			return
+		}
+	}
+	l.memoryReset(user)
+}
+
+func (l *loginLimiter) memoryReset(user string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	delete(l.fails, user)

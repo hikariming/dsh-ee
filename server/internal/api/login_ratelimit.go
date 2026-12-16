@@ -5,6 +5,8 @@ import (
 	"strconv"
 	"sync"
 	"time"
+
+	"github.com/hikariming/dsh-ee/server/internal/store"
 )
 
 // 登录失败按客户端 IP 的固定窗口限流。
@@ -26,6 +28,9 @@ type loginIPLimiter struct {
 	window time.Duration
 	now    func() time.Time
 	items  map[string]*rateWindow
+	// store 非空时用数据库里的共享固定窗口，多实例合计一份失败次数。
+	store *store.Store
+	onErr func(error)
 }
 
 // newLoginIPLimiter 建按 IP 的登录失败限流器。limit 为 0 时用默认值，小于 0 表示关闭
@@ -47,6 +52,15 @@ func (l *loginIPLimiter) blocked(ip string) (time.Duration, bool) {
 	if !l.enabled() {
 		return 0, false
 	}
+	if l.store != nil {
+		if retry, blocked, ok := l.sharedIPBlocked(ip); ok {
+			return retry, blocked
+		}
+	}
+	return l.memoryBlocked(ip)
+}
+
+func (l *loginIPLimiter) memoryBlocked(ip string) (time.Duration, bool) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := l.now()
@@ -70,6 +84,15 @@ func (l *loginIPLimiter) fail(ip string) {
 	if !l.enabled() || ip == "" {
 		return
 	}
+	if l.store != nil {
+		if ok := l.sharedIPFailure(ip); ok {
+			return
+		}
+	}
+	l.memoryFail(ip)
+}
+
+func (l *loginIPLimiter) memoryFail(ip string) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	now := l.now()

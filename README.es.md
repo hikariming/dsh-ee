@@ -229,7 +229,7 @@ dsh-ee está en desarrollo temprano (v0.x). Las API y los esquemas pueden cambia
 
 - El inicio de sesión OIDC está disponible en cuanto un administrador configura un proveedor de identidad; las cuentas locales y LDAP / AD también funcionan.
 - La distribución de DSH Desktop lee los canales de release oficiales, verifica sha512 y puede replicar los instaladores en local.
-- Orientado a una sola instancia: los límites de intentos de inicio de sesión, las cachés y los trabajos de precarga se guardan en la memoria del proceso, y los tarballs en el disco local.
+- Orientado sobre todo a una sola instancia: los límites del código de dispositivo, las cachés y los trabajos de precarga se guardan en la memoria del proceso; los límites de fallos de inicio de sesión se comparten mediante la base de datos; los tarballs en el disco local.
 
 Consulta la sección «Known limitations» de [server/README.md](./server/README.md) para más detalles.
 

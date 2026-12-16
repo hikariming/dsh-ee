@@ -105,7 +105,7 @@
 | 401「用户名或密码错误」 | 本地密码错；或 LDAP 目录拒绝 | 重试（5 次失败锁 15 分钟）；LDAP 账号用域密码 |
 | 403「你的企业目录账号还没有开通 dsh-ee…」 | LDAP 关了自动开通，且没预建账号 | 管理员预建或开自动开通 |
 | 502「企业目录暂时无法验证…」 | LDAP/OIDC 目录不可达或服务账号失效 | 检查目录连通与「登录与认证」配置；服务账号密码 |
-| 429「失败次数过多，请 15 分钟后再试」 | 登录失败限流（进程内存，按账号；设备码按 IP） | 等 15 分钟；多实例部署时限流不一致，需共享存储（设计） |
+| 429「失败次数过多，请 15 分钟后再试」 | 登录失败限流（按（用户名, IP）锁定，状态在数据库 `login_limits` 多实例共享；设备码按 IP 仍在进程内存） | 等 15 分钟；多实例共享同一个数据库时状态一致，数据库故障期间退回实例内存计数 |
 | 401「请先登录」/「登录已过期，请重新登录」 | 无会话或会话过期（默认 168h） | 重新登录 |
 | 登录后立刻掉线 | Cookie `Secure` 与访问协议不匹配（http 访问却开了 Secure；或 https 没开 Secure 被浏览器策略拦） | HTTPS 部署设 `DSH_EE_COOKIE_SECURE=true` 且只用 https 访问；检查 `DSH_EE_PUBLIC_URL` |
 | 403「没有权限执行这个操作」 | 账号 RBAC 缺权限点 | 管理员在「角色与权限」里加；菜单可见不代表有权限 |
@@ -293,7 +293,7 @@
 ## 8. 独立 PR（尚未合入）与还没有实现
 
 - 备份/恢复命令、日志轮转/级别、指标/追踪、审计导出（设计，见 [operations.md](./operations.md) §12）。
-- 多实例部署的一致性、对象存储（设计）；每令牌限流已改为数据库共享计数（`shared_rate_limits`，多实例合计），登录限流仍在进程内存。
+- 多实例部署的一致性、对象存储（设计）；登录失败限流与每令牌限流已改为数据库共享计数（`login_limits` / `shared_rate_limits`，多实例合计），设备码按 IP 限流仍在进程内存。
 - 有独立 PR、尚未合入基线（能力以对应 PR 合入为准）：`/.well-known/dsh-ee`、`/v1/capabilities`、`/v1/apps`、`Dsh-EE-API-Version`（#123）；`dsh-ee package check`/`doctor`（#122）；微应用嵌入 v0/v1（#118；跨站默认关闭，需 `DSH_EE_EMBED_CROSS_SITE` + `DSH_EE_EMBED_ORIGINS`，接入见 [embedding.md](./embedding.md)、设计与未做项见 [cross-site-embedding.md](./cross-site-embedding.md)）；浏览器内 CORS 白名单 `DSH_EE_CORS_ORIGINS`（#127）；MCP `tools/list` 分页与写确认 `_meta`（#128）。
 - #118 范围之外（未做）：管理端「嵌入」设置页、完整扩展消息（`navigate`/`navigate-request`/`open-external`/`logout`、深链 tab 同步）、`fit=auto` sticky 头处理、移动端策略、多实例共享 code/会话存储。
 - 扩展签名、版本回滚、Git 安装、作者自助发布；`extension check` 不接受 URL。
