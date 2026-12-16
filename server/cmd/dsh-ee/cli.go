@@ -49,6 +49,8 @@ func runCLI(args []string, stdout, stderr io.Writer) (handled bool, code int) {
 		return true, cliDoctor(args[1:], stdout, stderr)
 	case "blob-gc":
 		return true, cliBlobGC(args[1:], stdout, stderr)
+	case "backup":
+		return true, cliBackup(args[1:], stdout, stderr)
 	case "admin":
 		return true, cliAdmin(args[1:], stdout, stderr)
 	}

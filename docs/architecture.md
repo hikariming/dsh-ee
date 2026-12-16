@@ -244,7 +244,7 @@ tarball 按 sha512 存进 DSH_EE_DATA_DIR/blobs；download 记 npm_downloads
 |---|---|---|
 | 多实例完整横向扩展 | 周期后台任务已有租约选主（`background_leases`，见 §4.3 与 [operations.md](./operations.md) §9.2）；登录/设备码限流、缓存、预载任务、MCP 事件流仍在进程内存，每令牌限流已用数据库共享固定窗口（`shared_rate_limits`）；tarball 在本地磁盘，启动迁移已用数据库行锁串行化（`migration_lock`），作业级归属已按实例（主机名+监听地址）做（`sync_jobs.owner`，启动时只中断本实例与升级前无归属的任务），管理员触发的镜像任务仍可能在滚动升级期间被新实例标中断 | [operations.md](./operations.md) §9.2、[server/README.md](../server/README.md) 已知限制 |
 | 对象存储 | tarball 只写本地 `DSH_EE_DATA_DIR` | 同上 |
-| 备份/恢复工具 | 仓库没有内置命令；`.env` 必须和数据库一起备份 | [operations.md](./operations.md)、[roadmap.md](./roadmap.md) 阶段 C |
+| 备份/恢复工具 | 有内置 `dsh-ee backup create/restore`（数据库业务行快照 + 数据目录，要求同 schema 版本、空目标）；`.env` / 环境变量与主密钥仍需单独备份；定时任务、增量/时间点恢复和数据库+blobs 同一快照没有 | [operations.md](./operations.md) §6、[roadmap.md](./roadmap.md) 阶段 C |
 | 指标/追踪/慢请求日志 | 只有文本日志和 `/healthz` | roadmap 阶段「企业级运行能力」 |
 | 日志级别/轮转/syslog | 固定 Info 级别写 stderr | 同上 |
 | 审计导出、保留期、外发 | 只有网页查询接口 | roadmap 阶段「企业级运行能力」 |

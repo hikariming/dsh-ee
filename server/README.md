@@ -172,7 +172,7 @@ go run ./cmd/seed
 
 ### 命令行（CLI）
 
-`dsh-ee` 二进制里也带写扩展、发布预检、只读诊断等子命令（`dsh-ee help`；完整清单见 [docs/cli.md](../docs/cli.md)）。
+`dsh-ee` 二进制里也带写扩展、发布预检、只读诊断、离线备份/恢复等子命令（`dsh-ee help`；完整清单见 [docs/cli.md](../docs/cli.md)）。
 输出语言可用 `--lang en` 或 `DSH_EE_LANG`/`LANG` 切换，默认中文。
 
 ### 接 OceanBase
@@ -384,4 +384,5 @@ curl localhost:8080/v1/chat/completions -H 'Authorization: Bearer sk-ee-…' -H 
 - 共享限流在数据库不可用时退回单实例内存计数：仍然会 429，不会 fail open，也不会把 `/v1`、`/mcp` 整体打成 5xx；代价是多实例下额度暂时放大 N 倍，并会限频写告警日志。为避免无效令牌把限流表刷大，每个实例每个窗口最多为 1 万个 key 建行；其后的陌生 key 共用一个溢出 key（所有实例、所有陌生令牌合计不超过一次正常令牌额度），正常令牌数量远低于这个量级。
 - 多实例部署：周期后台任务（LDAP/飞书/知识源同步、上游检查、接入插件发布、Desktop 版本同步、到期与清理）已用数据库租约选主（`background_leases`，默认开启，见 [docs/operations.md](../docs/operations.md) §9.2），同一任务不会重复执行；但登录限流、上游 packument 的内存缓存、MCP 事件流等仍在单个进程里，多个实例同时启动时数据库迁移由 `migration_lock` 行锁串行化（同一时刻只有一个实例迁移，其余等待），tarball 存在本地磁盘，多实例需要共享存储（NFS 等）或以后改成对象存储。启动时的 `FailRunningJobs` 已按实例（主机名+监听地址）做作业级归属（`sync_jobs.owner`）：管理员手动触发的镜像任务与离线包导入都记在创建它的实例名下，启动时只中断本实例与升级前无归属的 running 任务，不再误伤其它在线实例正在跑的任务；滚动升级期间旧版本实例创建的任务没有归属，仍可能被新实例启动时标中断。
 - 离线包没有签名（导入时只校验每个 tarball 的 sha512）；dshfind 签名种子包对接后再加 ed25519 校验。
+- 内置 `dsh-ee backup create/restore` 是离线逻辑备份：源库需已迁移到当前版本，目标库和数据目录必须为空，恢复要求相同 schema 版本；数据库和数据目录不是同一个原子快照，也没有定时备份或时间点恢复。备份不含 `.env`，主密钥来自 `DSH_EE_SECRET_KEY` 时需单独备份。
 - 上游支持匿名、Bearer 令牌及 Basic 用户名密码认证的 npm 兼容端点；不提供 Maven、PyPI、OCI 等协议适配。配置方式见「企业制品仓库上游」。

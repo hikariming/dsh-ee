@@ -151,6 +151,8 @@ var (
   dsh-ee dsh push <file-or-dir>...        push offline DSH Desktop installers; see dsh-ee dsh push --help
   dsh-ee doctor [--json]                 read-only diagnosis of the publish path: server, token scopes, npmrc, Node/dsh
   dsh-ee blob-gc [--delete] [--force]    list unreferenced blobs offline; --delete removes them
+  dsh-ee backup create --out <dir>       back up the database (all business tables) and data dir offline
+  dsh-ee backup restore --in <dir> --yes restore a backup into an empty database and data dir
   dsh-ee admin recover                   create a recovery account valid for 1 hour on the server (for lockouts)
   dsh-ee schema list [--json]            list schemas
   dsh-ee schema get <name>               print one schema (manifest: manifest; errors: check list)
@@ -273,6 +275,8 @@ const cliUsageZH = `用法：
   dsh-ee dsh push <文件或目录>...          推送 DSH 桌面版离线安装包，见 dsh-ee dsh push --help
   dsh-ee doctor [--json]                 只读诊断发布链路：服务连通、令牌范围、npmrc、Node/dsh 版本
   dsh-ee blob-gc [--delete] [--force]    离线列出未引用的 blob；只有加 --delete 才删除
+  dsh-ee backup create --out <目录>       离线备份数据库（全部业务表）和数据目录
+  dsh-ee backup restore --in <目录> --yes 把备份恢复到空数据库和空数据目录
   dsh-ee admin recover                   在服务器上生成一个 1 小时有效的恢复账号（把自己锁在外面时用）
   dsh-ee schema list [--json]            列出规格
   dsh-ee schema get <名字>                打印一份规格（manifest：清单；errors：检查项）
