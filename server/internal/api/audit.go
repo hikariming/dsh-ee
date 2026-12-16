@@ -25,6 +25,10 @@ const (
 	auditUserUpdate = "user.update"
 	auditUserRoles  = "user.roles"
 	auditUserQuota  = "user.quota"
+	// 访问评审：创建快照、逐项保留 / 撤销、关闭。
+	auditAccessReviewCreate = "access_review.create"
+	auditAccessReviewDecide = "access_review.decide"
+	auditAccessReviewClose  = "access_review.close"
 	// 登录 / 目录同步时组映射会造成互斥角色，跳过了冲突的映射角色（admin_policy.go syncedRoles）
 	auditUserRolesMappingDropped = "user.roles_mapping_dropped"
 

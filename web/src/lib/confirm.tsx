@@ -15,7 +15,7 @@ import {
   AlertDialogTitle,
 } from "@/components/shadcn/alert-dialog";
 
-export type ConfirmKind = "delete" | "revoke" | "revokeKey" | "retire" | "disable" | "reset" | "restore" | "unbind" | "rotate";
+export type ConfirmKind = "delete" | "revoke" | "revokeKey" | "retire" | "disable" | "reset" | "restore" | "unbind" | "rotate" | "removeRole";
 
 export interface ConfirmOptions {
   /** 决定标题与确认按钮的文字。 */

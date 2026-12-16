@@ -133,6 +133,10 @@ export default {
       title: "Rotacionar chave?",
       action: "Rotacionar",
     },
+    removeRole: {
+      title: "Remover função?",
+      action: "Remover",
+    },
   },
   api: {
     unreachable: "Não foi possível conectar ao servidor. Verifique se o dsh-ee server está em execução",
@@ -157,6 +161,7 @@ export default {
     "admin-roles": "Perfis e permissões",
     "admin-menus": "Menus e páginas",
     "admin-fields": "Campos e regras de acesso",
+    "admin-access-reviews": "Revisões de acesso",
     "admin-providers": "Acesso a modelos",
     "admin-quotas": "Distribuição de cotas",
     "admin-keys": "Gerenciamento de tokens",
@@ -195,6 +200,7 @@ export default {
     "admin-roles": "Perfis, pontos de permissão e autorizações",
     "admin-menus": "Nomes de páginas, rotas, ícones, grupos e permissões de acesso",
     "admin-fields": "Campos personalizados, regras de acesso por campo, restrições administrativas e solicitações de alteração",
+    "admin-access-reviews": "Revise periodicamente atribuições de funções privilegiadas; mantenha ou revogue e feche quando tudo estiver decidido",
     "admin-providers": "Serviços de modelos upstream, chaves da empresa e modelos expostos",
     "admin-quotas": "Cotas mensais de token e modelos permitidos por usuário",
     "admin-keys": "Tokens de todos os funcionários: visualizar, emitir e revogar",

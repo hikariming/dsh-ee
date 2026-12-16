@@ -38,7 +38,8 @@ export default {
       "app_data": "Datos de aplicaciones",
       "data": "Hub de datos",
       "directory": "Directorio empresarial",
-      "client": "Clientes de API"
+      "client": "Clientes de API",
+      "access_review": "Revisiones de acceso"
     },
     "colTime": "Hora",
     "colActor": "Actor",
@@ -235,6 +236,11 @@ export default {
         "upload": "Uploaded file",
         "delete": "Deleted file",
         "list": "Listed files"
+      },
+      "access_review": {
+        "create": "Creó una revisión de acceso",
+        "decide": "Decidió un elemento de revisión",
+        "close": "Cerró una revisión de acceso"
       }
     }
   }

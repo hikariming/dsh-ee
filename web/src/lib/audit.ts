@@ -33,6 +33,7 @@ export const AUDIT_CATEGORIES = [
   "embed",
   "directory",
   "client",
+  "access_review",
 ] as const;
 
 /** 动作名；没有翻译的新动作原样显示。 */

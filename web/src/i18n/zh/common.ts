@@ -103,6 +103,7 @@ export default {
     restore: { title: "确认恢复？", action: "恢复" },
     unbind: { title: "确认解除绑定？", action: "解除绑定" },
     rotate: { title: "轮换密钥？", action: "轮换" },
+    removeRole: { title: "确认撤销角色？", action: "撤销" },
   },
   api: {
     unreachable: "连不上服务端，请确认 dsh-ee server 已启动",
@@ -128,6 +129,7 @@ export default {
     "admin-roles": "角色与权限",
     "admin-menus": "菜单与页面",
     "admin-fields": "字段与访问规则",
+    "admin-access-reviews": "访问评审",
     "admin-providers": "模型接入",
     "admin-quotas": "额度分配",
     "admin-keys": "令牌管理",
@@ -166,6 +168,7 @@ export default {
     "admin-roles": "角色、权限点与授权",
     "admin-menus": "页面名称、路由、图标、分组与访问权限",
     "admin-fields": "扩展字段、按字段的访问规则、管理约束与配置变更请求",
+    "admin-access-reviews": "定期评审特权角色分配，保留或撤销，全部决定后关闭",
     "admin-providers": "上游模型服务、企业 key 与对外模型",
     "admin-quotas": "用户的月度 token 额度与可用模型",
     "admin-keys": "全部员工的令牌：查看、代发、吊销",

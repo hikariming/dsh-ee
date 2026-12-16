@@ -73,7 +73,7 @@ dsh-ee 本身不跑 AI：**推理与工具调用都在员工本机的 DSH 里**�
 - **OpenAI 兼容模型网关**：接入 DeepSeek 等上游后对外统一模型名，同名模型可挂多个上游自动故障转移，按账号分配月度 token 额度与可用模型；DeepSeek 的 beta FIM / Chat Prefix 补全按原协议从 `/beta/*` 透传。
 - **一条命令接入**：`curl -fsSL <dsh-ee>/setup.sh | sh`（Windows 用 `irm <dsh-ee>/setup.ps1 | iex`），浏览器确认设备码后，统一令牌 `ee_at_…` 一次配好 npm 源、模型与能力中心。
 - **第三方 Harness 接入**：按集成方注册 API 客户端（`client_id` / `client_secret`），CI 或其它 Harness 用 `client_credentials` 换短期 `ee_at_` 令牌，不必把管理员令牌交给对方；scope 受所属账号权限约束，secret 只存哈希且只显示一次，每次换 token 都有审计。
-- **身份与治理**：本地账号与 LDAP / AD、RBAC、可在线调整的菜单、审计日志，以及按部门、能力、模型、终端统计的运营数据。
+- **身份与治理**：本地账号与 LDAP / AD、RBAC、可在线调整的菜单、审计日志、特权角色访问评审，以及按部门、能力、模型、终端统计的运营数据。
 - **信创友好**：单个 Go 静态二进制（linux/amd64、arm64），数据库用 OceanBase 或 TiDB，支持完全离线部署。
 
 ## 架构
@@ -314,7 +314,7 @@ cd e2e/dsh/scenarios && npm test
 | 开发 | `/docs` | 开发文档：DSH 插件、dsh-ee 扩展、客户端接入、权限与发布（URL 固定） |
 | 开发 | `/examples` | 开发样例：精选 DSH 插件样例的固定版本安装命令、来源与许可（URL 固定） |
 | 运营 | `/admin`、`/admin/stats`、`/admin/audit` | 总览、运营数据、审计日志 |
-| 账号与权限 | `/admin/users`、`/admin/roles`、`/admin/menus`、`/admin/fields` | 用户、角色与权限、菜单与页面、字段与访问规则 |
+| 账号与权限 | `/admin/users`、`/admin/roles`、`/admin/menus`、`/admin/fields`、`/admin/access-reviews` | 用户、角色与权限、菜单与页面、字段与访问规则、访问评审 |
 | 模型与额度 | `/admin/providers`、`/admin/quotas`、`/admin/tokens` | 模型接入、额度分配、令牌管理 |
 | 能力与连接 | `/admin/plugins`、`/admin/review`、`/admin/connections` | 能力管理、待审核、企业连接 |
 | 分发与源 | `/admin/distribution`、`/admin/registry`、`/admin/upstream` | DSH 分发、npm 源、上游预载 |

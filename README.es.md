@@ -70,7 +70,7 @@ dsh-ee no es un entorno de ejecución de IA. **La inferencia y las llamadas a he
 - **Pasarela de modelos compatible con OpenAI**: conecta DeepSeek o cualquier otro upstream compatible con OpenAI y expón un único conjunto de nombres de modelo. Un modelo puede residir en varios upstreams con conmutación por error automática. Cada cuenta recibe una cuota mensual de tokens y una lista de modelos permitidos.
 - **Incorporación con un solo comando**: ejecuta `curl -fsSL <dsh-ee>/setup.sh | sh` (o `irm <dsh-ee>/setup.ps1 | iex` en Windows) y confirma un código de dispositivo en el navegador. Un único token unificado (`ee_at_…`) configura después el registro npm, los modelos y el centro de capacidades.
 - **Acceso de Harness de terceros**: registra un cliente de API (`client_id` / `client_secret`) por integración; la CI u otro Harness lo canjea por un token `ee_at_` de corta duración mediante `client_credentials` en lugar de guardar un token de administrador. Los scopes están limitados por la cuenta propietaria, el secreto se guarda como hash y se muestra una sola vez, y cada canje queda auditado.
-- **Identidad y gobernanza**: cuentas locales además de LDAP / AD, RBAC, menús editables en tiempo de ejecución, registro de auditoría y analíticas desglosadas por departamento, capacidad, modelo y endpoint.
+- **Identidad y gobernanza**: cuentas locales además de LDAP / AD, RBAC, menús editables en tiempo de ejecución, registro de auditoría, revisiones de acceso privilegiado y analíticas desglosadas por departamento, capacidad, modelo y endpoint.
 - **Funciona en infraestructura nacional**: un único binario estático de Go para linux/amd64 y arm64. Funciona sobre OceanBase o TiDB y trabaja totalmente offline.
 
 ## Arquitectura

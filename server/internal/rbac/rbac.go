@@ -138,6 +138,7 @@ var DefaultMenus = []Menu{
 		{Kind: "page", Title: "角色与权限", Path: "/admin/roles", PageKey: "admin-roles", Icon: "ShieldCheck", Permission: RolesManage},
 		{Kind: "page", Title: "菜单与页面", Path: "/admin/menus", PageKey: "admin-menus", Icon: "PanelsTopLeft", Permission: MenusManage},
 		{Kind: "page", Title: "字段与访问规则", Path: "/admin/fields", PageKey: "admin-fields", Icon: "Tags", Permission: FieldsManage},
+		{Kind: "page", Title: "访问评审", Path: "/admin/access-reviews", PageKey: "admin-access-reviews", Icon: "ClipboardCheck", Permission: RolesManage},
 	}},
 	{Kind: "group", Title: "模型与额度", Children: []Menu{
 		{Kind: "page", Title: "模型接入", Path: "/admin/providers", PageKey: "admin-providers", Icon: "Bot", Permission: ProvidersManage},

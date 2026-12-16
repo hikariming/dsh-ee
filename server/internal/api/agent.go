@@ -337,6 +337,13 @@ var agentExcluded = map[string]string{
 	"POST /api/admin/access/explain":      "用 dsh-ee config explain（配置令牌）",
 	"POST /api/admin/access/simulate":     "用 dsh-ee config simulate（配置令牌）",
 
+	// 访问评审：创建评审、保留 / 撤销角色和关闭评审都是人的决定，不能由 Agent 代点
+	"GET /api/admin/access-reviews":                      "访问评审只给管理员在网页上查看和决定",
+	"POST /api/admin/access-reviews":                     "创建访问评审由管理员在网页上做，不交给 Agent",
+	"GET /api/admin/access-reviews/{id}":                 "访问评审只给管理员在网页上查看",
+	"POST /api/admin/access-reviews/{id}/items/{itemID}": "保留或撤销角色是人的决定，不能由 Agent 代点",
+	"POST /api/admin/access-reviews/{id}/close":          "关闭访问评审由管理员在网页上确认",
+
 	// 管理约束和配置即代码（admin_policy.go、config_code.go）：Agent 只能用配置令牌导出、试算、提交，批准永远是人
 	"GET /api/admin/policy":                        "管理约束在管理页面看",
 	"PUT /api/admin/policy":                        "关掉超级管理员这类管理约束只在网页上改",

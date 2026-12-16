@@ -38,6 +38,7 @@ export default {
       data: "Data hub",
       directory: "Enterprise directory",
       client: "API clients",
+      access_review: "Access reviews",
     },
     colTime: "Time",
     colActor: "Actor",
@@ -89,6 +90,7 @@ export default {
       directory: { apply: "Registered enterprise directory" },
       client: { create: "Created API client", revoke: "Disabled API client" },
       files: { upload: "Uploaded file", delete: "Deleted file", list: "Listed files" },
+      access_review: { create: "Created access review", decide: "Decided review item", close: "Closed access review" },
     },
   },
 } satisfies Messages<typeof zh>;

@@ -105,6 +105,7 @@ export default {
     restore: { title: "Restore?", action: "Restore" },
     unbind: { title: "Unbind?", action: "Unbind" },
     rotate: { title: "Rotate key?", action: "Rotate" },
+    removeRole: { title: "Remove role?", action: "Remove" },
   },
   api: {
     unreachable: "Can't reach the server. Make sure dsh-ee server is running",
@@ -129,6 +130,7 @@ export default {
     "admin-roles": "Roles & permissions",
     "admin-menus": "Menus & pages",
     "admin-fields": "Fields & access rules",
+    "admin-access-reviews": "Access reviews",
     "admin-providers": "Model access",
     "admin-quotas": "Quotas",
     "admin-keys": "Token management",
@@ -167,6 +169,7 @@ export default {
     "admin-roles": "Roles, permissions and grants",
     "admin-menus": "Page names, routes, icons, groups and access",
     "admin-fields": "Custom fields, field-based access rules, admin constraints and change requests",
+    "admin-access-reviews": "Periodically review privileged role assignments; keep or revoke, and close after every item is decided",
     "admin-providers": "Upstream model services, company keys and public models",
     "admin-quotas": "Monthly token quotas and allowed models per user",
     "admin-keys": "Every employee's tokens: view, issue, revoke",

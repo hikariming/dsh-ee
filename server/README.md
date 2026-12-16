@@ -286,6 +286,10 @@ curl -fsS http://127.0.0.1:8080/readyz    # 依赖就绪；-f 让 503 以非 0 �
 | DELETE | `/api/admin/permissions/{code}` | 删除自定义权限点（仍被菜单引用时拒绝） |
 | GET / POST | `/api/admin/roles` | 角色列表（含权限与人数） / 新建 `{code, name, description, permissions[]}` |
 | PATCH / DELETE | `/api/admin/roles/{id}` | 修改 `{name, description, permissions}` / 删除（内置角色不能删） |
+| GET / POST | `/api/admin/access-reviews` | 访问评审列表 / 新建 `{title, scope?}`；`scope` 为 `privileged`（默认，管理类角色）或 `all`，创建时快照当前角色分配 |
+| GET | `/api/admin/access-reviews/{id}` | 评审详情与角色分配条目 |
+| POST | `/api/admin/access-reviews/{id}/items/{itemID}` | `{decision: "keep" \| "revoke"}`；撤销立即移除用户角色，复用角色分配的越权 / 不能改自己 / 互斥 / 最后超级管理员约束 |
+| POST | `/api/admin/access-reviews/{id}/close` | 关闭评审；还有未决定条目时拒绝。关闭后决定不可再改 |
 | GET / POST | `/api/admin/menus` | 全部菜单 / 新建 `{kind, title, path, page_key, icon, permission, parent_id, sort, visible}` |
 | PATCH / DELETE | `/api/admin/menus/{id}` | 修改 / 删除（分组下有子项时拒绝） |
 | PUT | `/api/admin/menus/order` | `{items: [{id, parent_id, sort}]}` 调整排序与分组 |

@@ -108,6 +108,46 @@ export interface Role {
   user_count: number;
 }
 
+/** 访问评审：创建时的角色分配快照；全部决定后关闭。 */
+export interface AccessReviewItem {
+  id: number;
+  review_id: number;
+  user_id: number;
+  role_id: number;
+  username: string;
+  display_name: string;
+  department: string;
+  auth_source: string;
+  disabled: boolean;
+  role_code: string;
+  role_name: string;
+  role_is_super: boolean;
+  decision: "pending" | "keep" | "revoke";
+  decided_by: number | null;
+  decided_by_name: string;
+  decided_at: string | null;
+  created_at: string;
+  review_status?: string;
+}
+
+export interface AccessReview {
+  id: number;
+  title: string;
+  scope: "privileged" | "all";
+  status: "open" | "closed";
+  created_by: number | null;
+  created_by_name: string;
+  created_at: string;
+  closed_by: number | null;
+  closed_by_name: string;
+  closed_at: string | null;
+  item_count: number;
+  pending_count: number;
+  keep_count: number;
+  revoke_count: number;
+  items?: AccessReviewItem[];
+}
+
 export interface Permission {
   code: string;
   name: string;
@@ -1971,6 +2011,13 @@ export const api = {
   updateRole: (id: number, patch: Partial<{ name: string; description: string; permissions: string[] }>) =>
     request<Role>("PATCH", `/api/admin/roles/${id}`, patch),
   deleteRole: (id: number) => request<void>("DELETE", `/api/admin/roles/${id}`),
+  accessReviews: () => request<{ reviews: AccessReview[] }>("GET", "/api/admin/access-reviews").then((r) => r.reviews),
+  accessReview: (id: number) => request<{ review: AccessReview }>("GET", `/api/admin/access-reviews/${id}`).then((r) => r.review),
+  createAccessReview: (input: { title: string; scope: "privileged" | "all" }) =>
+    request<{ review: AccessReview }>("POST", "/api/admin/access-reviews", input).then((r) => r.review),
+  decideAccessReviewItem: (reviewId: number, itemId: number, decision: "keep" | "revoke") =>
+    request<{ review: AccessReview }>("POST", `/api/admin/access-reviews/${reviewId}/items/${itemId}`, { decision }).then((r) => r.review),
+  closeAccessReview: (id: number) => request<{ review: AccessReview }>("POST", `/api/admin/access-reviews/${id}/close`).then((r) => r.review),
 
   menus: () => request<{ menus: Menu[] }>("GET", "/api/admin/menus").then((r) => r.menus),
   createMenu: (m: MenuInput) => request<Menu>("POST", "/api/admin/menus", m),

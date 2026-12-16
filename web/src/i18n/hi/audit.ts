@@ -38,7 +38,8 @@ export default {
       "app_data": "ऐप डेटा",
       "data": "डेटा हब",
       "directory": "एंटरप्राइज़ निर्देशिका",
-      "client": "API क्लाइंट"
+      "client": "API क्लाइंट",
+      "access_review": "एक्सेस समीक्षाएँ"
     },
     "colTime": "समय",
     "colActor": "कार्रवाई करने वाला",
@@ -235,6 +236,11 @@ export default {
         "upload": "Uploaded file",
         "delete": "Deleted file",
         "list": "Listed files"
+      },
+      "access_review": {
+        "create": "एक्सेस समीक्षा बनाई",
+        "decide": "समीक्षा आइटम पर निर्णय किया",
+        "close": "एक्सेस समीक्षा बंद की"
       }
     }
   }

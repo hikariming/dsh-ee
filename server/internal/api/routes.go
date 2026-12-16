@@ -235,6 +235,11 @@ func (s *Server) routes() []route {
 		prm("POST /api/admin/roles", s.handleCreateRole, rbac.RolesManage),
 		prm("PATCH /api/admin/roles/{id}", s.handleUpdateRole, rbac.RolesManage),
 		prm("DELETE /api/admin/roles/{id}", s.handleDeleteRole, rbac.RolesManage),
+		prm("GET /api/admin/access-reviews", s.handleListAccessReviews, rbac.RolesManage),
+		prm("POST /api/admin/access-reviews", s.handleCreateAccessReview, rbac.RolesManage),
+		prm("GET /api/admin/access-reviews/{id}", s.handleAccessReview, rbac.RolesManage),
+		prm("POST /api/admin/access-reviews/{id}/items/{itemID}", s.handleDecideAccessReviewItem, rbac.RolesManage),
+		prm("POST /api/admin/access-reviews/{id}/close", s.handleCloseAccessReview, rbac.RolesManage),
 
 		// 菜单与页面
 		prm("GET /api/admin/menus", s.handleListMenus, rbac.MenusManage),
