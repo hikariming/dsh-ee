@@ -181,7 +181,7 @@ export default {
     "admin-distribution": "Distributing DSH itself",
     "admin-settings": "Global settings",
     "admin-brand": "Company name, logo, home title, and colors in DSH",
-    "admin-auth": "LDAP / AD and single sign-on (OIDC)",
+    "admin-auth": "LDAP / AD, single sign-on (OIDC) and SCIM",
     "admin-signing-keys": "Trusted public keys for extension signing: add, retire, revoke",
     "admin-expert-center": "Categories, featured items, block policies and per-person access lookup for experts, skills and connectors",
     "admin-directory": "Registered enterprise directory: check / register the JSON, install and upgrade entries",

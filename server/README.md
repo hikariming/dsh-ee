@@ -10,6 +10,7 @@ Go 写的 dsh-ee 服务端。目前实现：
 - **上游共享文件（DeepSeek `file_id`）访问拦截**：请求里引用上游文件（`file` 块的 `file_id`、`document` / `image` 的 `source.file_id`）时，`/v1/chat/completions` 与 `/v1/messages` 在转发前检查：普通员工默认 403 `file_access_denied`（Anthropic 壳为 `permission_error` + `error.code`）且不请求上游；管理员（账号有任一管理权限）与 `account_type=bot` 机器人账号放行；`DSH_EE_DEEPSEEK_TOOLS_ALLOW_EMPLOYEE=true` 才对全体员工放行（默认 `false`，fail closed）。只做拦截，不做 Files 端点 / 审计，见 `server/internal/api/file_access.go`。
 - **内置 npm 源**（`/npm/`）：企业作用域的托管与发布、逐版本审核、上游回源与镜像、上游预载（连同依赖闭包）、离线包导入导出，以及由已上架插件生成的 DSH 插件索引（`/index/dsh-index.json`）。详见下文「npm 源」。
 - **LDAP / AD 登录**：员工用公司域账号登录网页与 `npm login`；首次登录自动开通，每次登录同步显示名、部门、邮箱与组映射的角色；每小时核对目录，离职（被删除或在 AD 里禁用）的账号自动禁用。详见下文「LDAP / AD」。
+- **SCIM 2.0 用户开通/停用**：企业 IdP 用独立 Bearer 令牌调用 `/scim/v2/Users` 预建或停用 OIDC 账号；管理员在「登录方式」生成/撤销令牌。当前支持 Users（`userName` / `externalId` 过滤），Groups 未实现；SCIM 预建账号首次用 OIDC 登录时绑定身份，本地与 LDAP 账号不受 SCIM 管理。详见 [../docs/scim.md](../docs/scim.md)。
 - **运营统计与审计日志**：按本地日期统计能力安装、模型调用与 Token（含推理 / 缓存命中细项），按部门、能力、模型、终端（npm 客户端 User-Agent 里的系统与架构）汇总；登录、账号与权限、模型接入、设置、发布与审核等操作写入审计日志。
 - **能力中心**：技能、提示词、微应用与企业连接的版本、审核、可用范围（部门 / 角色 / 指定人）与下发方式（自动生效 / 自己启用）；插件也可以设范围与「自动安装」。详见下文「能力中心与 DSH 接入」。
 - **单文件部署**：前端在构建时嵌进二进制（`internal/webui`），同一个端口提供界面与全部接口。部署方式见 [../deploy](../deploy/README.md)。
@@ -265,6 +266,11 @@ curl -fsS http://127.0.0.1:8080/readyz    # 依赖就绪；-f 让 503 以非 0 �
 | POST | `/api/auth/logout` | |
 | POST | `/api/auth/refresh` | 刷新令牌轮换：`{refresh_token, client_kind?}` → 新 `{access_token, refresh_token, expires_in, refresh_expires_in, scopes, client_kind}`；需要开启 `DSH_EE_REFRESH_TOKENS`（关闭时 404）；旧 refresh 复用会吊销整族并返回 401 `invalid_grant` |
 | POST | `/api/auth/introspect` | 令牌自省：Bearer 查自己，管理员用会话 + `{token}` 查任意令牌；只返回元数据（不返回明文 / 哈希） |
+| GET | `/scim/v2/ServiceProviderConfig` | SCIM 2.0 发现接口；`Authorization: Bearer scim_…` |
+| GET / POST | `/scim/v2/Users` | SCIM 用户列表（`filter=userName eq "…"` / `externalId eq "…"`，`startIndex` / `count`） / 预建 OIDC 用户；请求体用 `application/scim+json` |
+| GET / PUT / PATCH / DELETE | `/scim/v2/Users/{id}` | 读取 / 整体替换 / 局部更新（含 `active`）/ 停用；`DELETE` 后从 SCIM 列表消失，账号保留并可被重新开通 |
+| GET / POST | `/api/admin/scim/tokens` | 管理员列出 / 生成 SCIM Bearer 令牌；明文只在创建响应返回一次；需要 `settings.manage` |
+| DELETE | `/api/admin/scim/tokens/{id}` | 撤销 SCIM 令牌；立即生效；需要 `settings.manage` |
 | POST | `/api/embed/sessions` | 宿主后端换一次性嵌入 code：`Authorization: Bearer ee_at_`（需 `agent` scope），`{app, host_origin, next?}`；需要开启 `DSH_EE_EMBED_CROSS_SITE`；60 秒一次性（sha256 落库，跨实例可用），绑定用户+应用+宿主 origin；每 IP 限流 |
 | POST | `/api/auth/embed/exchange` | iframe 同源调用：`{code}` → `{token:"ee_emb_…", limited:true, expires_in}`；不 Set-Cookie；code 跨实例一次性，限流跨实例合计 |
 | POST | `/api/auth/embed/logout` | `Authorization: Bearer ee_emb_…` 撤销本次嵌入会话（`revoked_at` 软删除，所有实例立即生效）；不影响网页会话 |

@@ -39,6 +39,7 @@ export default {
       data: "Plataforma de dados",
       directory: "Diretório da empresa",
       client: "Cliente de API",
+      scim: "SCIM",
     },
     colTime: "Hora",
     colActor: "Operador",
@@ -171,6 +172,10 @@ export default {
         update: "Alterar configuração OIDC",
         bind: "Vincular identidade corporativa",
         feishu_sync: "Sincronização da organização Feishu", dingtalk_sync: "Sincronização da organização DingTalk", identity_link: "Vincular identidade Feishu / DingTalk", identity_unlink: "Desvincular identidade Feishu / DingTalk",
+      },
+      scim: {
+        token_create: "Criou um token SCIM",
+        token_revoke: "Revogou um token SCIM",
       },
       access: {
         request: "Solicitar acesso",

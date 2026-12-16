@@ -45,7 +45,7 @@ const META = {
   "admin-upstream": { title: "上游预载", defaultPath: "/admin/upstream", description: "在线同步与离线导入" },
   "admin-distribution": { title: "DSH 分发", defaultPath: "/admin/distribution", description: "DSH 本体分发", keywords: ["上传 DSH 安装包", "离线包", "离线导入", "upload", "offline", "installer"] },
   "admin-brand": { title: "品牌与外观", defaultPath: "/admin/brand", description: "DSH 里的企业名称、logo、首屏标题与配色" },
-  "admin-auth": { title: "登录方式", defaultPath: "/admin/auth", description: "LDAP / AD 与企业统一登录（OIDC）" },
+  "admin-auth": { title: "登录方式", defaultPath: "/admin/auth", description: "LDAP / AD、企业统一登录（OIDC）与 SCIM" },
   "admin-expert-center": { title: "专家与连接器策略", defaultPath: "/admin/expert-center", description: "专家 · 技能 · 连接器的分类、精选、禁用策略与权限查询" },
   "admin-signing-keys": { title: "扩展签名", defaultPath: "/admin/signing-keys", description: "扩展签名的受信任公钥：新增、换下、撤销" },
   "admin-directory": { title: "企业插件目录", defaultPath: "/admin/directory", description: "登记过的企业目录：校验 / 登记目录 JSON，按条目安装、升级扩展与插件" },

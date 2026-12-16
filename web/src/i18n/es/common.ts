@@ -209,7 +209,7 @@ export default {
     "admin-distribution": "Distribución de DSH",
     "admin-settings": "Configuración global",
     "admin-brand": "Nombre de la empresa, logo, título de inicio y colores en DSH",
-    "admin-auth": "LDAP / AD e inicio de sesión único (OIDC)",
+    "admin-auth": "LDAP / AD, inicio de sesión único (OIDC) y SCIM",
     "admin-signing-keys": "Claves públicas de confianza para la firma de extensiones: añadir, retirar y revocar",
     "admin-expert-center": "Categories, featured items, block policies and per-person access lookup for experts, skills and connectors",
     "admin-directory": "Directorio empresarial registrado: validar/registrar el JSON, instalar y actualizar entradas",

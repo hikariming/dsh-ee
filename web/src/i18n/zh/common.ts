@@ -180,7 +180,7 @@ export default {
     "admin-distribution": "DSH 本体分发",
     "admin-settings": "全局设置",
     "admin-brand": "DSH 里的企业名称、logo、首屏标题与配色",
-    "admin-auth": "LDAP / AD 与企业统一登录（OIDC）",
+    "admin-auth": "LDAP / AD、企业统一登录（OIDC）与 SCIM",
     "admin-signing-keys": "扩展签名的受信任公钥：新增、换下、撤销",
     "admin-expert-center": "专家 · 技能 · 连接器的分类、精选、禁用策略与权限查询",
     "admin-directory": "登记过的企业目录：校验 / 登记目录 JSON，按条目安装、升级扩展与插件",

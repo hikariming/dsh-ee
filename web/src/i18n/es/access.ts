@@ -107,6 +107,26 @@ export default {
     "allPerms": "todos los permisos",
     "permCount": "{{count}} permisos"
   },
+  "scimAdmin": {
+    "title": "SCIM 2.0",
+    "desc": "Permite que tu proveedor de identidad cree y desactive cuentas de empleados automáticamente mediante SCIM.",
+    "usersOnly": "Se admite Users: las cuentas se precrean para OIDC y se vinculan en el primer inicio de sesión SSO. Las cuentas locales y LDAP no las gestiona SCIM; la sincronización de roles mediante Groups aún no está disponible.",
+    "endpoint": "URL base de SCIM",
+    "authHeader": "Las solicitudes del proveedor de identidad usan Authorization: Bearer <token>.",
+    "tokens": "Tokens de SCIM",
+    "tokenNone": "Aún no hay tokens de SCIM. El proveedor de identidad no podrá sincronizar hasta que crees uno.",
+    "name": "Nombre del token",
+    "namePlaceholder": "p. ej. Okta / Entra ID",
+    "create": "Crear token",
+    "created": "Token de SCIM creado",
+    "tokenOnce": "El token solo se muestra esta vez. Cópialo al proveedor de identidad ahora; no podrás volver a verlo al salir de esta página.",
+    "lastUsed": "Último uso",
+    "createdAt": "Creado",
+    "neverUsed": "Nunca usado",
+    "revoke": "Revocar",
+    "revokeConfirm": "¿Revocar el token de SCIM \"{{name}}\"? El proveedor de identidad que lo use perderá la sincronización de inmediato.",
+    "revoked": "Token de SCIM revocado",
+  },
   "perms": {
     "groups": {
       "工作台": "Banco de trabajo",

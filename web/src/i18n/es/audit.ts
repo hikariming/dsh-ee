@@ -38,7 +38,8 @@ export default {
       "app_data": "Datos de aplicaciones",
       "data": "Hub de datos",
       "directory": "Directorio empresarial",
-      "client": "Clientes de API"
+      "client": "Clientes de API",
+      "scim": "SCIM"
     },
     "colTime": "Hora",
     "colActor": "Actor",
@@ -171,6 +172,10 @@ export default {
         "update": "Cambió la configuración OIDC",
         "bind": "Vinculó una identidad SSO",
         "feishu_sync": "Sincronizó la organización de Feishu", "dingtalk_sync": "Sincronizó la organización de DingTalk", "identity_link": "Vinculó una identidad de Feishu / DingTalk", "identity_unlink": "Desvinculó una identidad de Feishu / DingTalk"
+      },
+      "scim": {
+        "token_create": "Creó un token SCIM",
+        "token_revoke": "Revocó un token SCIM"
       },
       "access": {
         "request": "Solicitó acceso"

@@ -107,6 +107,26 @@ export default {
     "allPerms": "सभी अनुमतियाँ",
     "permCount": "{{count}} अनुमतियाँ"
   },
+  "scimAdmin": {
+    "title": "SCIM 2.0",
+    "desc": "अपने identity provider को SCIM के ज़रिए कर्मचारी खाते अपने-आप बनाने और अक्षम करने दें।",
+    "usersOnly": "अभी Users समर्थित है: खाते OIDC के लिए पहले से बनते हैं और पहली SSO साइन-इन पर जुड़ते हैं। स्थानीय और LDAP खाते SCIM प्रबंधित नहीं करता; Groups से भूमिका सिंक अभी समर्थित नहीं है।",
+    "endpoint": "SCIM आधार URL",
+    "authHeader": "Identity provider के अनुरोध Authorization: Bearer <टोकन> का उपयोग करते हैं।",
+    "tokens": "SCIM टोकन",
+    "tokenNone": "अभी कोई SCIM टोकन नहीं है। एक बनाने तक identity provider सिंक नहीं कर सकेगा।",
+    "name": "टोकन का नाम",
+    "namePlaceholder": "जैसे Okta / Entra ID",
+    "create": "टोकन बनाएँ",
+    "created": "SCIM टोकन बन गया",
+    "tokenOnce": "यह टोकन केवल इस बार दिखता है। इसे अभी identity provider में कॉपी करें; इस पेज से हटने के बाद फिर नहीं दिखेगा।",
+    "lastUsed": "अंतिम उपयोग",
+    "createdAt": "बनाया गया",
+    "neverUsed": "अभी तक उपयोग नहीं",
+    "revoke": "रद्द करें",
+    "revokeConfirm": "SCIM टोकन \"{{name}}\" रद्द करें? इसका उपयोग करने वाला identity provider तुरंत सिंक नहीं कर पाएगा।",
+    "revoked": "SCIM टोकन रद्द हो गया",
+  },
   "perms": {
     "groups": {
       "工作台": "वर्कबेंच",

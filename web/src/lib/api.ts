@@ -477,6 +477,14 @@ export interface TokenView {
   admin_until?: string | null;
 }
 
+export interface ScimTokenView {
+  id: number;
+  name: string;
+  created_at: string;
+  last_used_at: string | null;
+  revoked_at?: string;
+}
+
 export interface TokenInput {
   name: string;
   scopes: TokenScope[];
@@ -2035,6 +2043,9 @@ export const api = {
   oidc: (slot: OidcSlot = "primary") => request<OidcView>("GET", `/api/admin/auth/oidc?slot=${slot}`),
   saveOidc: (c: OidcInput, slot: OidcSlot = "primary") => request<OidcView>("PUT", `/api/admin/auth/oidc?slot=${slot}`, c),
   testOidc: (c: OidcInput, slot: OidcSlot = "primary") => request<OidcTestResult>("POST", `/api/admin/auth/oidc/test?slot=${slot}`, c),
+  scimTokens: () => request<{ tokens: ScimTokenView[] }>("GET", "/api/admin/scim/tokens").then((r) => r.tokens),
+  createScimToken: (name: string) => request<{ token: string; info: ScimTokenView }>("POST", "/api/admin/scim/tokens", { name }),
+  revokeScimToken: (id: number) => request<void>("DELETE", `/api/admin/scim/tokens/${id}`),
   dingTalkSyncStatus: () => request<{ last: DingTalkSyncResult | null }>("GET", "/api/admin/auth/dingtalk/sync"),
   syncDingTalk: () => request<DingTalkSyncResult>("POST", "/api/admin/auth/dingtalk/sync"),
   myIdentities: () => request<{ identities: IdentityBinding[] }>("GET", "/api/me/identities"),
