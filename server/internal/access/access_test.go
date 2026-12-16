@@ -67,6 +67,48 @@ func TestEvaluate(t *testing.T) {
 	}
 }
 
+func TestFolderValues(t *testing.T) {
+	for _, tc := range []struct {
+		folder string
+		want   string
+	}{
+		{"财务部/预算", "财务部,财务部/预算"},
+		{"/制度/流程/", "制度,制度/流程"},
+		{"  /a//b/  ", "a,a/b"},
+		{"", ""},
+		{"/", ""},
+	} {
+		if got := strings.Join(FolderValues(tc.folder), ","); got != tc.want {
+			t.Errorf("FolderValues(%q) = %q，期望 %q", tc.folder, got, tc.want)
+		}
+	}
+}
+
+func TestFolderBuiltinRule(t *testing.T) {
+	c := &Config{Rules: []Rule{{
+		Name: "按文件夹", Enabled: true, Op: OpContains, UserField: UserDepartment, DocField: DocFolder, Missing: MissingDeny,
+	}}}
+	user := Values{UserDepartment: "财务部"}
+	if ok, _ := c.Evaluate("plans", user, Values{DocFolder: FolderValues("财务部/预算")}); !ok {
+		t.Fatal("部门等于文件夹上级路径时应通过")
+	}
+	if ok, _ := c.Evaluate("plans", user, Values{DocFolder: FolderValues("研发部/预算")}); ok {
+		t.Fatal("部门不在文件夹路径里时不应通过")
+	}
+	if ok, _ := c.Evaluate("plans", user, Values{}); ok {
+		t.Fatal("根目录文档没有文件夹值时按缺失处理")
+	}
+	r := c.Rules[0]
+	if msg := c.ValidateRule(&r); msg != "" {
+		t.Fatalf("内置 @folder 规则应合法：%s", msg)
+	}
+	bad := r
+	bad.Op = OpLevel
+	if msg := c.ValidateRule(&bad); !strings.Contains(msg, "等级字段") {
+		t.Fatalf("@folder 不能做等级比较：%q", msg)
+	}
+}
+
 func TestValidate(t *testing.T) {
 	c := testConfig()
 	for _, tc := range []struct {

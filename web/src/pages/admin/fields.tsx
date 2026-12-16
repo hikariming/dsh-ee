@@ -68,7 +68,7 @@ export default function AdminFields() {
       {(tab === "fields" || tab === "rules" || tab === "sync") && (
       <LoadState loading={data.loading && !data.data} error={data.error} onRetry={data.reload}>
         {data.data && tab === "fields" && <FieldsTab fields={data.data.fields} reload={data.reload} />}
-        {data.data && tab === "rules" && <RulesTab fields={data.data.fields} rules={data.data.rules} builtins={data.data.builtins} reload={data.reload} />}
+        {data.data && tab === "rules" && <RulesTab fields={data.data.fields} rules={data.data.rules} builtins={data.data.builtins} docBuiltins={data.data.doc_builtins ?? []} reload={data.reload} />}
         {data.data && tab === "sync" && <SyncTab fields={data.data.fields} />}
       </LoadState>
       )}
@@ -250,7 +250,7 @@ function FieldRow({ f, reload }: { f: FieldItem; reload: () => void }) {
 
 const emptyRule: AccessRule = { name: "", enabled: true, op: "level_gte", user_field: "", doc_field: "", missing: "deny", kbases: [] };
 
-function RulesTab({ fields, rules, builtins, reload }: { fields: FieldItem[]; rules: AccessRule[]; builtins: string[]; reload: () => void }) {
+function RulesTab({ fields, rules, builtins, docBuiltins, reload }: { fields: FieldItem[]; rules: AccessRule[]; builtins: string[]; docBuiltins: string[]; reload: () => void }) {
   const { t } = useTranslation();
   const [editing, setEditing] = useState<AccessRule | null>(null);
   return (
@@ -260,7 +260,7 @@ function RulesTab({ fields, rules, builtins, reload }: { fields: FieldItem[]; ru
           <Plus size={14} /> {t("fieldsAdmin.newRule")}
         </Button>
       </div>
-      {editing && !editing.id && <RuleForm rule={editing} fields={fields} builtins={builtins} onDone={() => { setEditing(null); reload(); }} onCancel={() => setEditing(null)} />}
+      {editing && !editing.id && <RuleForm rule={editing} fields={fields} builtins={builtins} docBuiltins={docBuiltins} onDone={() => { setEditing(null); reload(); }} onCancel={() => setEditing(null)} />}
       <Card>
         {rules.length === 0 ? (
           <p className="p-5 text-sm text-neutral-500">{t("fieldsAdmin.noRules")}</p>
@@ -269,7 +269,7 @@ function RulesTab({ fields, rules, builtins, reload }: { fields: FieldItem[]; ru
             {rules.map((r) =>
               editing?.id === r.id ? (
                 <li key={r.id} className="p-3">
-                  <RuleForm rule={r} fields={fields} builtins={builtins} onDone={() => { setEditing(null); reload(); }} onCancel={() => setEditing(null)} />
+                  <RuleForm rule={r} fields={fields} builtins={builtins} docBuiltins={docBuiltins} onDone={() => { setEditing(null); reload(); }} onCancel={() => setEditing(null)} />
                 </li>
               ) : (
                 <RuleRow key={r.id} r={r} fields={fields} onEdit={() => setEditing({ ...r })} reload={reload} />
@@ -337,7 +337,7 @@ function RuleRow({ r, fields, onEdit, reload }: { r: AccessRule; fields: FieldIt
   );
 }
 
-function RuleForm({ rule, fields, builtins, onDone, onCancel }: { rule: AccessRule; fields: FieldItem[]; builtins: string[]; onDone: () => void; onCancel: () => void }) {
+function RuleForm({ rule, fields, builtins, docBuiltins, onDone, onCancel }: { rule: AccessRule; fields: FieldItem[]; builtins: string[]; docBuiltins: string[]; onDone: () => void; onCancel: () => void }) {
   const { t } = useTranslation();
   const { notify } = useStore();
   const { busy, run } = useAction();
@@ -394,12 +394,17 @@ function RuleForm({ rule, fields, builtins, onDone, onCancel }: { rule: AccessRu
             ))}
           </select>
         </Field>
-        <Field label={t("fieldsAdmin.docField")}>
+        <Field label={t("fieldsAdmin.docField")} hint={r.doc_field === "@folder" ? t("fieldsAdmin.docFolderHint") : undefined}>
           <select className={inputCls} value={r.doc_field} onChange={(e) => setR({ ...r, doc_field: e.target.value })}>
             <option value="">—</option>
             {docFields.map((f) => (
               <option key={f.key} value={f.key}>
                 {f.label}
+              </option>
+            ))}
+            {docBuiltins.map((b) => (
+              <option key={b} value={b}>
+                {t(`fieldsAdmin.builtin.${b}` as never)}
               </option>
             ))}
           </select>

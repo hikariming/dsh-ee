@@ -92,6 +92,7 @@ export default {
     },
     "userField": "Lado del usuario",
     "docField": "Lado del documento",
+    "docFolderHint": "El valor integrado @folder incluye la carpeta del documento y todos sus directorios superiores; use «contiene» o «intersección» para permisos por carpeta. Los documentos en la raíz cuentan como vacíos.",
     "missing": "Cuando el documento no tiene valor",
     "missingDeny": "Tratar como mínimo (no visible)",
     "missingOpen": "Sin restricción",
@@ -104,7 +105,8 @@ export default {
     "builtin": {
       "@department": "Departamento del usuario",
       "@username": "Nombre de usuario",
-      "@roles": "Roles del usuario"
+      "@roles": "Roles del usuario",
+      "@folder": "Carpeta del documento"
     },
     "dualNotice": "Aprobación doble activa; los cambios requieren otro administrador.",
     "saved": "Guardado",

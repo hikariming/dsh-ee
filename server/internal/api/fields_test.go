@@ -196,3 +196,102 @@ func TestFieldAccessRules(t *testing.T) {
 	}
 	_ = blank
 }
+
+// 文件夹级访问：内置 @folder 取文档所在目录和每一级上级目录，可配合内置 @department 直接限制。
+func TestFolderBuiltinAccessRule(t *testing.T) {
+	f := newSvcFixture(t)
+	admin := f.admin
+	code, body := admin.do("POST", "/api/kb", map[string]any{"slug": "folders", "title": "文件夹权限"}, nil)
+	expect(t, "建库", code, 201, body)
+	kbID := decodeAs[struct{ ID int64 }](t, body).ID
+	newDoc := func(title, folder string) int64 {
+		fields := map[string]string{"title": title, "markdown": "# " + title + "\n\n年度目标说明。\n"}
+		if folder != "" {
+			fields["folder"] = folder
+		}
+		code, body := admin.upload(fmt.Sprintf("/api/kb/%d/docs", kbID), fields, nil)
+		expect(t, "新建文档", code, 201, body)
+		return decodeAs[struct {
+			Results []struct{ Doc struct{ ID int64 } }
+		}](t, body).Results[0].Doc.ID
+	}
+	newDoc("根目录说明", "")
+	financeDoc := newDoc("预算制度", "财务部/预算")
+	newDoc("研发计划", "研发部/计划")
+	mkUser := func(name, department string) dshClient {
+		code, body := admin.do("POST", "/api/admin/users", map[string]any{
+			"username": name, "password": name + "-password-123", "display_name": name, "department": department,
+		}, nil)
+		expect(t, "建用户 "+name, code, 201, body)
+		c := newClient(t, f.ts.URL)
+		code, body = c.do("POST", "/api/auth/login", map[string]string{"username": name, "password": name + "-password-123"}, nil)
+		expect(t, name+" 登录", code, 200, body)
+		return f.token(c)
+	}
+	alice := mkUser("folder-alice", "财务部")
+	bob := mkUser("folder-bob", "研发部")
+	titles := func(d dshClient) []string {
+		res := kbText(t, d, "kb__search", map[string]any{"query": "年度目标"})
+		out := []string{}
+		for _, h := range res["hits"].([]any) {
+			out = append(out, fmt.Sprint(h.(map[string]any)["title"]))
+		}
+		return out
+	}
+	if got := titles(bob); len(got) != 3 {
+		t.Fatalf("没有文件夹规则时应都能看到：%v", got)
+	} else {
+		all := strings.Join(got, ",")
+		for _, want := range []string{"根目录说明", "预算制度", "研发计划"} {
+			if !strings.Contains(all, want) {
+				t.Fatalf("没有文件夹规则时应看到 %s：%v", want, got)
+			}
+		}
+	}
+	code, body = admin.do("POST", "/api/admin/access-rules", map[string]any{
+		"name": "按文件夹", "enabled": true, "op": "contains", "user_field": "@department", "doc_field": "@folder",
+		"missing": "deny", "kbases": []string{"folders"},
+	}, nil)
+	expect(t, "建文件夹规则", code, 201, body)
+	if got := strings.Join(titles(alice), ","); got != "预算制度" {
+		t.Fatalf("财务部只能看到自己的文件夹：%s", got)
+	}
+	if got := strings.Join(titles(bob), ","); got != "研发计划" {
+		t.Fatalf("研发部只能看到自己的文件夹：%s", got)
+	}
+	// explain 也要算上内置 @folder
+	code, body = admin.do("POST", "/api/admin/access/explain", map[string]any{"user": "folder-bob", "doc": financeDoc}, nil)
+	expect(t, "解释文件夹规则", code, 200, body)
+	ex := decodeAs[struct{ Allowed bool }](t, body)
+	if ex.Allowed {
+		t.Fatalf("研发部不该看到财务部文档：%s", body)
+	}
+	// 目录试算同样要走 @folder
+	code, body = admin.do("POST", "/api/admin/access/simulate", map[string]any{"users": []string{"folder-alice", "folder-bob"}, "kb": "folders"}, nil)
+	expect(t, "试算文件夹规则", code, 200, body)
+	sim := decodeAs[struct {
+		Rows []struct {
+			User string
+			Docs []struct {
+				Doc     int64
+				Allowed bool
+			}
+		}
+	}](t, body)
+	seen := map[string]int{}
+	for _, row := range sim.Rows {
+		for _, d := range row.Docs {
+			if d.Allowed {
+				seen[row.User]++
+			}
+		}
+	}
+	if seen["folder-alice"] != 1 || seen["folder-bob"] != 1 {
+		t.Fatalf("文件夹试算结果不对：%v %s", seen, body)
+	}
+	code, body = admin.do("GET", "/api/admin/fields", nil, nil)
+	expect(t, "字段配置", code, 200, body)
+	if !strings.Contains(string(body), `"doc_builtins":["@folder"]`) {
+		t.Fatalf("字段配置应公布文档内置属性：%s", body)
+	}
+}

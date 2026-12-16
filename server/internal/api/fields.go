@@ -128,7 +128,25 @@ func (s *Server) docValues(ctx context.Context, c *access.Config, baseID int64) 
 			out[doc][key[fid]] = v
 		}
 	}
+	folders, err := s.store.KBaseDocFolders(ctx, baseID)
+	if err != nil {
+		return nil, err
+	}
+	for doc, folder := range folders {
+		out[doc] = docValuesWithFolder(out[doc], folder)
+	}
 	return out, nil
+}
+
+// docValuesWithFolder 把文档的 @folder 内置值并进规则用的字段值；根目录没有值，按规则的 missing 处理。
+func docValuesWithFolder(v access.Values, folder string) access.Values {
+	if v == nil {
+		v = access.Values{}
+	}
+	if fv := access.FolderValues(folder); len(fv) > 0 {
+		v[access.DocFolder] = fv
+	}
+	return v
 }
 
 // kbGates 一次算好几个库的过滤；全都不过滤时返回 nil。
@@ -213,7 +231,7 @@ func (s *Server) handleListFields(w http.ResponseWriter, r *http.Request) {
 		n, _ := s.store.CountFieldValues(r.Context(), f.ID)
 		items[i] = fieldItem{Field: f, Values: n, Rules: rulesUsing(c, f)}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"fields": items, "rules": c.Rules, "builtins": access.UserBuiltins})
+	writeJSON(w, http.StatusOK, map[string]any{"fields": items, "rules": c.Rules, "builtins": access.UserBuiltins, "doc_builtins": access.DocBuiltins})
 }
 
 func rulesUsing(c *access.Config, f access.Field) []string {
@@ -690,7 +708,8 @@ func (s *Server) explainAccess(ctx context.Context, c *access.Config, u *store.U
 	if err != nil {
 		return false, nil, err
 	}
-	ok, rs := c.Evaluate(b.Slug, user, valuesOf(c, access.ObjectDocument, list))
+	doc := docValuesWithFolder(valuesOf(c, access.ObjectDocument, list), d.Folder)
+	ok, rs := c.Evaluate(b.Slug, user, doc)
 	for i := range rs {
 		st := rs[i]
 		steps = append(steps, explainStep{Stage: "字段规则", Result: st.Result, Reason: st.Reason, Step: &st})

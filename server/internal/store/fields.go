@@ -146,6 +146,25 @@ func (s *Store) KBaseDocFieldValues(ctx context.Context, baseID int64, fieldIDs 
 	return out, rows.Err()
 }
 
+// KBaseDocFolders 取知识库里全部文档的文件夹；访问规则的内置 @folder 属性使用。
+func (s *Store) KBaseDocFolders(ctx context.Context, baseID int64) (map[int64]string, error) {
+	rows, err := s.db.QueryContext(ctx, "SELECT id, folder FROM kb_docs WHERE base_id = ?", baseID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64]string{}
+	for rows.Next() {
+		var id int64
+		var folder string
+		if err := rows.Scan(&id, &folder); err != nil {
+			return nil, err
+		}
+		out[id] = folder
+	}
+	return out, rows.Err()
+}
+
 // SetFieldValue 写一个字段值；value 为 nil 时清空。manual 为 false 时（同步写的）不覆盖人手工改过的值，返回是否写了。
 func (s *Store) SetFieldValue(ctx context.Context, object string, id, fieldID int64, value any, manual bool, by int64) (bool, error) {
 	if !manual {

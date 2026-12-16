@@ -80,6 +80,11 @@ const (
 
 var UserBuiltins = []string{UserDepartment, UserUsername, UserRoles}
 
+// 文档这一侧可以直接用的内置属性。@folder 的值是文档所在文件夹和它的所有上级路径。
+const DocFolder = "@folder"
+
+var DocBuiltins = []string{DocFolder}
+
 // Rule 是一条访问规则。
 type Rule struct {
 	ID      int64  `json:"id,omitempty" yaml:"-"`
@@ -122,6 +127,31 @@ func (v Values) Strings(key string) []string {
 	return nil
 }
 
+// FolderValues 把文档的文件夹路径展开成「自己 + 每一级上级目录」，供 @folder 规则做包含 / 交集匹配。
+// 根目录没有可匹配的文件夹值；空路径段会被忽略。
+func FolderValues(folder string) []string {
+	folder = strings.Trim(strings.TrimSpace(folder), "/")
+	if folder == "" {
+		return nil
+	}
+	parts := strings.Split(folder, "/")
+	out := make([]string, 0, len(parts))
+	prefix := ""
+	for _, part := range parts {
+		part = strings.TrimSpace(part)
+		if part == "" {
+			continue
+		}
+		if prefix == "" {
+			prefix = part
+		} else {
+			prefix += "/" + part
+		}
+		out = append(out, prefix)
+	}
+	return out
+}
+
 // Config 是一整套字段和规则。plan / test / explain 可以拿一份还没应用的 Config 来算。
 type Config struct {
 	Fields []Field `json:"fields" yaml:"fields"`
@@ -134,6 +164,17 @@ func (c *Config) Field(object, key string) *Field {
 		if c.Fields[i].Object == object && c.Fields[i].Key == key {
 			return &c.Fields[i]
 		}
+	}
+	return nil
+}
+
+// docField 取规则里文档这一侧的字段；内置 @folder 用合成的字段参与校验和判断。
+func (c *Config) docField(key string) *Field {
+	if f := c.Field(ObjectDocument, key); f != nil {
+		return f
+	}
+	if key == DocFolder {
+		return &Field{Object: ObjectDocument, Key: DocFolder, Label: "所在文件夹", Type: TypeTags, Access: true}
 	}
 	return nil
 }
@@ -158,7 +199,7 @@ func (r *Rule) Applies(kbSlug string) bool {
 // Check 用一条规则判断一个人和一篇文档。
 func (c *Config) Check(r *Rule, user, doc Values) Step {
 	st := Step{Rule: r.Name, Op: r.Op, UserValue: user.Strings(r.UserField), DocValue: doc.Strings(r.DocField)}
-	df := c.Field(ObjectDocument, r.DocField)
+	df := c.docField(r.DocField)
 	if df == nil {
 		// 字段被删了（正常情况下删不掉被规则用到的字段）：按最严的算
 		st.Result, st.Reason = "deny", "规则用到的文档字段「"+r.DocField+"」不存在"
@@ -398,7 +439,7 @@ func (c *Config) ValidateRule(r *Rule) string {
 	case r.Missing != MissingDeny && r.Missing != MissingOpen:
 		return "文档没填时只能是 deny（当作受限）或 open（不限制）"
 	}
-	df := c.Field(ObjectDocument, r.DocField)
+	df := c.docField(r.DocField)
 	if df == nil {
 		return "没有文档字段 " + r.DocField
 	}

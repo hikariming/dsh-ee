@@ -259,7 +259,7 @@ export const extApi = {
   setWriteConfirmMode: (mode: WriteConfirmMode) => request<{ mode: WriteConfirmMode }>("PUT", "/api/admin/write-confirm", { mode }),
 
   // 字段与规则
-  fields: () => request<{ fields: FieldItem[]; rules: AccessRule[]; builtins: string[] }>("GET", "/api/admin/fields"),
+  fields: () => request<{ fields: FieldItem[]; rules: AccessRule[]; builtins: string[]; doc_builtins: string[] }>("GET", "/api/admin/fields"),
   createField: (f: AccessField) => request<AccessField>("POST", "/api/admin/fields", f),
   patchField: (id: number, p: { label?: string; options?: string[]; access?: boolean }) => request<AccessField>("PATCH", `/api/admin/fields/${id}`, p),
   deleteField: (id: number) => request<void>("DELETE", `/api/admin/fields/${id}`),
