@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { Navigate, useLocation } from "react-router";
-import { api, ApiError, setUnauthorizedHandler, type Me } from "./api";
+import { api, ApiError, setUnauthorizedHandler, type Me, type MfaChallenge } from "./api";
 import { applyLanguagePreference } from "./languages";
 import { useTranslation } from "react-i18next";
 import { isEmbedSearch } from "./embed";
@@ -14,7 +14,8 @@ interface Auth {
   error: string | null;
   /** 本次没有用户是因为主动退出：登录后不回到上一个人的页面。 */
   loggedOut: boolean;
-  login: (username: string, password: string) => Promise<Me>;
+  login: (username: string, password: string) => Promise<Me | MfaChallenge>;
+  loginMfa: (mfaToken: string, code: string) => Promise<Me>;
   /** 拥有任一权限点（超级管理员总是 true）；不传参数表示只要登录。 */
   can: (...codes: string[]) => boolean;
   /** 角色或权限被修改后重新拉取。 */
@@ -48,8 +49,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => setUnauthorizedHandler(null);
   }, []);
 
-  const login = useCallback(async (username: string, password: string) => {
-    await api.login(username, password);
+  const finishLogin = useCallback(async () => {
     const u = await api.me();
     setUser(u);
     applyLanguagePreference(u.language);
@@ -57,6 +57,17 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setLoggedOut(false);
     return u;
   }, []);
+
+  const login = useCallback(async (username: string, password: string) => {
+    const result = await api.login(username, password);
+    if ("mfa_required" in result) return result;
+    return finishLogin();
+  }, [finishLogin]);
+
+  const loginMfa = useCallback(async (mfaToken: string, code: string) => {
+    await api.loginMfa(mfaToken, code);
+    return finishLogin();
+  }, [finishLogin]);
 
   const logout = useCallback(async () => {
     try {
@@ -81,7 +92,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   return (
-    <Ctx.Provider value={{ user, loading, error, loggedOut, login, logout, clear, can, refresh }}>{children}</Ctx.Provider>
+    <Ctx.Provider value={{ user, loading, error, loggedOut, login, loginMfa, logout, clear, can, refresh }}>{children}</Ctx.Provider>
   );
 }
 

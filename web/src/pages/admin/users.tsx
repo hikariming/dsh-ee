@@ -285,6 +285,17 @@ export default function AdminUsers() {
                     <KeyRound /> {t("users.resetPassword")}
                   </DropdownMenuItem>
                 )}
+                {canManage && !self && u.auth_source !== "oidc" && (
+                  <DropdownMenuItem
+                    onSelect={async () => {
+                      if (!(await confirm({ kind: "reset", description: t("users.resetMfaConfirm", { name: u.username }) }))) return;
+                      const r = await run(() => api.resetUserMfa(u.id));
+                      notify(r.ok ? t("users.resetMfaDone", { name: u.username }) : r.error);
+                    }}
+                  >
+                    <ShieldCheck /> {t("users.resetMfa")}
+                  </DropdownMenuItem>
+                )}
                 {canManage && !self && u.auth_source === "oidc" && u.external_dn && (
                   <DropdownMenuItem
                     onSelect={async () => {

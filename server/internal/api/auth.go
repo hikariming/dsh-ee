@@ -263,10 +263,20 @@ func (s *Server) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	username := strings.ToLower(strings.TrimSpace(req.Username))
-	u, ok := s.login(w, r, username, req.Password, "web")
+	u, ok := s.verifyPasswordLogin(w, r, username, req.Password, "web")
 	if !ok {
 		return
 	}
+	mfa, err := s.userMFAEnabled(r.Context(), u.ID)
+	if err != nil {
+		s.internalErr(w, r, err)
+		return
+	}
+	if mfa {
+		s.writeMFAChallenge(w, r, u)
+		return
+	}
+	s.finishLogin(r, u, "web", nil)
 	s.startWebSession(w, r, u)
 }
 
@@ -300,8 +310,9 @@ func (s *Server) startWebSession(w http.ResponseWriter, r *http.Request, u *stor
 	writeJSON(w, http.StatusOK, payload)
 }
 
-// login 验证密码并处理限流、审计与错误响应；失败时已写好响应，返回 false。via 是 web / npm。
-func (s *Server) login(w http.ResponseWriter, r *http.Request, username, password, via string) (*store.User, bool) {
+// verifyPasswordLogin 验证密码并处理限流与错误响应；成功时只清掉密码失败计数，
+// 不写登录审计，由 finishLogin 完成或先走 MFA 第二步。via 是 web / npm。
+func (s *Server) verifyPasswordLogin(w http.ResponseWriter, r *http.Request, username, password, via string) (*store.User, bool) {
 	ip := s.clientIP(r)
 	lockKey := loginLockKey(username, ip)
 	// （用户名, IP）处于锁定期：在密码校验之前拒绝，正确密码也不放行，省掉 bcrypt / LDAP。
@@ -342,11 +353,19 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request, username, passwor
 		return nil, false
 	}
 	s.limiter.reset(lockKey)
+	return u, true
+}
+
+// finishLogin 在密码（以及启用时的 MFA）全部通过后记录登录时间与审计。
+func (s *Server) finishLogin(r *http.Request, u *store.User, via string, extra map[string]any) {
 	if err := s.store.TouchLogin(r.Context(), u.ID); err != nil {
 		s.log.Warn("记录登录时间失败", "err", err)
 	}
-	s.auditAs(r, u, auditLogin, u.Username, map[string]any{"via": via, "source": u.AuthSource})
-	return u, true
+	detail := map[string]any{"via": via, "source": u.AuthSource}
+	for k, v := range extra {
+		detail[k] = v
+	}
+	s.auditAs(r, u, auditLogin, u.Username, detail)
 }
 
 func (s *Server) handleLogout(w http.ResponseWriter, r *http.Request) {
@@ -366,8 +385,9 @@ type meResponse struct {
 	IsSuper     bool     `json:"is_super"`
 	Permissions []string `json:"permissions"`
 	// Limited：从 DSH 直接打开的网页会话，只带员工权限；Reauth：账号本身有管理权限，输入密码登录后可用
-	Limited bool `json:"limited,omitempty"`
-	Reauth  bool `json:"reauth,omitempty"`
+	Limited    bool `json:"limited,omitempty"`
+	Reauth     bool `json:"reauth,omitempty"`
+	MFAEnabled bool `json:"mfa_enabled"`
 	// Embed 非空表示这次请求用的是跨站嵌入的 ee_emb_ 会话（只能访问 mint 时绑定的那个应用：
 	// 路径里的 {slug} 必须与之一致，见 requireEmbedUser）
 	Embed *meEmbed `json:"embed,omitempty"`
@@ -400,7 +420,11 @@ func (s *Server) mePayload(ctx context.Context, u *store.User, a *rbac.Access) (
 		}
 		slices.Sort(perms)
 	}
-	return &meResponse{User: u, IsSuper: a.Super, Permissions: perms}, nil
+	mfa, err := s.userMFAEnabled(ctx, u.ID)
+	if err != nil {
+		return nil, err
+	}
+	return &meResponse{User: u, IsSuper: a.Super, Permissions: perms, MFAEnabled: mfa}, nil
 }
 
 func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {

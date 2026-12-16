@@ -112,6 +112,168 @@ function IdentityBindings({ onUnlinkSuccess }: { onUnlinkSuccess: (provider: str
   );
 }
 
+function MFASettings() {
+  const { t } = useTranslation();
+  const { user, refresh } = useAuth();
+  const { busy, run } = useAction();
+  const [mode, setMode] = useState<"idle" | "setup" | "disable">("idle");
+  const [password, setPassword] = useState("");
+  const [code, setCode] = useState("");
+  const [setup, setSetup] = useState<{ secret: string; qr_png: string } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
+  const enabled = !!user?.mfa_enabled;
+
+  if (!user) return null;
+  if (user.auth_source === "oidc") {
+    return (
+      <Card className="mt-4 p-5">
+        <h2 className="text-neutral-900 text-[15px] leading-6 font-semibold">{t("account.mfaTitle")}</h2>
+        <p className="mt-2 text-sm text-neutral-600">{t("account.mfaOidcManaged")}</p>
+      </Card>
+    );
+  }
+
+  const reset = () => {
+    setMode("idle");
+    setSetup(null);
+    setPassword("");
+    setCode("");
+    setError(null);
+  };
+
+  const start = async (e: FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+    const r = await run(() => api.setupMfa(password));
+    if (!r.ok) return setError(r.error);
+    setSetup(r.value);
+    setPassword("");
+  };
+
+  const enable = async (e: FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    const r = await run(() => api.enableMfa(code));
+    if (!r.ok) return setError(r.error);
+    await refresh();
+    reset();
+    setNotice(t("account.mfaEnabledMsg"));
+  };
+
+  const disable = async (e: FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+    const r = await run(() => api.disableMfa(password, code));
+    if (!r.ok) return setError(r.error);
+    await refresh();
+    reset();
+    setNotice(t("account.mfaDisabledMsg"));
+  };
+
+  return (
+    <Card className="mt-4 p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="text-neutral-900 text-[15px] leading-6 font-semibold">{t("account.mfaTitle")}</h2>
+          <p className="mt-2 text-sm text-neutral-600">{t("account.mfaDesc")}</p>
+        </div>
+        <span className={`rounded px-2 py-0.5 text-xs font-medium ${enabled ? "bg-emerald-50 text-emerald-700" : "bg-neutral-100 text-neutral-600"}`}>
+          {enabled ? t("account.mfaEnabled") : t("account.mfaNotEnabled")}
+        </span>
+      </div>
+      {notice && <p className="mt-3 text-sm text-emerald-700">{notice}</p>}
+      {error && <div className="mt-3"><ErrorNote>{error}</ErrorNote></div>}
+
+      {mode === "idle" && (
+        <div className="mt-4">
+          <Button
+            type="button"
+            variant={enabled ? "secondary" : "primary"}
+            size="sm"
+            onClick={() => {
+              setMode(enabled ? "disable" : "setup");
+              setError(null);
+              setNotice(null);
+            }}
+          >
+            {enabled ? t("account.mfaDisable") : t("account.mfaEnable")}
+          </Button>
+        </div>
+      )}
+
+      {mode === "setup" && !setup && (
+        <form onSubmit={start} className="mt-4 space-y-4">
+          <p className="text-sm text-neutral-600">{t("account.mfaSetupHint")}</p>
+          <Field label={t("account.currentPassword")}>
+            <PasswordInput label={t("account.currentPassword")} className={inputCls} autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+          </Field>
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" size="sm" disabled={busy || !password}>{busy ? t("common.submitting") : t("account.mfaStart")}</Button>
+            <Button type="button" size="sm" variant="secondary" onClick={reset}>{t("common.cancel")}</Button>
+          </div>
+        </form>
+      )}
+
+      {mode === "setup" && setup && (
+        <form onSubmit={enable} className="mt-4 space-y-4">
+          <p className="text-sm text-neutral-600">{t("account.mfaScan")}</p>
+          <div className="flex flex-wrap items-start gap-4">
+            <img src={setup.qr_png} alt={t("account.mfaQrAlt")} className="h-44 w-44 rounded-md border border-neutral-200 bg-white p-2" />
+            <div className="min-w-0 flex-1">
+              <div className="text-xs font-medium text-neutral-500">{t("account.mfaManual")}</div>
+              <code className="mt-1 block break-all rounded-md bg-neutral-50 px-3 py-2 font-mono text-xs text-neutral-800">{setup.secret}</code>
+            </div>
+          </div>
+          <Field label={t("login.mfaCode")}>
+            <input
+              className={inputCls}
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              required
+              maxLength={6}
+              pattern="[0-9]*"
+              value={code}
+              onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+            />
+          </Field>
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" size="sm" disabled={busy || code.length !== 6}>{busy ? t("common.submitting") : t("account.mfaConfirmEnable")}</Button>
+            <Button type="button" size="sm" variant="secondary" onClick={reset}>{t("common.cancel")}</Button>
+          </div>
+        </form>
+      )}
+
+      {mode === "disable" && (
+        <form onSubmit={disable} className="mt-4 space-y-4">
+          <p className="text-sm text-neutral-600">{t("account.mfaDisableHint")}</p>
+          <Field label={t("account.currentPassword")}>
+            <PasswordInput label={t("account.currentPassword")} className={inputCls} autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+          </Field>
+          <Field label={t("login.mfaCode")}>
+            <input
+              className={inputCls}
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              required
+              maxLength={6}
+              pattern="[0-9]*"
+              value={code}
+              onChange={(e) => setCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+            />
+          </Field>
+          <div className="flex flex-wrap gap-2">
+            <Button type="submit" size="sm" variant="secondary" disabled={busy || !password || code.length !== 6}>{busy ? t("common.submitting") : t("account.mfaConfirmDisable")}</Button>
+            <Button type="button" size="sm" variant="secondary" onClick={reset}>{t("common.cancel")}</Button>
+          </div>
+        </form>
+      )}
+    </Card>
+  );
+}
+
 export default function Account() {
   const { t } = useTranslation();
   const L = useLabels();
@@ -277,6 +439,7 @@ export default function Account() {
           </form>
         </Card>
       )}
+      <MFASettings />
     </div>
   );
 }

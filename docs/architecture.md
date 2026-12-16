@@ -39,7 +39,7 @@ dsh-ee 的运行时只有三样东西：
 | 扩展 | `server/internal/extension` | 清单解析、静态检查、报告、运行期；`exttest` 是 `extension dev/test/call` 用的模拟 dsh-ee |
 | 主密钥与加密 | `server/internal/secret` | AES-256-GCM 加密存库的上游凭据/扩展共享凭据；sha256 存令牌摘要 |
 | 员工身份令牌 | `server/internal/eejwt` | 服务扩展调用的 `ee_jwt` 签名、JWKS、密钥轮换 |
-| 登录方式 | `server/internal/api/auth.go`、`ldap.go`、`oidc.go`、`feishu.go` | 本地账号、LDAP/AD、OIDC、飞书免登；会话 cookie |
+| 登录方式 | `server/internal/api/auth.go`、`ldap.go`、`oidc.go`、`feishu.go`、`mfa.go` | 本地账号、LDAP/AD、OIDC、飞书免登；密码登录可再要求 TOTP 多因素认证；会话 cookie |
 | 知识库 | `server/internal/kb` | 文档解析、切片、检索索引（进程内）、知识库 API |
 | 数据中台 | `server/internal/datahub` | 独立的 `<主库名>_data` 库、上传的数据集、只读账号 |
 | MCP / OpenAPI 客户端 | `server/internal/mcp`、`server/internal/openapi` | `/mcp` 上游连接；把 OpenAPI 文档变成工具 |
@@ -146,7 +146,7 @@ tarball 按 sha512 存进 DSH_EE_DATA_DIR/blobs；download 记 npm_downloads
 | 域 | 主要表 |
 |---|---|
 | 账号与权限 | `users`、`roles`、`role_permissions`、`permissions`、`user_roles`、`menus`、`recovery_accounts` |
-| 登录与令牌 | `sessions`、`access_tokens`、`api_keys`、`npm_tokens`、`device_codes`、`agent_confirms`、`user_credentials`、`ephemeral_states`（一次性状态：web link / 接入码 / OIDC state） |
+| 登录与令牌 | `sessions`、`access_tokens`、`api_keys`、`npm_tokens`、`device_codes`、`agent_confirms`、`user_credentials`、`user_mfa`、`ephemeral_states`（一次性状态：web link / 接入码 / OIDC state） |
 | 模型 | `providers`、`models`、`usage_logs` |
 | npm 源 | `npm_packages`、`npm_versions`、`npm_downloads`、`sync_jobs` |
 | 能力中心 | `assets`、`asset_versions`、`asset_subscriptions`、`asset_usage`、`app_rows` |
@@ -181,7 +181,7 @@ tarball 按 sha512 存进 DSH_EE_DATA_DIR/blobs；download 记 npm_downloads
 
 ### 5.1 网页会话
 
-- 登录方式：本地账号（bcrypt）、LDAP/AD、OIDC、飞书免登；本地账号优先——库里有同名本地账号时不会落到目录验证。
+- 登录方式：本地账号（bcrypt）、LDAP/AD、OIDC、飞书免登；本地账号优先——库里有同名本地账号时不会落到目录验证。密码登录可再要求 TOTP；启用后密码通过先返回 `mfa_required` 与短期 `mfa_token`，再提交 6 位验证码完成登录。
 - 会话 cookie：HttpOnly、SameSite=Lax、`Secure` 由 `DSH_EE_COOKIE_SECURE` 控制；`DSH_EE_SESSION_TTL` 默认 168h；密码修改后所有会话失效；禁用/重置用户会踢下线。
 - 成功/失败登录都写审计（`auth.login` / `auth.login_failed`）；连续失败 5 次锁 15 分钟。
 

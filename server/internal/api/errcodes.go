@@ -145,6 +145,12 @@ const (
 	codeAuthInitBadCode = "auth.init_bad_code"
 	// codeAuthBadUsername：用户名格式不对，400。params 无。
 	codeAuthBadUsername = "auth.bad_username"
+	// codeAuthMFARequired：账号已启用多因素认证，但当前入口无法完成第二步，403。params 无。
+	codeAuthMFARequired = "auth.mfa_required"
+	// codeAuthMFAInvalid：多因素认证验证码不正确、已过期或重放，401。params 无。
+	codeAuthMFAInvalid = "auth.mfa_invalid"
+	// codeAuthMFAAlreadyEnabled：已经启用多因素认证，不能重复设置，409。params 无。
+	codeAuthMFAAlreadyEnabled = "auth.mfa_already_enabled"
 
 	// ---- 模型上游：server/internal/api/llm.go（首次配置向导会用到） ----
 

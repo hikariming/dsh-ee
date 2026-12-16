@@ -491,10 +491,21 @@ func (s *Server) handleNpmLogin(w http.ResponseWriter, r *http.Request) {
 	}
 	username := strings.ToLower(strings.TrimSpace(body.Name))
 	// 失败锁定检查在 s.login 里（按用户名 + 来源 IP），与网页登录同一语义。
-	u, ok := s.login(w, r, username, body.Password, "npm")
+	u, ok := s.verifyPasswordLogin(w, r, username, body.Password, "npm")
 	if !ok {
 		return
 	}
+	mfa, err := s.userMFAEnabled(r.Context(), u.ID)
+	if err != nil {
+		s.internalErr(w, r, err)
+		return
+	}
+	if mfa {
+		s.auditAs(r, nil, auditLoginFailed, u.Username, map[string]any{"via": "npm", "reason": "mfa_required"})
+		writeErrCode(w, http.StatusForbidden, codeAuthMFARequired, nil, "此账号已启用多因素认证，请先在网页登录并创建接入令牌")
+		return
+	}
+	s.finishLogin(r, u, "npm", nil)
 	a, err := s.store.UserAccess(r.Context(), u.ID)
 	if err != nil {
 		s.internalErr(w, r, err)

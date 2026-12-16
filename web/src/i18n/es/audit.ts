@@ -64,7 +64,10 @@ export default {
       "auth": {
         "login": "Inició sesión",
         "login_failed": "Error de inicio de sesión",
-        "password_change": "Cambió la contraseña"
+        "password_change": "Cambió la contraseña",
+        "mfa_enable": "Activó la autenticación multifactor",
+        "mfa_disable": "Desactivó la autenticación multifactor",
+        "mfa_reset": "Restableció la autenticación multifactor"
       },
       "user": {
         "create": "Creó un usuario",

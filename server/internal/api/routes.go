@@ -160,6 +160,7 @@ func (s *Server) routes() []route {
 		pub("POST /api/auth/embed/exchange", s.handleEmbedExchange),
 		usr("POST /api/auth/embed/logout", s.handleEmbedLogout),
 		pub("POST /api/auth/login", s.handleLogin),
+		pub("POST /api/auth/login/mfa", s.handleLoginMFA),
 		// 令牌自省：Bearer 自身（第三方 Harness/SDK）或管理员网页会话查任意令牌
 		pub("POST /api/auth/introspect", s.handleIntrospect),
 		// API 客户端 client_credentials（docs/token-lifecycle.md）：第三方 Harness / CI 用自己的
@@ -173,6 +174,9 @@ func (s *Server) routes() []route {
 		pub("POST /api/auth/logout", s.handleLogout),
 		usr("GET /api/auth/me", s.handleMe),
 		usr("POST /api/auth/password", s.handleChangePassword),
+		usr("POST /api/me/mfa/setup", s.handleMFASetup),
+		usr("POST /api/me/mfa/enable", s.handleMFAEnable),
+		usr("POST /api/me/mfa/disable", s.handleMFADisable),
 		// 个人界面偏好（语言）：员工本人在网页上切换，见 preferences.go
 		usr("PUT /api/me/preferences", s.handlePutMyPreferences),
 		pub("POST /api/device/code", s.handleDeviceCode),
@@ -224,6 +228,7 @@ func (s *Server) routes() []route {
 		prm("GET /api/admin/users", s.handleListUsers, rbac.UsersView, rbac.UsersManage, rbac.QuotasManage, rbac.KeysManage, rbac.RolesManage),
 		prm("POST /api/admin/users", s.handleCreateUser, rbac.UsersManage),
 		prm("PATCH /api/admin/users/{id}", s.handleUpdateUser, rbac.UsersManage),
+		prm("DELETE /api/admin/users/{id}/mfa", s.handleAdminResetMFA, rbac.UsersManage),
 		prm("PUT /api/admin/users/{id}/roles", s.handleSetUserRoles, rbac.RolesManage),
 		prm("PATCH /api/admin/users/{id}/quota", s.handleUpdateUserQuota, rbac.QuotasManage),
 

@@ -66,12 +66,26 @@ export interface DemoPersona {
 export interface Me extends User {
   is_super: boolean;
   permissions: string[];
+  /** 当前账号是否启用了 TOTP 多因素认证。 */
+  mfa_enabled: boolean;
   /** 从 DSH 直接打开的网页会话：只带员工权限，「我的令牌」和管理功能要输入密码登录 */
   limited?: boolean;
   /** 账号本身有管理权限，输入密码登录后可用 */
   reauth?: boolean;
   /** 跨站嵌入会话（ee_emb_）才有：绑定被嵌入的应用与宿主 origin */
   embed?: { app: string; host: string };
+}
+
+/** 密码登录成功后，启用了 MFA 的账号需要再用验证码完成第二步。 */
+export interface MfaChallenge {
+  mfa_required: true;
+  mfa_token: string;
+}
+
+export interface MfaSetup {
+  secret: string;
+  otpauth_url: string;
+  qr_png: string;
 }
 
 /** 管理端嵌入设置页：部署基线（只读）+ 有效值 + 数据库里保存的段。 */
@@ -1917,7 +1931,12 @@ export const api = {
   /** 演示站：一键以示例员工的身份登录 */
   demoLogin: (username: string) => request<Me>("POST", "/api/auth/demo-login", { username }),
   login: (username: string, password: string) =>
-    request<User>("POST", "/api/auth/login", { username, password }, { silent401: true }),
+    request<User | MfaChallenge>("POST", "/api/auth/login", { username, password }, { silent401: true }),
+  loginMfa: (mfa_token: string, code: string) =>
+    request<User>("POST", "/api/auth/login/mfa", { mfa_token, code }, { silent401: true }),
+  setupMfa: (password: string) => request<MfaSetup>("POST", "/api/me/mfa/setup", { password }),
+  enableMfa: (code: string) => request<{ enabled: boolean }>("POST", "/api/me/mfa/enable", { code }),
+  disableMfa: (password: string, code: string) => request<void>("POST", "/api/me/mfa/disable", { password, code }),
   /** 首次初始化：凭服务端日志里的初始化码创建第一个管理员，成功后直接登录。 */
   initAdmin: (code: string, username: string, password: string) =>
     request<Me>("POST", "/api/auth/init-admin", { code, username, password }, { silent401: true }),
@@ -1960,6 +1979,7 @@ export const api = {
     request<User>("PATCH", `/api/admin/users/${id}`, patch),
   setUserRoles: (id: number, role_ids: number[]) =>
     request<{ roles: RoleRef[] }>("PUT", `/api/admin/users/${id}/roles`, { role_ids }).then((r) => r.roles),
+  resetUserMfa: (id: number) => request<void>("DELETE", `/api/admin/users/${id}/mfa`),
 
   permissions: () => request<{ permissions: Permission[] }>("GET", "/api/admin/permissions").then((r) => r.permissions),
   createPermission: (p: { code: string; name: string; group: string; description: string }) =>

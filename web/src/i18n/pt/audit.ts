@@ -65,6 +65,9 @@ export default {
         login: "Login",
         login_failed: "Falha no login",
         password_change: "Alterar senha",
+        mfa_enable: "Ativou a autenticação multifator",
+        mfa_disable: "Desativou a autenticação multifator",
+        mfa_reset: "Redefiniu a autenticação multifator",
       },
       user: {
         create: "Criar usuário",

@@ -64,7 +64,10 @@ export default {
       "auth": {
         "login": "साइन इन",
         "login_failed": "साइन-इन विफल",
-        "password_change": "पासवर्ड बदला"
+        "password_change": "पासवर्ड बदला",
+        "mfa_enable": "बहु-कारक प्रमाणीकरण सक्षम किया",
+        "mfa_disable": "बहु-कारक प्रमाणीकरण अक्षम किया",
+        "mfa_reset": "बहु-कारक प्रमाणीकरण रीसेट किया"
       },
       "user": {
         "create": "उपयोगकर्ता बनाया",
