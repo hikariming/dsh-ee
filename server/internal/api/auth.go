@@ -435,7 +435,7 @@ func (s *Server) handleChangePassword(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	u := currentUser(r)
-	if u.AuthSource == store.AuthLDAP || u.AuthSource == store.AuthOIDC {
+	if u.AuthSource == store.AuthLDAP || u.AuthSource == store.AuthOIDC || u.AuthSource == store.AuthSAML {
 		writeErrCode(w, http.StatusBadRequest, codeAuthPasswordManagedExternally, nil,
 			"这个账号的密码由企业目录或统一登录管理，请在公司的账号系统里修改")
 		return

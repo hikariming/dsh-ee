@@ -201,7 +201,7 @@ const (
 	codeUserInvalidAccountType = "user.invalid_account_type"
 	// codeUserBotCredentialsForbidden：机器人账号不能带密码或 LDAP / OIDC 登录方式，400。params 无。
 	codeUserBotCredentialsForbidden = "user.bot_credentials_forbidden"
-	// codeUserInvalidAuthSource：auth_source 不是 local / ldap / oidc，400。params 无。
+	// codeUserInvalidAuthSource：auth_source 不是 local / ldap / oidc / saml，400。params 无。
 	codeUserInvalidAuthSource = "user.invalid_auth_source"
 	// codeUserExternalPasswordForbidden：建 LDAP / OIDC 账号时不能同时设本地密码，400。params 无。
 	codeUserExternalPasswordForbidden = "user.external_password_forbidden"

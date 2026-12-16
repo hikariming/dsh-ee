@@ -70,7 +70,7 @@ O dsh-ee não é um runtime de IA. **A inferência e as chamadas de ferramentas 
 - **Gateway de modelos compatível com OpenAI**: conecte o DeepSeek ou qualquer outro upstream compatível com OpenAI e exponha um único conjunto de nomes de modelos. Um modelo pode ficar em vários upstreams com failover automático. Cada conta recebe uma cota mensal de tokens e uma lista de modelos permitidos.
 - **Onboarding com um comando**: execute `curl -fsSL <dsh-ee>/setup.sh | sh` (ou `irm <dsh-ee>/setup.ps1 | iex` no Windows) e confirme um código de dispositivo no navegador. Um único token unificado (`ee_at_…`) então configura o registro npm, os modelos e o hub de capacidades.
 - **Acesso de Harness de terceiros**: registre um cliente de API (`client_id` / `client_secret`) por integração; a CI ou outro Harness o troca por um token `ee_at_` de curta duração via `client_credentials`, em vez de guardar um token de administrador. Os scopes são limitados pela conta proprietária, o segredo é armazenado como hash e mostrado uma única vez, e cada troca é auditada.
-- **Identidade e governança**: contas locais além de LDAP / AD, RBAC, menus editáveis em tempo de execução, log de auditoria e análises por departamento, capacidade, modelo e endpoint.
+- **Identidade e governança**: contas locais além de LDAP / AD, login único OIDC / SAML, RBAC, menus editáveis em tempo de execução, log de auditoria e análises por departamento, capacidade, modelo e endpoint.
 - **Roda em infraestrutura nacional**: um único binário estático em Go para linux/amd64 e arm64. Roda em OceanBase ou TiDB e funciona totalmente offline.
 
 ## Arquitetura
@@ -227,7 +227,7 @@ A CI (`.github/workflows/ci.yml`) compila a interface, roda os testes em Go cont
 
 O dsh-ee está em desenvolvimento inicial (v0.x). As APIs e os schemas podem mudar entre versões. Lacunas conhecidas:
 
-- O login OIDC está disponível assim que um administrador configura um provedor de identidade; contas locais e LDAP / AD também funcionam.
+- O login OIDC / SAML está disponível assim que um administrador configura um provedor de identidade; contas locais e LDAP / AD também funcionam.
 - A distribuição do DSH Desktop lê os feeds de release oficiais, verifica sha512 e pode espelhar instaladores localmente.
 - Orientado a instância única: limites de login, caches e jobs de pré-carregamento ficam na memória do processo, e os tarballs no disco local.
 

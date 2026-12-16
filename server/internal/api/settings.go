@@ -270,7 +270,7 @@ func validateSettings(v *store.AppSettings) string {
 		{v.Upstream.Registry, "上游 registry", []string{"npmjs", "npmmirror", "custom"}},
 		{v.Upstream.AutoSync, "新版本同步", []string{"auto", "review", "off"}},
 		{v.Registry.ProxyMode, "回源模式", []string{"cache", "preloaded"}},
-		{v.Auth, "认证方式", []string{"local", "ldap", "oidc"}},
+		{v.Auth, "认证方式", []string{"local", "ldap", "oidc", "saml"}},
 	}
 	for _, c := range checks {
 		if !slices.Contains(c.allowed, c.val) {

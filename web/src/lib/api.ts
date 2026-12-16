@@ -25,8 +25,8 @@ export interface User {
   quota_expires_at: string | null;
   /** 本月（UTC）已用 token，管理端列表查询时填充。 */
   month_tokens: number;
-  /** local：本地密码 / ldap：由企业目录认证，资料在每次登录时同步。 */
-  auth_source: "local" | "ldap" | "oidc";
+  /** local：本地密码 / ldap：由企业目录认证 / oidc、saml：企业统一登录。 */
+  auth_source: "local" | "ldap" | "oidc" | "saml";
   account_type: "human" | "bot";
   owner_id: number | null;
   email: string;
@@ -647,6 +647,29 @@ export interface OidcView extends OidcConfig {
 }
 
 export type OidcInput = OidcConfig & { clientSecret?: string };
+
+export interface SamlConfig {
+  enabled: boolean;
+  name: string;
+  idpMetadataXml: string;
+  /** 留空使用 NameID */
+  usernameAttr: string;
+  /** 留空使用用户名 */
+  displayNameAttr: string;
+  emailAttr: string;
+  departmentAttr: string;
+  autoCreate: boolean;
+}
+
+export interface SamlView extends SamlConfig {
+  metadataUrl: string;
+  acsUrl: string;
+  entityId: string;
+  idpEntityId: string;
+  idpSsoUrl: string;
+  spKeySet: boolean;
+  spMetadataXml: string;
+}
 
 export interface FeishuSyncResult {
   at: string;
@@ -1952,7 +1975,7 @@ export const api = {
     display_name: string;
     department: string;
     role_ids?: number[];
-    auth_source?: "local" | "ldap" | "oidc";
+    auth_source?: "local" | "ldap" | "oidc" | "saml";
     account_type?: "human" | "bot";
     owner_id?: number;
   }) => request<User>("POST", "/api/admin/users", u),
@@ -2030,11 +2053,13 @@ export const api = {
   revokeTokens: (input: { ids?: string[]; user_id?: number; client_name?: string; department?: string }) =>
     request<{ revoked: number }>("POST", "/api/admin/tokens/revoke", input),
 
-  authMethods: () => request<{ ldap: boolean; oidc: { name: string } | null; oidc_secondary?: { name: string; provider: "feishu" | "dingtalk" } | null; demo: DemoSite | null; init_admin?: boolean }>("GET", "/api/auth/methods", undefined, { silent401: true }),
+  authMethods: () => request<{ ldap: boolean; oidc: { name: string } | null; oidc_secondary?: { name: string; provider: "feishu" | "dingtalk" } | null; saml?: { name: string } | null; demo: DemoSite | null; init_admin?: boolean }>("GET", "/api/auth/methods", undefined, { silent401: true }),
   dingTalkChatStatus: () => request<{ available: boolean; enabled: boolean; bound: boolean; online: boolean }>("GET", "/api/me/dingtalk-chat"),
   oidc: (slot: OidcSlot = "primary") => request<OidcView>("GET", `/api/admin/auth/oidc?slot=${slot}`),
   saveOidc: (c: OidcInput, slot: OidcSlot = "primary") => request<OidcView>("PUT", `/api/admin/auth/oidc?slot=${slot}`, c),
   testOidc: (c: OidcInput, slot: OidcSlot = "primary") => request<OidcTestResult>("POST", `/api/admin/auth/oidc/test?slot=${slot}`, c),
+  saml: () => request<SamlView>("GET", "/api/admin/auth/saml"),
+  saveSaml: (c: SamlConfig) => request<SamlView>("PUT", "/api/admin/auth/saml", c),
   dingTalkSyncStatus: () => request<{ last: DingTalkSyncResult | null }>("GET", "/api/admin/auth/dingtalk/sync"),
   syncDingTalk: () => request<DingTalkSyncResult>("POST", "/api/admin/auth/dingtalk/sync"),
   myIdentities: () => request<{ identities: IdentityBinding[] }>("GET", "/api/me/identities"),

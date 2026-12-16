@@ -152,7 +152,7 @@ export interface Settings {
     logoShape: BrandLogoShape;
     theme: BrandTheme;
   };
-  auth: "local" | "ldap" | "oidc";
+  auth: "local" | "ldap" | "oidc" | "saml";
   /** DSH 接入插件（<主作用域>/dsh-connect）：由 dsh-ee 生成并发布到自己的 npm 源。 */
   connect: {
     enabled: boolean;

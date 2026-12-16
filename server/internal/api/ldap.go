@@ -417,7 +417,7 @@ func (s *Server) handleAuthMethods(w http.ResponseWriter, r *http.Request) {
 	if cfg, ok := s.oidcSecondary(r.Context()); ok {
 		second = map[string]string{"name": cfg.Name, "provider": cfg.Preset}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"ldap": s.ldapEnabled(r.Context()), "oidc": sso, "oidc_secondary": second, "demo": s.demoSiteInfo(r.Context()), "init_admin": s.initAdminOpen(r.Context())})
+	writeJSON(w, http.StatusOK, map[string]any{"ldap": s.ldapEnabled(r.Context()), "oidc": sso, "oidc_secondary": second, "saml": s.samlMethod(r.Context()), "demo": s.demoSiteInfo(r.Context()), "init_admin": s.initAdminOpen(r.Context())})
 }
 
 // ---- 登录 ----

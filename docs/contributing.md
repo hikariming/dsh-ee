@@ -219,7 +219,7 @@ push `v*` tag 会触发 [`.github/workflows/release.yml`](../.github/workflows/r
 
 | 路径 | 内容 |
 |---|---|
-| [`server/`](../server) | Go 服务端：认证、RBAC、LDAP/OIDC/飞书、模型网关、npm 源、能力中心、MCP 网关、知识库、数据中台、扩展运行时 |
+| [`server/`](../server) | Go 服务端：认证、RBAC、LDAP/OIDC/SAML/飞书、模型网关、npm 源、能力中心、MCP 网关、知识库、数据中台、扩展运行时 |
 | [`web/`](../web) | Vite + React + Tailwind 管理端/工作台前端，中英双语 |
 | [`dsh-plugin/`](../dsh-plugin) | `dsh-connect`：DSH 接入插件（MCP 桥、模型提供方、技能来源、`/ee-*` 命令、工作台渲染） |
 | [`extensions/`](../extensions) | 扩展 SDK（Go / TS）、示例、官方扩展、清单规格、给 Agent 的技能 |

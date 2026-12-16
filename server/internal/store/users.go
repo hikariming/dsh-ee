@@ -46,6 +46,7 @@ const (
 	AuthLocal = "local"
 	AuthLDAP  = "ldap"
 	AuthOIDC  = "oidc"
+	AuthSAML  = "saml"
 
 	AccountHuman = "human"
 	AccountBot   = "bot"

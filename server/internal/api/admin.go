@@ -124,13 +124,13 @@ func (s *Server) handleCreateUser(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 			hash = h
-		case store.AuthLDAP, store.AuthOIDC:
+		case store.AuthLDAP, store.AuthOIDC, store.AuthSAML:
 			if req.Password != "" {
-				writeErrCode(w, http.StatusBadRequest, codeUserExternalPasswordForbidden, nil, "LDAP / OIDC 账号不设本地密码")
+				writeErrCode(w, http.StatusBadRequest, codeUserExternalPasswordForbidden, nil, "LDAP / OIDC / SAML 账号不设本地密码")
 				return
 			}
 		default:
-			writeErrCode(w, http.StatusBadRequest, codeUserInvalidAuthSource, nil, "auth_source 只能是 local、ldap 或 oidc")
+			writeErrCode(w, http.StatusBadRequest, codeUserInvalidAuthSource, nil, "auth_source 只能是 local、ldap、oidc 或 saml")
 			return
 		}
 	}
@@ -253,8 +253,8 @@ func (s *Server) handleUpdateUser(w http.ResponseWriter, r *http.Request) {
 	}
 	p := store.UserPatch{DisplayName: req.DisplayName, Department: req.Department, Disabled: req.Disabled}
 	if req.Password != nil {
-		if u, err := s.store.GetUser(r.Context(), id); err == nil && (u.AuthSource == store.AuthLDAP || u.AuthSource == store.AuthOIDC) {
-			writeErrCode(w, http.StatusBadRequest, codeUserPasswordManagedExternally, nil, "LDAP / OIDC 账号的密码由企业目录或统一登录管理，不能在这里重置")
+		if u, err := s.store.GetUser(r.Context(), id); err == nil && (u.AuthSource == store.AuthLDAP || u.AuthSource == store.AuthOIDC || u.AuthSource == store.AuthSAML) {
+			writeErrCode(w, http.StatusBadRequest, codeUserPasswordManagedExternally, nil, "LDAP / OIDC / SAML 账号的密码由企业目录或统一登录管理，不能在这里重置")
 			return
 		}
 		hash, err := HashPassword(*req.Password)
@@ -265,8 +265,8 @@ func (s *Server) handleUpdateUser(w http.ResponseWriter, r *http.Request) {
 		p.PasswordHash = &hash
 	}
 	if req.UnbindIdentity {
-		if u, err := s.store.GetUser(r.Context(), id); err != nil || u.AuthSource != store.AuthOIDC {
-			writeErrCode(w, http.StatusBadRequest, codeUserNoIdentityBinding, nil, "只有企业统一登录（OIDC）的账号有身份绑定可以解除")
+		if u, err := s.store.GetUser(r.Context(), id); err != nil || (u.AuthSource != store.AuthOIDC && u.AuthSource != store.AuthSAML) {
+			writeErrCode(w, http.StatusBadRequest, codeUserNoIdentityBinding, nil, "只有企业统一登录（OIDC / SAML）的账号有身份绑定可以解除")
 			return
 		}
 		none := ""

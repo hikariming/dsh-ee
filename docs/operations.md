@@ -137,7 +137,7 @@ go run ./cmd/seed                  # 可选：演示数据（角色、员工、�
 
 说明：
 
-- **没有**从配置文件读取的设置（除 systemd/compose 的 env 文件）。大多数业务设置（npm 源、审核模式、登录方式、LDAP/OIDC/飞书、品牌、写确认方式、连接范围等）存在数据库里，在网页「系统设置」等页面改。
+- **没有**从配置文件读取的设置（除 systemd/compose 的 env 文件）。大多数业务设置（npm 源、审核模式、登录方式、LDAP/OIDC/SAML/飞书、品牌、写确认方式、连接范围等）存在数据库里，在网页「系统设置」等页面改。
 - **尚未合入基线的配置项**（合并后生效；当前设置不生效）：`DSH_EE_EMBED_ORIGINS`（微应用嵌入的宿主来源）、`DSH_EE_EMBED_CROSS_SITE`（跨站嵌入 v1 总开关，默认关闭，开启时必须同时配 origins）、`DSH_EE_EMBED_SESSION_TTL`（嵌入会话 TTL，默认 `2h`，允许 `1m`–`8h`）——以上见 PR #118；`DSH_EE_CORS_ORIGINS`（浏览器内第三方 Harness 的 CORS 白名单，默认关闭，见 PR #127）。合入后嵌入接线见 [troubleshooting.md](./troubleshooting.md) §6、[embedding.md](./embedding.md) 与 [cross-site-embedding.md](./cross-site-embedding.md)，CORS 见 §4.2。
 - 数据库账号需要建库/建用户权限（数据中台会自动建 `<主库名>_data` 和只读账号）；若 DBA 不给，按 §3 的 `DSH_EE_DATA_*` 显式配置。
 
@@ -373,7 +373,7 @@ cp /path/to/当前目录/.env .
 - **共享存储**：`DSH_EE_DATA_DIR` 里的 npm tarball、品牌图、Desktop 安装包镜像都是本地磁盘；多实例要么挂同一份共享存储（NFS 等），要么在负载均衡上做粘性，否则下载/发布请求会落到没有文件的实例。对象存储仍是设计，没有实现。
 - **进程内状态仍按实例独立**：登录失败限流、上游 packument 内存缓存、知识库关键词索引、MCP 事件流与「能力目录变化」通知（hub）都在各自进程里。后台任务只在 leader 实例写库/审计；管理模式到期的刷新通知由每个实例各自推给连到自己的 DSH 长连接（审计只写一份）。
 - **触发型任务**（`connect.publish`、`dsh.releases`）：kick 只在收到请求的实例内存里，非 leader 收到后不会跨实例转发；靠 leader 的周期兜底补跑（connect 每小时、Desktop 版本 6 小时）。管理员在非 leader 实例点「立即发布/下载」由该实例直接处理（不是周期任务），多实例下同一资源的并发写仍按原有幂等/锁逻辑。
-- **一次性状态已多实例安全**：从 DSH 打开网页的 handoff code、开始使用接入码、OIDC state/PKCE 存在数据库表 `ephemeral_states`，多个实例共享：A 实例生成，B 实例打开链接、收回调或轮询接入进度都能用。一次性由 `UPDATE … SET consumed_at=now() WHERE consumed_at IS NULL AND expires_at>now()` 的 affected rows 保证；过期状态由 `sweepEmbed` 每分钟清理一次（清理只回收空间，有效性判断不依赖它）。要求所有实例连同一个数据库、使用同一个 `DSH_EE_SECRET_KEY`（OIDC state 的 nonce/PKCE verifier 加密后落库）、系统时钟同步（TTL 按应用时间判断）。数据库不可用时这些功能直接失败（fail closed），**不会**回退到进程内存。
+- **一次性状态已多实例安全**：从 DSH 打开网页的 handoff code、开始使用接入码、OIDC state/PKCE 与 SAML state 存在数据库表 `ephemeral_states`，多个实例共享：A 实例生成，B 实例打开链接、收回调或轮询接入进度都能用。一次性由 `UPDATE … SET consumed_at=now() WHERE consumed_at IS NULL AND expires_at>now()` 的 affected rows 保证；过期状态由 `sweepEmbed` 每分钟清理一次（清理只回收空间，有效性判断不依赖它）。要求所有实例连同一个数据库、使用同一个 `DSH_EE_SECRET_KEY`（OIDC state 的 nonce/PKCE verifier 与 SAML state 加密后落库）、系统时钟同步（TTL 按应用时间判断）。数据库不可用时这些功能直接失败（fail closed），**不会**回退到进程内存。
 - **作业级归属按实例（主机名+监听地址）**：同步任务（管理员手动触发的镜像任务、离线包导入）创建时把实例标识（主机名+监听地址，即实例的 `DSH_EE_ADDR`）写进 `sync_jobs.owner`；启动时 `FailRunningJobs` 只把本实例与升级前无归属（`owner=''`）的 running 任务标成中断，不再打断其它在线实例上正在跑的任务。滚动升级期间旧版本实例创建的任务没有归属，仍可能被新实例启动时标中断——需要更强一致性时，先全部升到新版本再逐个重启，或暂停同步。Desktop 安装包的启动恢复已走租约。
 - **每令牌限流已多实例共享**：`/v1/*` 与 `/mcp` 的每令牌限流已放到数据库共享固定窗口（`shared_rate_limits`）：所有实例合计一份额度，不会因为多实例部署按实例数量放大。窗口按分钟对齐，依赖各实例时钟同步（部署开 NTP）；上一窗口的行由后台每分钟清理（多实例重复执行幂等），判定本身不依赖清理任务。共享限流在数据库不可用时退回进程内计数（每实例一份额度）并限频写告警日志：仍然限流，不会 fail open，也不会因为限流存储故障把协议面整体打成 5xx。
 

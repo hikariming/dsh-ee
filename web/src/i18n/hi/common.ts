@@ -209,7 +209,7 @@ export default {
     "admin-distribution": "DSH स्वयं का वितरण",
     "admin-settings": "वैश्विक सेटिंग्स",
     "admin-brand": "DSH में कंपनी नाम, लोगो, होम स्क्रीन शीर्षक और रंग",
-    "admin-auth": "LDAP / AD और एंटरप्राइज़ एकल साइन-ऑन (OIDC)",
+    "admin-auth": "LDAP / AD और एंटरप्राइज़ एकल साइन-ऑन (OIDC / SAML)",
     "admin-signing-keys": "एक्सटेंशन हस्ताक्षर की विश्वसनीय सार्वजनिक कुंजियाँ: जोड़ें, रिटायर करें, निरस्त करें",
     "admin-expert-center": "Categories, featured items, block policies and per-person access lookup for experts, skills and connectors",
     "admin-directory": "पंजीकृत एंटरप्राइज़ निर्देशिका: निर्देशिका JSON जाँचें / पंजीकृत करें, प्रविष्टि-दर-प्रविष्टि एक्सटेंशन और प्लगइन इंस्टॉल व अपग्रेड करें",

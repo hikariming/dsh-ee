@@ -28,5 +28,6 @@ export const SEARCH_ITEMS: SearchItem[] = [
   { id: "brand-preview", page: "admin-brand", keywords: ["预览", "preview"] },
   { id: "auth-ldap", page: "admin-auth", keywords: ["ldap", "ad", "域账号", "目录", "同步", "登录", "active directory"] },
   { id: "auth-oidc", page: "admin-auth", keywords: ["oidc", "sso", "单点登录", "统一登录", "keycloak", "authing", "azure", "飞书", "钉钉"] },
+  { id: "auth-saml", page: "admin-auth", keywords: ["saml", "saml 2.0", "sso", "单点登录", "统一登录", "idp", "metadata", "sp"] },
   { id: "account", page: "account", keywords: ["密码", "账号", "个人", "password", "profile"] },
 ];

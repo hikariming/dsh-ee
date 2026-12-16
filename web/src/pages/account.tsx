@@ -224,7 +224,7 @@ export default function Account() {
           )}
           <dt className="text-neutral-600">{t("account.source")}</dt>
           <dd className="text-neutral-900">
-            {user.auth_source === "ldap" ? t("account.sourceLdap") : user.auth_source === "oidc" ? t("ssoLogin.sourceOidc") : t("account.sourceLocal")}
+            {user.auth_source === "ldap" ? t("account.sourceLdap") : user.auth_source === "oidc" ? t("ssoLogin.sourceOidc") : user.auth_source === "saml" ? t("ssoLogin.sourceSaml") : t("account.sourceLocal")}
           </dd>
           <dt className="text-neutral-600">{t("account.roles")}</dt>
           <dd className="text-neutral-900">{(user.roles ?? []).map((r) => L.role(r)).join(", ") || t("shell.noRoles")}</dd>
@@ -255,7 +255,9 @@ export default function Account() {
       {user.auth_source !== "local" ? (
         <Card className="mt-4 p-5">
           <h2 className="text-neutral-900 text-[15px] leading-6 font-semibold">{t("account.changePassword")}</h2>
-          <p className="mt-2 text-sm text-neutral-600">{user.auth_source === "oidc" ? t("ssoLogin.oidcManaged") : t("account.ldapManaged")}</p>
+          <p className="mt-2 text-sm text-neutral-600">
+            {user.auth_source === "oidc" ? t("ssoLogin.oidcManaged") : user.auth_source === "saml" ? t("ssoLogin.samlManaged") : t("account.ldapManaged")}
+          </p>
         </Card>
       ) : (
         <Card className="mt-4 p-5">
