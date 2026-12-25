@@ -151,3 +151,136 @@ func mustCode(t *testing.T, secret string, at time.Time) string {
 	}
 	return code
 }
+
+func TestMFARecoveryCodes(t *testing.T) {
+	st := openTestStore(t)
+	ctx := context.Background()
+	if _, err := api.Bootstrap(ctx, st, "admin", adminPassword); err != nil {
+		t.Fatal(err)
+	}
+	key := make([]byte, 32)
+	_, _ = rand.Read(key)
+	box, _ := secret.NewBox(key)
+	ts := httptest.NewServer(api.New(st, box, api.Options{DataDir: t.TempDir()}, slog.New(slog.NewTextHandler(io.Discard, nil))).Handler())
+	defer ts.Close()
+
+	login := func(user, pw string) *client {
+		c := newClient(t, ts.URL)
+		code, body := c.do("POST", "/api/auth/login", map[string]string{"username": user, "password": pw}, nil)
+		expect(t, "登录 "+user, code, 200, body)
+		return c
+	}
+	challenge := func() string {
+		c := newClient(t, ts.URL)
+		code, body := c.do("POST", "/api/auth/login", map[string]string{"username": "alice", "password": "alice-password-1"}, nil)
+		expect(t, "MFA 密码第一步", code, 200, body)
+		var ch struct {
+			MFARequired bool   `json:"mfa_required"`
+			MFAToken    string `json:"mfa_token"`
+		}
+		if err := json.Unmarshal(body, &ch); err != nil {
+			t.Fatal(err)
+		}
+		if !ch.MFARequired || ch.MFAToken == "" {
+			t.Fatalf("应返回 mfa_required + mfa_token：%s", body)
+		}
+		return ch.MFAToken
+	}
+	meRemaining := func(c *client) int {
+		code, body := c.do("GET", "/api/auth/me", nil, nil)
+		expect(t, "读取 me", code, 200, body)
+		var me struct {
+			MFAEnabled          bool `json:"mfa_enabled"`
+			RecoveryCodesRemain int  `json:"mfa_recovery_codes_remaining"`
+		}
+		if err := json.Unmarshal(body, &me); err != nil {
+			t.Fatal(err)
+		}
+		if !me.MFAEnabled {
+			t.Fatal("me.mfa_enabled 应为 true")
+		}
+		return me.RecoveryCodesRemain
+	}
+
+	admin := login("admin", adminPassword)
+	code, body := admin.do("POST", "/api/admin/users", map[string]any{
+		"username": "alice", "password": "alice-password-1", "display_name": "Alice",
+	}, nil)
+	expect(t, "建 alice", code, 201, body)
+	var alice store.User
+	_ = json.Unmarshal(body, &alice)
+	aliceClient := login("alice", "alice-password-1")
+
+	code, body = aliceClient.do("POST", "/api/me/mfa/setup", map[string]any{"password": "alice-password-1"}, nil)
+	expect(t, "开启 MFA 设置", code, 200, body)
+	var setup struct {
+		Secret string `json:"secret"`
+	}
+	if err := json.Unmarshal(body, &setup); err != nil {
+		t.Fatal(err)
+	}
+	code, body = aliceClient.do("POST", "/api/me/mfa/enable", map[string]any{"code": mustCode(t, setup.Secret, time.Now())}, nil)
+	expect(t, "确认 MFA", code, 200, body)
+	if got := meRemaining(aliceClient); got != 0 {
+		t.Fatalf("刚启用 MFA 时恢复码数量应为 0，实际 %d", got)
+	}
+
+	code, body = aliceClient.do("POST", "/api/me/mfa/recovery-codes", map[string]any{"password": "wrong-password"}, nil)
+	expect(t, "生成恢复码密码错误", code, 400, body)
+	code, body = aliceClient.do("POST", "/api/me/mfa/recovery-codes", map[string]any{"password": "alice-password-1"}, nil)
+	expect(t, "生成恢复码", code, 200, body)
+	var generated struct {
+		Codes     []string `json:"codes"`
+		Remaining int      `json:"remaining"`
+	}
+	if err := json.Unmarshal(body, &generated); err != nil {
+		t.Fatal(err)
+	}
+	if len(generated.Codes) != mfa.RecoveryCodeCount || generated.Remaining != mfa.RecoveryCodeCount {
+		t.Fatalf("恢复码数量不对：%d / %d", len(generated.Codes), generated.Remaining)
+	}
+	if got := meRemaining(aliceClient); got != mfa.RecoveryCodeCount {
+		t.Fatalf("生成后 me 里恢复码数量应为 %d，实际 %d", mfa.RecoveryCodeCount, got)
+	}
+
+	// 用一个恢复码完成第二步；同一个码不能再用。
+	rc := newClient(t, ts.URL)
+	code, body = rc.do("POST", "/api/auth/login/mfa", map[string]any{
+		"mfa_token": challenge(), "recovery_code": generated.Codes[0],
+	}, nil)
+	expect(t, "恢复码登录", code, 200, body)
+	code, body = rc.do("POST", "/api/auth/login/mfa", map[string]any{
+		"mfa_token": challenge(), "recovery_code": generated.Codes[0],
+	}, nil)
+	expect(t, "恢复码重放", code, 401, body)
+	if got := meRemaining(aliceClient); got != mfa.RecoveryCodeCount-1 {
+		t.Fatalf("使用一个后恢复码数量应为 %d，实际 %d", mfa.RecoveryCodeCount-1, got)
+	}
+
+	// 重新生成：旧码立即作废，新码可用。
+	code, body = aliceClient.do("POST", "/api/me/mfa/recovery-codes", map[string]any{"password": "alice-password-1"}, nil)
+	expect(t, "重新生成恢复码", code, 200, body)
+	var regenerated struct {
+		Codes []string `json:"codes"`
+	}
+	if err := json.Unmarshal(body, &regenerated); err != nil {
+		t.Fatal(err)
+	}
+	oldClient := newClient(t, ts.URL)
+	code, body = oldClient.do("POST", "/api/auth/login/mfa", map[string]any{
+		"mfa_token": challenge(), "recovery_code": generated.Codes[1],
+	}, nil)
+	expect(t, "旧恢复码应作废", code, 401, body)
+	newClientForCode := newClient(t, ts.URL)
+	code, body = newClientForCode.do("POST", "/api/auth/login/mfa", map[string]any{
+		"mfa_token": challenge(), "recovery_code": regenerated.Codes[0],
+	}, nil)
+	expect(t, "新恢复码登录", code, 200, body)
+
+	// 管理员重置 MFA 时恢复码也要一起删除。
+	code, body = admin.do("DELETE", "/api/admin/users/"+itoa(alice.ID)+"/mfa", nil, nil)
+	expect(t, "管理员重置 MFA", code, 204, body)
+	if n, err := st.CountMFARecoveryCodes(ctx, alice.ID); err != nil || n != 0 {
+		t.Fatalf("重置 MFA 后恢复码未删除：n=%d err=%v", n, err)
+	}
+}

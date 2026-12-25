@@ -15,7 +15,7 @@ interface Auth {
   /** 本次没有用户是因为主动退出：登录后不回到上一个人的页面。 */
   loggedOut: boolean;
   login: (username: string, password: string) => Promise<Me | MfaChallenge>;
-  loginMfa: (mfaToken: string, code: string) => Promise<Me>;
+  loginMfa: (mfaToken: string, code: string, recoveryCode?: string) => Promise<Me>;
   /** 拥有任一权限点（超级管理员总是 true）；不传参数表示只要登录。 */
   can: (...codes: string[]) => boolean;
   /** 角色或权限被修改后重新拉取。 */
@@ -64,8 +64,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return finishLogin();
   }, [finishLogin]);
 
-  const loginMfa = useCallback(async (mfaToken: string, code: string) => {
-    await api.loginMfa(mfaToken, code);
+  const loginMfa = useCallback(async (mfaToken: string, code: string, recoveryCode = "") => {
+    await api.loginMfa(mfaToken, code, recoveryCode);
     return finishLogin();
   }, [finishLogin]);
 

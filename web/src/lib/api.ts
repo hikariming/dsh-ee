@@ -68,6 +68,8 @@ export interface Me extends User {
   permissions: string[];
   /** 当前账号是否启用了 TOTP 多因素认证。 */
   mfa_enabled: boolean;
+  /** 尚未使用的恢复码数量；启用 MFA 后可在账号页生成/重置。 */
+  mfa_recovery_codes_remaining: number;
   /** 从 DSH 直接打开的网页会话：只带员工权限，「我的令牌」和管理功能要输入密码登录 */
   limited?: boolean;
   /** 账号本身有管理权限，输入密码登录后可用 */
@@ -2012,11 +2014,13 @@ export const api = {
   demoLogin: (username: string) => request<Me>("POST", "/api/auth/demo-login", { username }),
   login: (username: string, password: string) =>
     request<User | MfaChallenge>("POST", "/api/auth/login", { username, password }, { silent401: true }),
-  loginMfa: (mfa_token: string, code: string) =>
-    request<User>("POST", "/api/auth/login/mfa", { mfa_token, code }, { silent401: true }),
+  loginMfa: (mfa_token: string, code: string, recovery_code = "") =>
+    request<User>("POST", "/api/auth/login/mfa", { mfa_token, code, recovery_code }, { silent401: true }),
   setupMfa: (password: string) => request<MfaSetup>("POST", "/api/me/mfa/setup", { password }),
   enableMfa: (code: string) => request<{ enabled: boolean }>("POST", "/api/me/mfa/enable", { code }),
   disableMfa: (password: string, code: string) => request<void>("POST", "/api/me/mfa/disable", { password, code }),
+  generateMfaRecoveryCodes: (password: string) =>
+    request<{ codes: string[]; remaining: number }>("POST", "/api/me/mfa/recovery-codes", { password }),
   /** 首次初始化：凭服务端日志里的初始化码创建第一个管理员，成功后直接登录。 */
   initAdmin: (code: string, username: string, password: string) =>
     request<Me>("POST", "/api/auth/init-admin", { code, username, password }, { silent401: true }),

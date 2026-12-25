@@ -418,6 +418,8 @@ type meResponse struct {
 	Limited    bool `json:"limited,omitempty"`
 	Reauth     bool `json:"reauth,omitempty"`
 	MFAEnabled bool `json:"mfa_enabled"`
+	// 尚未使用的恢复码数量；启用 MFA 后可在账号页生成/重置。
+	MFARecoveryCodesRemaining int `json:"mfa_recovery_codes_remaining"`
 	// Embed 非空表示这次请求用的是跨站嵌入的 ee_emb_ 会话（只能访问 mint 时绑定的那个应用：
 	// 路径里的 {slug} 必须与之一致，见 requireEmbedUser）
 	Embed *meEmbed `json:"embed,omitempty"`
@@ -454,7 +456,14 @@ func (s *Server) mePayload(ctx context.Context, u *store.User, a *rbac.Access) (
 	if err != nil {
 		return nil, err
 	}
-	return &meResponse{User: u, IsSuper: a.Super, Permissions: perms, MFAEnabled: mfa}, nil
+	remaining := 0
+	if mfa {
+		remaining, err = s.store.CountMFARecoveryCodes(ctx, u.ID)
+		if err != nil {
+			return nil, err
+		}
+	}
+	return &meResponse{User: u, IsSuper: a.Super, Permissions: perms, MFAEnabled: mfa, MFARecoveryCodesRemaining: remaining}, nil
 }
 
 func (s *Server) handleMe(w http.ResponseWriter, r *http.Request) {

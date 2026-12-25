@@ -72,7 +72,8 @@ export default {
         "password_change": "Cambió la contraseña",
         "mfa_enable": "Activó la autenticación multifactor",
         "mfa_disable": "Desactivó la autenticación multifactor",
-        "mfa_reset": "Restableció la autenticación multifactor"
+        "mfa_reset": "Restableció la autenticación multifactor",
+        "mfa_recovery_generate": "Generó códigos de recuperación"
       },
       "user": {
         "create": "Creó un usuario",

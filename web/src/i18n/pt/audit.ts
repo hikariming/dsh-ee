@@ -73,6 +73,7 @@ export default {
         mfa_enable: "Ativou a autenticação multifator",
         mfa_disable: "Desativou a autenticação multifator",
         mfa_reset: "Redefiniu a autenticação multifator",
+        mfa_recovery_generate: "Gerou códigos de recuperação",
       },
       user: {
         create: "Criar usuário",

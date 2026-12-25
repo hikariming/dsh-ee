@@ -301,11 +301,56 @@ func (s *Server) handleMFADisable(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+// POST /api/me/mfa/recovery-codes：输入当前密码后生成一组新的恢复码，旧的立即作废。
+// 恢复码只在这次响应里显示一次，数据库只保存哈希。
+func (s *Server) handleMFARecoveryCodes(w http.ResponseWriter, r *http.Request) {
+	var req struct {
+		Password string `json:"password"`
+	}
+	if !readJSON(w, r, &req) {
+		return
+	}
+	u := currentUser(r)
+	if u == nil {
+		writeErr(w, http.StatusUnauthorized, "请先登录")
+		return
+	}
+	m, err := s.store.GetUserMFA(r.Context(), u.ID)
+	if errors.Is(err, store.ErrNotFound) || (err == nil && !m.Confirmed) {
+		writeErr(w, http.StatusBadRequest, "当前账号没有启用多因素认证")
+		return
+	}
+	if err != nil {
+		s.internalErr(w, r, err)
+		return
+	}
+	if err := s.verifyAccountPassword(r.Context(), u, req.Password); err != nil {
+		s.writeAccountPasswordError(w, r, err)
+		return
+	}
+	codes, err := mfa.NewRecoveryCodes()
+	if err != nil {
+		s.internalErr(w, r, err)
+		return
+	}
+	hashes := make([][]byte, 0, len(codes))
+	for _, code := range codes {
+		hashes = append(hashes, mfa.RecoveryCodeHash(mfa.NormalizeRecoveryCode(code)))
+	}
+	if err := s.store.ReplaceMFARecoveryCodes(r.Context(), u.ID, hashes); err != nil {
+		s.internalErr(w, r, err)
+		return
+	}
+	s.audit(r, auditMFARecoveryGenerate, u.Username, map[string]any{"count": len(codes)})
+	writeJSON(w, http.StatusOK, map[string]any{"codes": codes, "remaining": len(codes)})
+}
+
 // POST /api/auth/login/mfa：用密码登录时拿到的 mfa_token 和验证码完成第二步。
 func (s *Server) handleLoginMFA(w http.ResponseWriter, r *http.Request) {
 	var req struct {
-		MFAToken string `json:"mfa_token"`
-		Code     string `json:"code"`
+		MFAToken     string `json:"mfa_token"`
+		Code         string `json:"code"`
+		RecoveryCode string `json:"recovery_code"`
 	}
 	if !readJSON(w, r, &req) {
 		return
@@ -335,6 +380,30 @@ func (s *Server) handleLoginMFA(w http.ResponseWriter, r *http.Request) {
 	}
 	key := mfaRateKey(userID, s.clientIP(r))
 	if s.mfaLocked(w, key) {
+		return
+	}
+	// 恢复码是一次性的长码；优先按 recovery_code 字段处理，避免和 6 位 TOTP 混淆。
+	if strings.TrimSpace(req.RecoveryCode) != "" {
+		normalized := mfa.NormalizeRecoveryCode(req.RecoveryCode)
+		consumed := false
+		if mfa.ValidRecoveryCode(normalized) {
+			var err error
+			consumed, err = s.store.ConsumeMFARecoveryCode(r.Context(), userID, mfa.RecoveryCodeHash(normalized))
+			if err != nil {
+				s.internalErr(w, r, err)
+				return
+			}
+		}
+		if !consumed {
+			s.mfaLimiter.fail(key)
+			s.loginFailures.Add(1)
+			s.auditAs(r, nil, auditLoginFailed, u.Username, map[string]any{"via": "web", "reason": "mfa"})
+			writeErrCode(w, http.StatusUnauthorized, codeAuthMFAInvalid, nil, "恢复码不正确或已使用")
+			return
+		}
+		s.mfaLimiter.reset(key)
+		s.finishLogin(r, u, "web", map[string]any{"mfa": true, "method": "recovery"})
+		s.startWebSession(w, r, u)
 		return
 	}
 	secret, err := s.openMFASecret(m.SecretEnc)

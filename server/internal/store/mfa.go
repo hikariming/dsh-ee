@@ -70,8 +70,60 @@ func (s *Store) ConsumeUserMFAStep(ctx context.Context, userID, step int64) (boo
 	return n > 0, err
 }
 
+// ReplaceMFARecoveryCodes 用一组新的恢复码哈希替换用户原有的恢复码。旧码一次性作废。
+func (s *Store) ReplaceMFARecoveryCodes(ctx context.Context, userID int64, hashes [][]byte) error {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM user_mfa_recovery_codes WHERE user_id = ?`, userID); err != nil {
+		return err
+	}
+	created := now()
+	for _, hash := range hashes {
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO user_mfa_recovery_codes (user_id, code_hash, used_at, created_at) VALUES (?, ?, NULL, ?)`,
+			userID, hash, created); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// ConsumeMFARecoveryCode 原子地消费一个恢复码；已用过、未知或不属于该用户的码都返回 false。
+func (s *Store) ConsumeMFARecoveryCode(ctx context.Context, userID int64, hash []byte) (bool, error) {
+	res, err := s.db.ExecContext(ctx,
+		`UPDATE user_mfa_recovery_codes SET used_at = ?
+		 WHERE user_id = ? AND code_hash = ? AND used_at IS NULL`,
+		now(), userID, hash)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
+// CountMFARecoveryCodes 返回用户尚未使用的恢复码数量。
+func (s *Store) CountMFARecoveryCodes(ctx context.Context, userID int64) (int, error) {
+	var n int
+	err := s.db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM user_mfa_recovery_codes WHERE user_id = ? AND used_at IS NULL`, userID).Scan(&n)
+	return n, err
+}
+
 // DeleteUserMFA 删除用户的多因素认证配置（用户关闭 MFA 或管理员重置）。
 func (s *Store) DeleteUserMFA(ctx context.Context, userID int64) error {
-	_, err := s.db.ExecContext(ctx, `DELETE FROM user_mfa WHERE user_id = ?`, userID)
-	return err
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	if _, err := tx.ExecContext(ctx, `DELETE FROM user_mfa_recovery_codes WHERE user_id = ?`, userID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM user_mfa WHERE user_id = ?`, userID); err != nil {
+		return err
+	}
+	return tx.Commit()
 }

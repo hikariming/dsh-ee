@@ -2,7 +2,7 @@
 
 Go 写的 dsh-ee 服务端。目前实现：
 
-- **用户登录**：本地账号（bcrypt），HttpOnly 会话 cookie，同一用户名连续失败 5 次锁定 15 分钟；管理员可建用户、禁用、重置密码（禁用 / 重置后立即踢下线）。本地账号和 LDAP 账号可在「账号」页启用 TOTP 多因素认证（密码后再输 6 位验证码）；管理员可在「用户」页重置 MFA，重置后该用户的会话立即失效。
+- **用户登录**：本地账号（bcrypt），HttpOnly 会话 cookie，同一用户名连续失败 5 次锁定 15 分钟；管理员可建用户、禁用、重置密码（禁用 / 重置后立即踢下线）。本地账号和 LDAP 账号可在「账号」页启用 TOTP 多因素认证（密码后再输 6 位验证码）；启用后可在账号页生成 10 个一次性恢复码（数据库只存 SHA-256 哈希，关闭 MFA / 管理员重置 / 重新生成时清除旧码）；管理员可在「用户」页重置 MFA，重置后该用户的会话立即失效。
 - **账号月度额度**：管理员给账号分配每月 token 上限（`NULL` 不限额、`0` 未分配）、允许的模型与有效期；额度按账号共享，账号下所有 key 从同一份里扣，每月 1 日（UTC）重置。
 - **企业 API key 二次分发**：管理员录入企业在上游开通的模型服务（OpenAI 兼容，如 DeepSeek），上游 key 用主密钥 AES-256-GCM 加密存库；`sk-ee-…` 个人 key 由管理员代发或员工自助创建，随时吊销。
 - **OpenAI 兼容网关**：`/v1/chat/completions`（含流式）与 `/v1/models`。员工用个人 key 调用，dsh-ee 换成企业 key 转发，按账号校验额度与模型，并按次记录用量（即调用审计）。DeepSeek 的两个 beta 能力（FIM 补全 `/beta/completions`、Chat Prefix 续写 `/beta/chat/completions`）按原协议透传给一个 `vendor=deepseek` 的启用上游，复用同一套鉴权 / 额度 / 限流 / 用量记录，不做多厂商语义翻译。
@@ -272,7 +272,7 @@ curl -fsS http://127.0.0.1:8080/readyz    # 依赖就绪；-f 让 503 以非 0 �
 | GET | `/healthz` | 存活探针：只证明进程能响应，不查数据库 / 磁盘 |
 | GET | `/readyz` | 就绪探针：数据库、迁移、数据目录、主密钥；未就绪返回 `503` |
 | POST | `/api/auth/login` | `{username, password}` |
-| POST | `/api/auth/login/mfa` | `{mfa_token, code}`：密码登录后的第二步；`mfa_token` 为 5 分钟内有效的短期挑战 |
+| POST | `/api/auth/login/mfa` | `{mfa_token, code, recovery_code?}`：密码登录后的第二步；`mfa_token` 为 5 分钟内有效的短期挑战；`code` 是 6 位 TOTP，`recovery_code` 是一次性恢复码 |
 | POST | `/api/auth/logout` | |
 | POST | `/api/auth/refresh` | 刷新令牌轮换：`{refresh_token, client_kind?}` → 新 `{access_token, refresh_token, expires_in, refresh_expires_in, scopes, client_kind}`；需要开启 `DSH_EE_REFRESH_TOKENS`（关闭时 404）；旧 refresh 复用会吊销整族并返回 401 `invalid_grant` |
 | POST | `/api/auth/introspect` | 令牌自省：Bearer 查自己，管理员用会话 + `{token}` 查任意令牌；只返回元数据（不返回明文 / 哈希） |
@@ -293,6 +293,7 @@ curl -fsS http://127.0.0.1:8080/readyz    # 依赖就绪；-f 让 503 以非 0 �
 | POST | `/api/me/mfa/setup` | `{password}`：生成待确认的 TOTP 密钥、`otpauth_url` 与 PNG 二维码；重复调用会覆盖未确认的密钥 |
 | POST | `/api/me/mfa/enable` | `{code}`：确认验证码后启用 TOTP |
 | POST | `/api/me/mfa/disable` | `{password, code}`：关闭自己的 TOTP |
+| POST | `/api/me/mfa/recovery-codes` | `{password}`：生成/重置 10 个一次性恢复码；只返回一次明文，旧码立即作废 |
 | DELETE | `/api/admin/users/{id}/mfa` | 管理员重置指定用户的 TOTP，并让该用户的会话失效；需要 `users.manage` |
 | GET | `/api/me/keys` | 旧版 key、本月用量与额度 |
 | POST | `/api/me/keys` | 自助创建旧版 key `{name, expires_at?}`，明文只返回这一次 |

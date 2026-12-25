@@ -190,6 +190,7 @@ func (s *Server) routes() []route {
 		usr("POST /api/me/mfa/setup", s.handleMFASetup),
 		usr("POST /api/me/mfa/enable", s.handleMFAEnable),
 		usr("POST /api/me/mfa/disable", s.handleMFADisable),
+		usr("POST /api/me/mfa/recovery-codes", s.handleMFARecoveryCodes),
 		// 个人界面偏好（语言）：员工本人在网页上切换，见 preferences.go
 		usr("PUT /api/me/preferences", s.handlePutMyPreferences),
 		pub("POST /api/device/code", s.handleDeviceCode),

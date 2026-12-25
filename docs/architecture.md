@@ -39,7 +39,7 @@ dsh-ee 的运行时只有三样东西：
 | 扩展 | `server/internal/extension` | 清单解析、静态检查、报告、运行期；`exttest` 是 `extension dev/test/call` 用的模拟 dsh-ee |
 | 主密钥与加密 | `server/internal/secret` | AES-256-GCM 加密存库的上游凭据/扩展共享凭据；sha256 存令牌摘要 |
 | 员工身份令牌 | `server/internal/eejwt` | 服务扩展调用的 `ee_jwt` 签名、JWKS、密钥轮换 |
-| 登录方式 | `server/internal/api/auth.go`、`ldap.go`、`oidc.go`、`saml.go`、`feishu.go`、`mfa.go` | 本地账号、LDAP/AD、OIDC、SAML 2.0、飞书免登；密码登录可再要求 TOTP 多因素认证；会话 cookie |
+| 登录方式 | `server/internal/api/auth.go`、`ldap.go`、`oidc.go`、`saml.go`、`feishu.go`、`mfa.go` | 本地账号、LDAP/AD、OIDC、SAML 2.0、飞书免登；密码登录可再要求 TOTP 多因素认证（含一次性恢复码）；会话 cookie |
 | SCIM 账号同步 | `server/internal/api/scim.go`、`internal/store/scim.go` | SCIM 2.0 Users：IdP 令牌预建/停用 OIDC 账号；只管理 SCIM 绑定的账号，Groups 未实现 |
 | 知识库 | `server/internal/kb` | 文档解析、切片、检索索引（进程内）、知识库 API |
 | 数据中台 | `server/internal/datahub` | 独立的 `<主库名>_data` 库、上传的数据集、只读账号 |
@@ -147,7 +147,7 @@ tarball 按 sha512 存进 DSH_EE_DATA_DIR/blobs，或配置 DSH_EE_S3_* 后存�
 | 域 | 主要表 |
 |---|---|
 | 账号与权限 | `users`、`roles`、`role_permissions`、`permissions`、`user_roles`、`menus`、`recovery_accounts`、`access_reviews`、`access_review_items`（特权访问评审快照与决定） |
-| 登录与令牌 | `sessions`、`access_tokens`、`api_keys`、`npm_tokens`、`device_codes`、`agent_confirms`、`user_credentials`、`user_mfa`、`scim_tokens`、`scim_user_links`、`ephemeral_states`（一次性状态：web link / 接入码 / OIDC state）、`login_limits`（登录失败共享限流与锁定）、`ip_rate_limits`（设备码 / API 客户端按 IP 共享限流） |
+| 登录与令牌 | `sessions`、`access_tokens`、`api_keys`、`npm_tokens`、`device_codes`、`agent_confirms`、`user_credentials`、`user_mfa`、`user_mfa_recovery_codes`、`scim_tokens`、`scim_user_links`、`ephemeral_states`（一次性状态：web link / 接入码 / OIDC state）、`login_limits`（登录失败共享限流与锁定）、`ip_rate_limits`（设备码 / API 客户端按 IP 共享限流） |
 | 模型 | `providers`、`models`、`usage_logs` |
 | npm 源 | `npm_packages`、`npm_versions`、`npm_downloads`、`sync_jobs` |
 | 能力中心 | `assets`、`asset_versions`、`asset_subscriptions`、`asset_usage`、`app_rows` |
@@ -182,7 +182,7 @@ tarball 按 sha512 存进 DSH_EE_DATA_DIR/blobs，或配置 DSH_EE_S3_* 后存�
 
 ### 5.1 网页会话
 
-- 登录方式：本地账号（bcrypt）、LDAP/AD、OIDC、SAML 2.0、飞书免登；本地账号优先——库里有同名本地账号时不会落到目录验证。SAML 的 SP 元数据、签名与属性映射见 [saml.md](./saml.md)。密码登录可再要求 TOTP；启用后密码通过先返回 `mfa_required` 与短期 `mfa_token`，再提交 6 位验证码完成登录。SCIM 2.0 用独立的 `scim_…` Bearer 令牌预建 / 停用 OIDC 账号，第一次 OIDC 登录时按用户名认领并绑定 `sub`；详见 [scim.md](./scim.md)。
+- 登录方式：本地账号（bcrypt）、LDAP/AD、OIDC、SAML 2.0、飞书免登；本地账号优先——库里有同名本地账号时不会落到目录验证。SAML 的 SP 元数据、签名与属性映射见 [saml.md](./saml.md)。密码登录可再要求 TOTP；启用后密码通过先返回 `mfa_required` 与短期 `mfa_token`，再提交 6 位验证码或一次性恢复码完成登录。SCIM 2.0 用独立的 `scim_…` Bearer 令牌预建 / 停用 OIDC 账号，第一次 OIDC 登录时按用户名认领并绑定 `sub`；详见 [scim.md](./scim.md)。
 - 会话 cookie：HttpOnly、SameSite=Lax、`Secure` 由 `DSH_EE_COOKIE_SECURE` 控制；`DSH_EE_SESSION_TTL` 默认 168h；密码修改后所有会话失效；禁用/重置用户会踢下线。
 - 成功/失败登录都写审计（`auth.login` / `auth.login_failed`）；连续失败 5 次锁 15 分钟。
 

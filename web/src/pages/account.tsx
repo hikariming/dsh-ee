@@ -116,10 +116,11 @@ function MFASettings() {
   const { t } = useTranslation();
   const { user, refresh } = useAuth();
   const { busy, run } = useAction();
-  const [mode, setMode] = useState<"idle" | "setup" | "disable">("idle");
+  const [mode, setMode] = useState<"idle" | "setup" | "disable" | "recovery">("idle");
   const [password, setPassword] = useState("");
   const [code, setCode] = useState("");
   const [setup, setSetup] = useState<{ secret: string; qr_png: string } | null>(null);
+  const [recoveryCodes, setRecoveryCodes] = useState<string[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const enabled = !!user?.mfa_enabled;
@@ -139,6 +140,7 @@ function MFASettings() {
     setSetup(null);
     setPassword("");
     setCode("");
+    setRecoveryCodes(null);
     setError(null);
   };
 
@@ -173,6 +175,18 @@ function MFASettings() {
     setNotice(t("account.mfaDisabledMsg"));
   };
 
+  const generateRecovery = async (e: FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    setNotice(null);
+    const r = await run(() => api.generateMfaRecoveryCodes(password));
+    if (!r.ok) return setError(r.error);
+    setRecoveryCodes(r.value.codes);
+    setMode("idle");
+    setPassword("");
+    await refresh();
+  };
+
   return (
     <Card className="mt-4 p-5">
       <div className="flex flex-wrap items-start justify-between gap-3">
@@ -197,6 +211,7 @@ function MFASettings() {
               setMode(enabled ? "disable" : "setup");
               setError(null);
               setNotice(null);
+              setRecoveryCodes(null);
             }}
           >
             {enabled ? t("account.mfaDisable") : t("account.mfaEnable")}
@@ -269,6 +284,60 @@ function MFASettings() {
             <Button type="button" size="sm" variant="secondary" onClick={reset}>{t("common.cancel")}</Button>
           </div>
         </form>
+      )}
+
+      {enabled && mode !== "disable" && (
+        <div className="mt-4 border-t border-neutral-200 pt-4 dark:border-white/10" data-mfa-recovery="">
+          <h3 className="text-sm font-semibold text-neutral-900">{t("account.mfaRecoveryTitle")}</h3>
+          <p className="mt-1 text-sm text-neutral-600">{t("account.mfaRecoveryDesc")}</p>
+          <p className="mt-1 text-sm text-neutral-600">
+            {(user.mfa_recovery_codes_remaining ?? 0) > 0
+              ? t("account.mfaRecoveryRemaining", { count: user.mfa_recovery_codes_remaining })
+              : t("account.mfaRecoveryNone")}
+          </p>
+
+          {recoveryCodes ? (
+            <div className="mt-3 rounded-md border border-amber-200 bg-amber-50 p-3">
+              <p className="text-sm font-medium text-amber-900">{t("account.mfaRecoveryShowOnce")}</p>
+              <div className="mt-2 grid grid-cols-1 gap-1 font-mono text-sm text-neutral-900 sm:grid-cols-2">
+                {recoveryCodes.map((c) => (
+                  <code key={c}>{c}</code>
+                ))}
+              </div>
+              <Button type="button" size="sm" variant="secondary" className="mt-3" onClick={() => setRecoveryCodes(null)}>
+                {t("account.mfaRecoverySaved")}
+              </Button>
+            </div>
+          ) : mode === "recovery" ? (
+            <form onSubmit={generateRecovery} className="mt-3 space-y-3">
+              <p className="text-sm text-neutral-600">{t("account.mfaRecoveryHint")}</p>
+              <Field label={t("account.currentPassword")}>
+                <PasswordInput label={t("account.currentPassword")} className={inputCls} autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
+              </Field>
+              <div className="flex flex-wrap gap-2">
+                <Button type="submit" size="sm" disabled={busy || !password}>
+                  {busy ? t("common.submitting") : t((user.mfa_recovery_codes_remaining ?? 0) > 0 ? "account.mfaRecoveryRegenerate" : "account.mfaRecoveryGenerate")}
+                </Button>
+                <Button type="button" size="sm" variant="secondary" onClick={reset}>{t("common.cancel")}</Button>
+              </div>
+            </form>
+          ) : (
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              className="mt-3"
+              onClick={() => {
+                setMode("recovery");
+                setPassword("");
+                setError(null);
+                setNotice(null);
+              }}
+            >
+              {t((user.mfa_recovery_codes_remaining ?? 0) > 0 ? "account.mfaRecoveryRegenerate" : "account.mfaRecoveryGenerate")}
+            </Button>
+          )}
+        </div>
       )}
     </Card>
   );

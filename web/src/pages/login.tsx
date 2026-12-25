@@ -29,6 +29,7 @@ export default function Login() {
   const [password, setPassword] = useState("");
   const [mfaToken, setMfaToken] = useState("");
   const [otp, setOtp] = useState("");
+  const [useRecovery, setUseRecovery] = useState(false);
   const [busy, setBusy] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -95,7 +96,7 @@ export default function Login() {
     setError(null);
     try {
       if (mfaToken) {
-        await loginMfa(mfaToken, otp);
+        await loginMfa(mfaToken, useRecovery ? "" : otp, useRecovery ? otp : "");
         navigate(next, { replace: true });
         return;
       }
@@ -104,6 +105,7 @@ export default function Login() {
         setPassword("");
         setMfaToken(result.mfa_token);
         setOtp("");
+        setUseRecovery(false);
         return;
       }
       navigate(next, { replace: true });
@@ -221,20 +223,42 @@ export default function Login() {
         )}
         <div className={sso || saml ? "mt-4 space-y-4" : "mt-6 space-y-4"}>
           {mfaToken ? (
-            <label className="block">
-              <span className="mb-1.5 block text-[13px] font-medium text-neutral-700">{t("login.mfaCode")}</span>
-              <input
-                className={inputCls}
-                inputMode="numeric"
-                autoComplete="one-time-code"
-                autoFocus
-                required
-                maxLength={6}
-                pattern="[0-9]*"
-                value={otp}
-                onChange={(e) => setOtp(e.target.value.replace(/\D/g, "").slice(0, 6))}
-              />
-            </label>
+            <>
+              <label className="block">
+                <span className="mb-1.5 block text-[13px] font-medium text-neutral-700">
+                  {t(useRecovery ? "login.mfaRecoveryCode" : "login.mfaCode")}
+                </span>
+                <input
+                  className={inputCls}
+                  inputMode={useRecovery ? "text" : "numeric"}
+                  autoComplete="one-time-code"
+                  autoFocus
+                  required
+                  maxLength={useRecovery ? 31 : 6}
+                  pattern={useRecovery ? "[0-9A-Fa-f -]*" : "[0-9]*"}
+                  value={otp}
+                  onChange={(e) =>
+                    setOtp(
+                      useRecovery
+                        ? e.target.value.toUpperCase().replace(/[^0-9A-F\- ]/g, "").slice(0, 31)
+                        : e.target.value.replace(/\D/g, "").slice(0, 6),
+                    )
+                  }
+                />
+                {useRecovery && <span className="mt-1.5 block text-xs text-neutral-500">{t("login.mfaRecoveryHint")}</span>}
+              </label>
+              <button
+                type="button"
+                className="w-full text-left text-[13px] font-medium text-neutral-500 hover:text-neutral-900"
+                onClick={() => {
+                  setUseRecovery((v) => !v);
+                  setOtp("");
+                  setError(null);
+                }}
+              >
+                {t(useRecovery ? "login.useAuthenticator" : "login.useRecoveryCode")}
+              </button>
+            </>
           ) : (
             <>
               <label className="block">
@@ -267,7 +291,20 @@ export default function Login() {
             <ErrorNote>{error ?? bootError ?? t("ssoLogin.failed", { error: ssoError })}</ErrorNote>
           </div>
         )}
-        <Button type="submit" size="lg" variant={(sso || saml) && !mfaToken ? "secondary" : "primary"} className="mt-6 w-full" disabled={busy || (mfaToken ? otp.length !== 6 : !username || !password)}>
+        <Button
+          type="submit"
+          size="lg"
+          variant={(sso || saml) && !mfaToken ? "secondary" : "primary"}
+          className="mt-6 w-full"
+          disabled={
+            busy ||
+            (mfaToken
+              ? useRecovery
+                ? otp.replace(/[^0-9A-F]/g, "").length !== 20
+                : otp.length !== 6
+              : !username || !password)
+          }
+        >
           {busy && <Spinner />}
           {busy ? t(mfaToken ? "login.mfaVerifying" : "login.submitting") : t(mfaToken ? "login.mfaVerify" : "login.submit")}
         </Button>
@@ -278,6 +315,7 @@ export default function Login() {
             onClick={() => {
               setMfaToken("");
               setOtp("");
+              setUseRecovery(false);
               setError(null);
             }}
           >

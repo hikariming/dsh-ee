@@ -209,6 +209,7 @@ var agentExcluded = map[string]string{
 	"POST /api/me/mfa/setup":                    "多因素认证密钥只在网页上由本人设置，不能交给模型",
 	"POST /api/me/mfa/enable":                   "多因素认证只在网页上由本人确认",
 	"POST /api/me/mfa/disable":                  "关闭多因素认证由本人在网页上操作",
+	"POST /api/me/mfa/recovery-codes":           "恢复码等同于第二因素，只能由本人在网页上生成和查看",
 	"DELETE /api/admin/users/{id}/mfa":          "重置多因素认证会削弱账号保护，只能由管理员在网页上操作",
 	"POST /api/device/code":                     "设备登录协议入口",
 	"POST /api/device/token":                    "设备登录协议入口",

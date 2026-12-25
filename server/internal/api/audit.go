@@ -20,12 +20,13 @@ const (
 	auditLoginFailed    = "auth.login_failed"
 	auditPasswordChange = "auth.password_change"
 	// 管理员导出审计记录：导出本身也属于审计动作，便于事后回答「谁在何时导出了什么范围」。
-	auditExport          = "audit.export"
-	auditMFAEnable       = "auth.mfa_enable"
-	auditMFADisable      = "auth.mfa_disable"
-	auditMFAReset        = "auth.mfa_reset"
-	auditScimTokenCreate = "scim.token_create"
-	auditScimTokenRevoke = "scim.token_revoke"
+	auditExport              = "audit.export"
+	auditMFAEnable           = "auth.mfa_enable"
+	auditMFADisable          = "auth.mfa_disable"
+	auditMFAReset            = "auth.mfa_reset"
+	auditMFARecoveryGenerate = "auth.mfa_recovery_generate"
+	auditScimTokenCreate     = "scim.token_create"
+	auditScimTokenRevoke     = "scim.token_revoke"
 
 	// 跨站嵌入 v1（embed.go）：签发一次性 code、撤销 ee_emb_ 会话、拒绝来源/应用等
 	auditEmbedCreate = "embed.session_create"
