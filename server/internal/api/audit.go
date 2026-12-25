@@ -26,6 +26,9 @@ const (
 	auditMFAReset        = "auth.mfa_reset"
 	auditScimTokenCreate = "scim.token_create"
 	auditScimTokenRevoke = "scim.token_revoke"
+	auditScimGroupCreate = "scim.group_create"
+	auditScimGroupUpdate = "scim.group_update"
+	auditScimGroupDelete = "scim.group_delete"
 
 	// 跨站嵌入 v1（embed.go）：签发一次性 code、撤销 ee_emb_ 会话、拒绝来源/应用等
 	auditEmbedCreate = "embed.session_create"

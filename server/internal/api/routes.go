@@ -174,6 +174,12 @@ func (s *Server) routes() []route {
 		pub("PUT /scim/v2/Users/{id}", s.handleSCIMUser),
 		pub("PATCH /scim/v2/Users/{id}", s.handleSCIMUser),
 		pub("DELETE /scim/v2/Users/{id}", s.handleSCIMUser),
+		pub("GET /scim/v2/Groups", s.handleSCIMGroups),
+		pub("POST /scim/v2/Groups", s.handleSCIMGroups),
+		pub("GET /scim/v2/Groups/{id}", s.handleSCIMGroup),
+		pub("PUT /scim/v2/Groups/{id}", s.handleSCIMGroup),
+		pub("PATCH /scim/v2/Groups/{id}", s.handleSCIMGroup),
+		pub("DELETE /scim/v2/Groups/{id}", s.handleSCIMGroup),
 		// 令牌自省：Bearer 自身（第三方 Harness/SDK）或管理员网页会话查任意令牌
 		pub("POST /api/auth/introspect", s.handleIntrospect),
 		// API 客户端 client_credentials（docs/token-lifecycle.md）：第三方 Harness / CI 用自己的

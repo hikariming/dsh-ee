@@ -166,7 +166,7 @@ export default {
   "scimAdmin": {
     "title": "SCIM 2.0",
     "desc": "अपने identity provider को SCIM के ज़रिए कर्मचारी खाते अपने-आप बनाने और अक्षम करने दें।",
-    "usersOnly": "अभी Users समर्थित है: खाते OIDC के लिए पहले से बनते हैं और पहली SSO साइन-इन पर जुड़ते हैं। स्थानीय और LDAP खाते SCIM प्रबंधित नहीं करता; Groups से भूमिका सिंक अभी समर्थित नहीं है।",
+    "usersOnly": "Users और Groups समर्थित हैं: खाते OIDC के लिए पहले से बनते हैं और पहली SSO साइन-इन पर जुड़ते हैं; समूह बदलाव साइन-इन सेटिंग्स में OIDC समूह→भूमिका मैपिंग के अनुसार भूमिकाएँ देते और हटाते हैं। स्थानीय और LDAP खाते SCIM प्रबंधित नहीं करता।",
     "endpoint": "SCIM आधार URL",
     "authHeader": "Identity provider के अनुरोध Authorization: Bearer <टोकन> का उपयोग करते हैं।",
     "tokens": "SCIM टोकन",

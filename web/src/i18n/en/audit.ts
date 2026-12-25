@@ -81,7 +81,7 @@ export default {
       extension: { install: "Installed or upgraded an extension", rollback: "Rolled back an extension version" },
       connect: { publish: "Published connect plugin" },
       oidc: { update: "Changed OIDC config", bind: "Bound SSO identity", feishu_sync: "Synced Feishu organization", dingtalk_sync: "Synced DingTalk organization", identity_link: "Linked a Feishu / DingTalk identity", identity_unlink: "Unlinked a Feishu / DingTalk identity" },
-      scim: { token_create: "Created SCIM token", token_revoke: "Revoked SCIM token" },
+      scim: { token_create: "Created SCIM token", token_revoke: "Revoked SCIM token", group_create: "Created SCIM group", group_update: "Updated SCIM group", group_delete: "Deleted SCIM group" },
       access: { request: "Requested access" },
       app: { export: "Exported app", import: "Imported app" },
       demo: { clear: "Cleared demo data", import: "Imported demo data" },

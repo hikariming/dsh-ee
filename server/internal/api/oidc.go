@@ -866,6 +866,9 @@ func (s *Server) provisionOIDC(ctx context.Context, cfg *oidc.Config, id oidc.Id
 			if err := s.store.SetUserRoles(ctx, u.ID, roles); err != nil {
 				return nil, false, err
 			}
+			if err := s.store.ReplaceUserOIDCGroups(ctx, u.ID, id.Groups); err != nil {
+				return nil, false, err
+			}
 			s.log.Info("OIDC 用户首次登录，已创建账号", "user", name, "roles", roles)
 			created, err := s.store.GetUser(ctx, u.ID)
 			return created, true, err
@@ -905,12 +908,21 @@ func (s *Server) provisionOIDC(ctx context.Context, cfg *oidc.Config, id oidc.Id
 			return nil, false, err
 		}
 	}
+	if err := s.store.ReplaceUserOIDCGroups(ctx, u.ID, id.Groups); err != nil {
+		return nil, false, err
+	}
 	if len(cfg.RoleMappings) > 0 {
 		a, err := s.store.UserAccess(ctx, u.ID)
 		if err != nil {
 			return nil, false, err
 		}
-		next, err := s.syncedRoles(ctx, "oidc", u.Username, a.RoleIDs, s.mappedRoles(ctx, cfg.ManagedRoles(), cfg.MatchRoles(id.Groups), a.RoleIDs))
+		groups := append([]string{}, id.Groups...)
+		scimGroups, err := s.store.ScimGroupNamesByUser(ctx, u.ID)
+		if err != nil {
+			return nil, false, err
+		}
+		groups = append(groups, scimGroups...)
+		next, err := s.syncedRoles(ctx, "oidc", u.Username, a.RoleIDs, s.mappedRoles(ctx, cfg.ManagedRoles(), cfg.MatchRoles(groups), a.RoleIDs))
 		if err != nil {
 			return nil, false, err
 		}

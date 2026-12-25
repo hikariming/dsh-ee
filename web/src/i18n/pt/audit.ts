@@ -183,6 +183,9 @@ export default {
       scim: {
         token_create: "Criou um token SCIM",
         token_revoke: "Revogou um token SCIM",
+        group_create: "Criou um grupo SCIM",
+        group_update: "Atualizou um grupo SCIM",
+        group_delete: "Excluiu um grupo SCIM",
       },
       access: {
         request: "Solicitar acesso",

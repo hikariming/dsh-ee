@@ -157,7 +157,7 @@ export default {
   scimAdmin: {
     title: "SCIM 2.0",
     desc: "让企业身份提供方通过 SCIM 自动开通和停用员工账号。",
-    usersOnly: "当前支持 Users：账号按 OIDC 预建，员工首次用企业统一登录时绑定身份；本地账号和 LDAP 账号不会被 SCIM 接管，Groups 角色同步尚未支持。",
+    usersOnly: "支持 Users 和 Groups：账号按 OIDC 预建，员工首次用企业统一登录时绑定身份；组成员变更按「登录方式」里的 OIDC 组→角色映射授予或收回角色。本地账号和 LDAP 账号不会被 SCIM 接管。",
     endpoint: "SCIM 基地址",
     authHeader: "IdP 请求时使用 Authorization: Bearer <令牌>。",
     tokens: "SCIM 令牌",

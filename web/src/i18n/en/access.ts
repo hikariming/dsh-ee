@@ -159,7 +159,7 @@ export default {
   scimAdmin: {
     title: "SCIM 2.0",
     desc: "Let your identity provider create and disable employee accounts automatically via SCIM.",
-    usersOnly: "Users is supported: accounts are pre-provisioned for OIDC and bound at the employee's first SSO sign-in. Local and LDAP accounts are not managed by SCIM, and Groups role sync is not supported yet.",
+    usersOnly: "Users and Groups are supported: OIDC accounts are pre-provisioned and bound at the employee's first SSO sign-in; group changes grant and revoke roles through the OIDC group-to-role mapping in sign-in settings. Local and LDAP accounts are not managed by SCIM.",
     endpoint: "SCIM base URL",
     authHeader: "Identity provider requests use Authorization: Bearer <token>.",
     tokens: "SCIM tokens",

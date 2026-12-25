@@ -182,7 +182,10 @@ export default {
       },
       "scim": {
         "token_create": "SCIM टोकन बनाया",
-        "token_revoke": "SCIM टोकन रद्द किया"
+        "token_revoke": "SCIM टोकन रद्द किया",
+        "group_create": "SCIM समूह बनाया",
+        "group_update": "SCIM समूह अपडेट किया",
+        "group_delete": "SCIM समूह हटाया"
       },
       "access": {
         "request": "पहुँच का अनुरोध किया"

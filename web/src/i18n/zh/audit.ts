@@ -79,7 +79,7 @@ export default {
       extension: { install: "安装或升级扩展", rollback: "回滚扩展版本" },
       connect: { publish: "发布接入插件" },
       oidc: { update: "修改 OIDC 配置", bind: "绑定企业身份", feishu_sync: "飞书组织同步", dingtalk_sync: "钉钉组织同步", identity_link: "关联飞书 / 钉钉身份", identity_unlink: "解除飞书 / 钉钉身份关联" },
-      scim: { token_create: "生成 SCIM 令牌", token_revoke: "撤销 SCIM 令牌" },
+      scim: { token_create: "生成 SCIM 令牌", token_revoke: "撤销 SCIM 令牌", group_create: "新建 SCIM 组", group_update: "修改 SCIM 组", group_delete: "删除 SCIM 组" },
       access: { request: "申请访问" },
       app: { export: "导出应用", import: "导入应用" },
       demo: { clear: "清空演示数据", import: "导入演示数据" },

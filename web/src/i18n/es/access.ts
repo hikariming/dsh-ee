@@ -166,7 +166,7 @@ export default {
   "scimAdmin": {
     "title": "SCIM 2.0",
     "desc": "Permite que tu proveedor de identidad cree y desactive cuentas de empleados automáticamente mediante SCIM.",
-    "usersOnly": "Se admite Users: las cuentas se precrean para OIDC y se vinculan en el primer inicio de sesión SSO. Las cuentas locales y LDAP no las gestiona SCIM; la sincronización de roles mediante Groups aún no está disponible.",
+    "usersOnly": "Se admiten Users y Groups: las cuentas se precrean para OIDC y se vinculan en el primer inicio de sesión SSO; los cambios de grupo conceden o retiran roles según el mapeo grupo→rol de OIDC en la configuración de inicio de sesión. Las cuentas locales y LDAP no las gestiona SCIM.",
     "endpoint": "URL base de SCIM",
     "authHeader": "Las solicitudes del proveedor de identidad usan Authorization: Bearer <token>.",
     "tokens": "Tokens de SCIM",

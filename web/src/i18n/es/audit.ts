@@ -182,7 +182,10 @@ export default {
       },
       "scim": {
         "token_create": "Creó un token SCIM",
-        "token_revoke": "Revocó un token SCIM"
+        "token_revoke": "Revocó un token SCIM",
+        "group_create": "Creó un grupo SCIM",
+        "group_update": "Actualizó un grupo SCIM",
+        "group_delete": "Eliminó un grupo SCIM"
       },
       "access": {
         "request": "Solicitó acceso"

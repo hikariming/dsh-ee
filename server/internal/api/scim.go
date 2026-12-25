@@ -117,45 +117,80 @@ func (s *Server) handleSCIMResourceTypes(w http.ResponseWriter, r *http.Request)
 	if !s.requireSCIM(w, r) {
 		return
 	}
-	writeSCIM(w, http.StatusOK, []map[string]any{{
-		"schemas":     []string{scimResourceTypeSchema},
-		"id":          "User",
-		"name":        "User",
-		"endpoint":    "/Users",
-		"description": "dsh-ee user (OIDC pre-provisioned account)",
-		"schema":      scimUserSchema,
-		"meta": map[string]any{
-			"resourceType": "ResourceType",
-			"location":     s.scimBase(r) + "/ResourceTypes/User",
+	writeSCIM(w, http.StatusOK, []map[string]any{
+		{
+			"schemas":     []string{scimResourceTypeSchema},
+			"id":          "User",
+			"name":        "User",
+			"endpoint":    "/Users",
+			"description": "dsh-ee user (OIDC pre-provisioned account)",
+			"schema":      scimUserSchema,
+			"meta": map[string]any{
+				"resourceType": "ResourceType",
+				"location":     s.scimBase(r) + "/ResourceTypes/User",
+			},
 		},
-	}})
+		{
+			"schemas":     []string{scimResourceTypeSchema},
+			"id":          "Group",
+			"name":        "Group",
+			"endpoint":    "/Groups",
+			"description": "dsh-ee group (membership; roles follow the OIDC group-to-role mapping)",
+			"schema":      scimGroupSchema,
+			"meta": map[string]any{
+				"resourceType": "ResourceType",
+				"location":     s.scimBase(r) + "/ResourceTypes/Group",
+			},
+		},
+	})
 }
 
 func (s *Server) handleSCIMSchemas(w http.ResponseWriter, r *http.Request) {
 	if !s.requireSCIM(w, r) {
 		return
 	}
-	writeSCIM(w, http.StatusOK, []map[string]any{{
-		"schemas":     []string{scimSchemaSchema},
-		"id":          scimUserSchema,
-		"name":        "User",
-		"description": "dsh-ee SCIM user",
-		"meta": map[string]any{
-			"resourceType": "Schema",
-			"location":     s.scimBase(r) + "/Schemas/" + scimUserSchema,
+	writeSCIM(w, http.StatusOK, []map[string]any{
+		{
+			"schemas":     []string{scimSchemaSchema},
+			"id":          scimUserSchema,
+			"name":        "User",
+			"description": "dsh-ee SCIM user",
+			"meta": map[string]any{
+				"resourceType": "Schema",
+				"location":     s.scimBase(r) + "/Schemas/" + scimUserSchema,
+			},
+			"attributes": []map[string]any{
+				{"name": "userName", "type": "string", "multiValued": false, "required": true, "caseExact": false, "mutability": "readWrite", "returned": "default", "uniqueness": "server"},
+				{"name": "externalId", "type": "string", "multiValued": false, "required": false, "caseExact": true, "mutability": "readWrite", "returned": "default", "uniqueness": "server"},
+				{"name": "displayName", "type": "string", "multiValued": false, "required": false, "caseExact": false, "mutability": "readWrite", "returned": "default"},
+				{"name": "active", "type": "boolean", "multiValued": false, "required": false, "mutability": "readWrite", "returned": "default"},
+				{"name": "emails", "type": "complex", "multiValued": true, "required": false, "mutability": "readWrite", "returned": "default", "subAttributes": []map[string]any{
+					{"name": "value", "type": "string", "multiValued": false, "required": false, "caseExact": false, "mutability": "readWrite", "returned": "default"},
+					{"name": "type", "type": "string", "multiValued": false, "required": false, "caseExact": false, "mutability": "readWrite", "returned": "default"},
+					{"name": "primary", "type": "boolean", "multiValued": false, "required": false, "mutability": "readWrite", "returned": "default"},
+				}},
+			},
 		},
-		"attributes": []map[string]any{
-			{"name": "userName", "type": "string", "multiValued": false, "required": true, "caseExact": false, "mutability": "readWrite", "returned": "default", "uniqueness": "server"},
-			{"name": "externalId", "type": "string", "multiValued": false, "required": false, "caseExact": true, "mutability": "readWrite", "returned": "default", "uniqueness": "server"},
-			{"name": "displayName", "type": "string", "multiValued": false, "required": false, "caseExact": false, "mutability": "readWrite", "returned": "default"},
-			{"name": "active", "type": "boolean", "multiValued": false, "required": false, "mutability": "readWrite", "returned": "default"},
-			{"name": "emails", "type": "complex", "multiValued": true, "required": false, "mutability": "readWrite", "returned": "default", "subAttributes": []map[string]any{
-				{"name": "value", "type": "string", "multiValued": false, "required": false, "caseExact": false, "mutability": "readWrite", "returned": "default"},
-				{"name": "type", "type": "string", "multiValued": false, "required": false, "caseExact": false, "mutability": "readWrite", "returned": "default"},
-				{"name": "primary", "type": "boolean", "multiValued": false, "required": false, "mutability": "readWrite", "returned": "default"},
-			}},
+		{
+			"schemas":     []string{scimSchemaSchema},
+			"id":          scimGroupSchema,
+			"name":        "Group",
+			"description": "dsh-ee SCIM group",
+			"meta": map[string]any{
+				"resourceType": "Schema",
+				"location":     s.scimBase(r) + "/Schemas/" + scimGroupSchema,
+			},
+			"attributes": []map[string]any{
+				{"name": "displayName", "type": "string", "multiValued": false, "required": true, "caseExact": false, "mutability": "readWrite", "returned": "default", "uniqueness": "server"},
+				{"name": "externalId", "type": "string", "multiValued": false, "required": false, "caseExact": true, "mutability": "readWrite", "returned": "default", "uniqueness": "server"},
+				{"name": "members", "type": "complex", "multiValued": true, "required": false, "mutability": "readWrite", "returned": "default", "subAttributes": []map[string]any{
+					{"name": "value", "type": "string", "multiValued": false, "required": false, "caseExact": false, "mutability": "immutable", "returned": "default"},
+					{"name": "display", "type": "string", "multiValued": false, "required": false, "caseExact": false, "mutability": "readOnly", "returned": "default"},
+					{"name": "$ref", "type": "reference", "multiValued": false, "required": false, "caseExact": false, "mutability": "immutable", "returned": "default"},
+				}},
+			},
 		},
-	}})
+	})
 }
 
 // ---- SCIM 令牌管理（管理员会话） ----
