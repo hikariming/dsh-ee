@@ -92,7 +92,7 @@ curl -fsS "$BASE/beta/chat/completions" \
 | --- | --- |
 | 鉴权 | 与 `/v1` 相同：`Authorization: Bearer ee_at_…`，需要 `models` scope + 账号「调用大模型」权限 |
 | 模型权限 | 先校验账号额度与令牌的可用模型（`model_not_allowed`），再按对外名解析上游模型 |
-| 额度 | 与 `/v1` 共用账号 / 令牌的月度 token 额度；超限 429 `monthly_quota_exceeded` |
+| 额度 | 与 `/v1` 共用账号 / 令牌的月度 token 额度与组织月度模型费用预算；超限 429 `monthly_quota_exceeded` / `monthly_budget_exceeded` |
 | 限流 | 与 `/v1`、`/mcp` 共用 `DSH_EE_RATE_LIMIT` 的每令牌限流（429 + `Retry-After` / `X-RateLimit-*`） |
 | 用量记录 | 与 `/v1` 同一个 `usage_logs`，`model` 记对外名、`provider` 记实际使用的 DeepSeek 上游，按次记状态码与耗时 |
 | 请求体上限 | 16 MiB（与 `/v1` 相同），超限 413 `request_too_large` |
@@ -110,7 +110,7 @@ curl -fsS "$BASE/beta/chat/completions" \
 | 403 | `permission_denied` / `model_not_allowed` / `quota_expired` | 账号没有模型权限、模型不在允许列表、额度已过期 |
 | 404 | `model_not_found` | 对外模型没有配在当前选中的 DeepSeek 上游上 |
 | 413 | `request_too_large` | 请求体超过 16 MiB |
-| 429 | `monthly_quota_exceeded` / `rate_limit_exceeded` | 月度额度用完 / 触发限流 |
+| 429 | `monthly_quota_exceeded` / `monthly_budget_exceeded` / `rate_limit_exceeded` | 月度额度或费用预算用完 / 触发限流 |
 | 502 | `upstream_unreachable` | 连不上 DeepSeek 上游 |
 | 503 | `beta_unavailable` | 没有启用的 `vendor=deepseek` 上游，或 `DSH_EE_DEEPSEEK_PROVIDER` 没有匹配到可用上游 |
 | 上游状态码 | 原样 | 上游 4xx/5xx 的 OpenAI 错误体直接转发 |

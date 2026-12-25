@@ -256,7 +256,7 @@ export default {
     paramTool: "Minutos economizados por chamada de ferramenta",
     paramKb: "Minutos economizados por material encontrado",
     paramCost: "Custo de mão de obra por hora (0 para não estimar valor)",
-    paramBudget: "Orçamento mensal de modelos (CNY; 0 = nenhum)",
+    paramBudget: "Orçamento mensal de modelos (CNY; 0 = nenhum; ao atingir, as chamadas são bloqueadas)",
     saveParams: "Salvar parâmetros",
     paramsSaved: "Parâmetros salvos",
   },

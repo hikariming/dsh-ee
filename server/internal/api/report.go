@@ -22,7 +22,7 @@ type reportParams struct {
 	MinutesPerKBHit    float64 `json:"minutesPerKbHit"`
 	// 每小时人力成本（元），0 表示不估算金额
 	HourlyCost float64 `json:"hourlyCost"`
-	// 每月模型费用预算（元），0 表示不设预算；只用于报告对照，不做强制拦截
+	// 每月模型费用预算（元），0 表示不设预算；达到后网关拒绝新的模型调用
 	MonthlyModelBudget float64 `json:"monthlyModelBudget"`
 }
 

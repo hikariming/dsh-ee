@@ -141,6 +141,7 @@
 | 403 `quota_expired` | 额度已过期 | 管理员续期 |
 | 403 `model_not_allowed` | 令牌/账号的模型范围不含该模型 | 换模型或管理员放开；`/v1/models` 看可用列表 |
 | 429 `monthly_quota_exceeded` | 账号或令牌本月额度用完 | 下月（UTC 1 日）重置或管理员加额度；单次请求可能略微超额（先检查后调用） |
+| 429 `monthly_budget_exceeded` | 组织级本月模型费用预算用完 | 管理员在月报参数提高 `monthlyModelBudget` 或等下月（UTC 1 日）重置；被拒绝的请求不转发、不记账 |
 | 404 `model_not_found` | 没有可用的上游候选 | `/admin/providers`/`/admin/models` 检查模型是否启用、有上游 |
 | 400 `model_required` / `invalid_json` / `request_too_large` | 请求体问题；上限 16 MiB | 按 OpenAI 格式传 `model`；压缩请求 |
 | 502 `upstream_unreachable` | 所有上游线路失败 | 检查上游连通、key、`/admin/providers` 的「检查连接」 |
@@ -284,7 +285,7 @@
 | 域 | 码 | 出处 |
 |---|---|---|
 | 令牌 | `token_invalid`、`token_expired`、`token_revoked` | `server/internal/api/principal.go`；`/v1`、`/mcp`、管理接口 |
-| 模型网关 | `invalid_api_key`、`permission_denied`、`model_not_allowed`、`monthly_quota_exceeded`、`quota_expired`、`model_not_found`、`upstream_unreachable`、`provider_misconfigured`、`request_too_large`、`invalid_json`、`model_required`、`not_found` | `gateway.go`；DSH 插件映射：`dshee_login_required`、`dshee_forbidden`、`dshee_model_denied`、`dshee_no_allowance`、`dshee_monthly_limit_reached`、`dshee_allowance_expired` |
+| 模型网关 | `invalid_api_key`、`permission_denied`、`model_not_allowed`、`monthly_quota_exceeded`、`monthly_budget_exceeded`、`quota_expired`、`model_not_found`、`upstream_unreachable`、`provider_misconfigured`、`request_too_large`、`invalid_json`、`model_required`、`not_found` | `gateway.go`；DSH 插件映射：`dshee_login_required`、`dshee_forbidden`、`dshee_model_denied`、`dshee_no_allowance`、`dshee_monthly_limit_reached`、`dshee_allowance_expired` |
 | 设备码 | `authorization_pending`、`slow_down`、`access_denied`、`expired_token`、`rate_limited` | `server/internal/api/device.go` |
 | 扩展静态检查 | 见 §5.1；完整列表 `dsh-ee schema get errors` | `server/internal/extension/codes.go` |
 | 扩展运行期 | `authorize`、`setup`、`forbidden`、`unavailable`、`not_found`、`invalid`、`not_implemented`、`unauthenticated` | [extension-protocol.md](./extension-protocol.md) §6 |

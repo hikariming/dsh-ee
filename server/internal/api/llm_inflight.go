@@ -244,9 +244,13 @@ func (f *llmInflight) acquire(ctx context.Context, userID int64, capN int, check
 	return lease, nil, nil
 }
 
-// reserveLLMQuota 是 LLM 额度准入的唯一入口。不受额度约束的请求（账号与令牌都不限额）
-// 直接放行，不进任何锁、不受并发闸约束。
+// reserveLLMQuota 是 LLM 额度准入的唯一入口。费用预算命中时直接拒绝；账号与令牌都不限额的
+// 请求在预算检查通过后直接放行，不进任何锁、不受并发闸约束。
 func (s *Server) reserveLLMQuota(r *http.Request, k *Principal, quota *store.UserQuota, maxTokens int64) (*llmQuotaLease, *llmReject) {
+	// 组织级费用预算优先于账号 / 令牌额度：预算用完时所有账号和令牌都被拒绝。
+	if rej := s.monthlyCostBudgetReject(r.Context()); rej != nil {
+		return nil, rej
+	}
 	var checks []llmQuotaCheck
 	if quota.MonthlyTokenLimit != nil {
 		checks = append(checks, llmQuotaCheck{id: k.User.ID, limit: *quota.MonthlyTokenLimit,

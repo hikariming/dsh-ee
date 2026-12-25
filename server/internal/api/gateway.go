@@ -50,6 +50,8 @@ func writeGatewayError(w http.ResponseWriter, r *http.Request, status int, typ, 
 		} else {
 			mapped = "dshee_monthly_limit_reached"
 		}
+	case "monthly_budget_exceeded":
+		mapped = "dshee_monthly_limit_reached"
 	case "quota_expired":
 		mapped, msg = "dshee_allowance_expired", "额度已过期，请联系管理员"
 	}
@@ -238,7 +240,7 @@ func requestedMaxTokens(body map[string]any) int64 {
 	return n
 }
 
-// checkLLMQuota 校验账号与令牌的月度额度，并在放行时登记在途名额与 max_tokens 预留。
+// checkLLMQuota 校验组织月度模型费用预算、账号与令牌的月度额度，并在放行时登记在途名额与 max_tokens 预留。
 // 生成参数（max_tokens / n）的校验在调用前由各端点自己完成：OpenAI 网关用
 // completionLimitError，Anthropic 端点在转换请求时校验。
 //

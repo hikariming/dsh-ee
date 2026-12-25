@@ -143,12 +143,13 @@ scope 常量在 `server/internal/rbac/scopes.go`：`models`、`registry:read`、
 | 403 | `file_access_denied` | 普通员工在对话 / Responses 原生透传的 `input` 里引用已上传文件的 `file_id`（默认只允许管理员与机器人账号） | [dev/responses-api.md](./dev/responses-api.md#原生透传的文件引用访问边界) |
 | 403 | `quota_expired` | 账号额度过期 | 同上 |
 | 429 | `monthly_quota_exceeded` | 账号或令牌本月额度用完（`0` 表示未分配） | 同上 |
+| 429 | `monthly_budget_exceeded` | 组织级本月模型费用预算用完（管理员在月报设置；按 UTC 自然月） | 同上 |
 | 404 | `model_not_found` | 对外模型没有可用上游 | 同上 |
 | 400 | `model_required` / `invalid_json` / `request_too_large` | 请求体问题（上限 16 MiB） | 同上 |
 | 502 | `upstream_unreachable` | 所有上游线路连不上/失败 | 同上 |
 | 500 | `provider_misconfigured` | 上游 key 解密失败（主密钥换过等） | 同上 |
 
-DSH 接入插件看到的映射码：`dshee_login_required`、`dshee_forbidden`、`dshee_model_denied`、`dshee_no_allowance`、`dshee_monthly_limit_reached`、`dshee_allowance_expired`（统一以 400 返回）。逐条症状见 [troubleshooting.md](./troubleshooting.md#4-harness第三方-harness--自研客户端接-dsh-ee)、[dev/harness.md](./dev/harness.md#3-模型网关)。
+费用预算拦截对所有账号 / 令牌生效，优先于账号与令牌的 token 额度；被拒绝的请求不转发上游、不记账。预算只在月报参数里的 `monthlyModelBudget > 0` 时生效，按 UTC 自然月累计（与 token 月度额度同一个重置口径）。预算在请求准入时按已记账费用检查：已经进入上游的在途并发请求仍可能让当月费用略超预算，之后的新请求会被拒绝。DSH 接入插件看到的映射码：`dshee_login_required`、`dshee_forbidden`、`dshee_model_denied`、`dshee_no_allowance`、`dshee_monthly_limit_reached`、`dshee_allowance_expired`（统一以 400 返回；费用预算也用 `dshee_monthly_limit_reached`）。逐条症状见 [troubleshooting.md](./troubleshooting.md#4-harness第三方-harness--自研客户端接-dsh-ee)、[dev/harness.md](./dev/harness.md#3-模型网关)。
 
 DeepSeek 工具代理（`/v1/files`、`/v1/tools/asr|tts|search|fetch|ocr`、`/anthropic/v1/files`，`server/internal/api/deepseek_tools.go`）沿用同一鉴权与 OpenAI 错误壳，额外的错误码：
 

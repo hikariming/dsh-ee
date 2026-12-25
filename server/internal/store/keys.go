@@ -204,12 +204,37 @@ func (s *Store) RecordUsage(ctx context.Context, u Usage) error {
 	if u.TokenID > 0 {
 		tokenID = u.TokenID
 	}
-	_, err := s.db.ExecContext(ctx,
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	t := now()
+	if _, err := tx.ExecContext(ctx,
 		`INSERT INTO usage_logs (api_key_id, user_id, provider_id, model, prompt_tokens, completion_tokens, total_tokens, status_code, latency_ms, created_at, token_id, reasoning_tokens, cached_tokens, cost)
 		 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		u.APIKeyID, u.UserID, u.ProviderID, u.Model, u.PromptTokens, u.CompletionTokens, u.TotalTokens, u.StatusCode, u.LatencyMS, now(), tokenID,
-		u.ReasoningTokens, u.CachedTokens, u.Cost)
-	return err
+		u.APIKeyID, u.UserID, u.ProviderID, u.Model, u.PromptTokens, u.CompletionTokens, u.TotalTokens, u.StatusCode, u.LatencyMS, t, tokenID,
+		u.ReasoningTokens, u.CachedTokens, u.Cost); err != nil {
+		return err
+	}
+	if u.Cost != 0 {
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO monthly_model_costs (month, cost) VALUES (?, ?)
+			 ON DUPLICATE KEY UPDATE cost = cost + VALUES(cost)`,
+			t.Format("2006-01"), u.Cost); err != nil {
+			return err
+		}
+	}
+	return tx.Commit()
+}
+
+// MonthModelCost 返回 at 所在 UTC 自然月已记录的模型费用（元）。
+func (s *Store) MonthModelCost(ctx context.Context, at time.Time) (float64, error) {
+	var cost float64
+	err := s.db.QueryRowContext(ctx,
+		`SELECT COALESCE((SELECT cost FROM monthly_model_costs WHERE month = ?), 0)`,
+		MonthStart(at).Format("2006-01")).Scan(&cost)
+	return cost, err
 }
 
 func (s *Store) MonthTokensByUser(ctx context.Context, userID int64) (int64, error) {

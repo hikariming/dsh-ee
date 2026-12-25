@@ -246,7 +246,7 @@ export default {
     paramTool: "每次工具调用节省（分钟）",
     paramKb: "每次查到资料节省（分钟）",
     paramCost: "每小时人力成本（元，0 表示不估算金额）",
-    paramBudget: "每月模型费用预算（元，0 表示不设）",
+    paramBudget: "每月模型费用预算（元，0 表示不设；达到后拒绝模型调用）",
     saveParams: "保存参数",
     paramsSaved: "已保存估算参数",
   },

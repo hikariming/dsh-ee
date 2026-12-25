@@ -22,7 +22,7 @@ lang: zh-CN
 
 dsh-ee 在 OpenAI 兼容网关之外，提供 Anthropic Messages 格式的模型调用入口：Claude Code、Anthropic SDK
 或任何按 Anthropic Messages 协议写的客户端，都可以用 **dsh-ee 的统一接入令牌**直接调用企业已接入的模型。
-请求会转成一次 OpenAI chat completions 交给现有网关，所以模型权限、账号/令牌月度额度、上游故障转移、
+请求会转成一次 OpenAI chat completions 交给现有网关，所以模型权限、账号/令牌月度额度、组织月度模型费用预算、上游故障转移、
 用量记账与审计和 OpenAI 网关完全相同。
 
 **v0 覆盖**：`POST /v1/messages` 的非流式与流式（SSE），鉴权、短信封、错误壳。
@@ -77,7 +77,7 @@ curl -fsS "$BASE/anthropic/v1/messages" ...  # 参数与上面完全相同
 - 凭证：`x-api-key: <令牌>` 或 `Authorization: Bearer <令牌>`，两者等价；同时带上时优先 `x-api-key`。
 - 令牌：统一接入令牌 `ee_at_…`（也接受旧 `sk-ee-…` / `ee_npm_…`，行为同 OpenAI 网关）。
 - 权限：令牌要有 `models` scope，账号要有「调用大模型」（`llm.use`）权限，模型要在账号与令牌的可用范围内。
-- 额度：账号/令牌月度额度、额度过期与 OpenAI 网关共用同一份；被拒绝的请求不转发上游、不记账。
+- 额度：账号/令牌月度额度、额度过期、组织月度模型费用预算与 OpenAI 网关共用同一份；被拒绝的请求不转发上游、不记账。
 - 限流：与 `/v1/*` 共用每令牌固定窗口限流（默认每分钟 60 次，`DSH_EE_RATE_LIMIT` 调整）。
   只带 `x-api-key` 的请求也按令牌计额度，不会退回按 IP 计数；超限同样返回 Anthropic 错误壳与 `Retry-After`。
 - `anthropic-version` / `anthropic-beta`：DeepSeek 原生透传路径会把这两个头**原样透传**给上游（是否支持由 DeepSeek 决定，dsh-ee 不解析）；其它 provider 的降级转换路径忽略、不报错。
@@ -95,7 +95,7 @@ dsh-ee 按对外模型的候选线路决定这次请求怎么到上游（候选�
 | `deepseek` | **原生透传**：`POST <provider.base>/anthropic/v1/messages` | 只做鉴权、模型权限、额度、限流、`model` 改写（对外名→上游名）；`anthropic-version` / `anthropic-beta` 原样透传；请求体其余字段（server tools、citations、safety、title、latest_reminder、file/vision 块等）原样转发（file_id 访问拦截见 §2）；成功响应 JSON/SSE **逐字节转发**；旁路解析 usage 记账（无 usage 时估算）；上游错误也按原状态/body 原样转发。 |
 | 其它 | **降级转换**：Anthropic Messages → OpenAI chat completions | 见 §4「请求转换」与 §5「响应与流式」；`anthropic-version` / `anthropic-beta` 被忽略；不支持的块返回 400 或忽略。 |
 
-- 原生透传下 dsh-ee **不校验** `max_tokens` / `temperature` 等生成参数（交给 DeepSeek），也不解析内容块；月度额度、每令牌限流、模型权限仍由 dsh-ee 强制。
+- 原生透传下 dsh-ee **不校验** `max_tokens` / `temperature` 等生成参数（交给 DeepSeek），也不解析内容块；月度额度、组织月度费用预算、每令牌限流、模型权限仍由 dsh-ee 强制。
 - **故障转移只在同协议内**：第一条线路是 `deepseek` 时只在其它 `deepseek` 线路之间切换，否则只在其它 vendor 的转换线路之间切换，**不跨协议**；全部失败时返回最后一条线路的错误。同一个对外模型挂多条线路时，第一条（最高优先级）决定协议。
 - 原生透传同样支持 `/anthropic/v1/messages` 别名；`x-api-key` / Bearer 鉴权与转换层完全一致。
 - 发现文档 `models.anthropic_messages_native_vendors`（默认 `["deepseek"]`）与 `models.anthropic_messages_conversion_fallback`（`openai-chat`）公布这一策略。
@@ -179,7 +179,7 @@ event: message_stop
 | 403 + `error.code=file_access_denied` | `permission_error` | 请求引用了上游共享文件（`file_id` / `source.file_id`），当前账号不是管理员/机器人且未打开 `DSH_EE_DEEPSEEK_TOOLS_ALLOW_EMPLOYEE`（见 §2） |
 | 404 | `not_found_error` | 对外模型没有可用上游；`count_tokens` 等未实现的兼容端点 |
 | 413 | `request_too_large` | 请求体超过 16 MiB |
-| 429 | `rate_limit_error` | 账号/令牌月度额度用完、每令牌请求限流、上游返回 429 |
+| 429 | `rate_limit_error` | 账号/令牌月度额度或组织模型费用预算用完、每令牌请求限流、上游返回 429 |
 | 5xx | `api_error` / `overloaded_error` | 所有上游线路不可用、上游 5xx、上游响应无法解析 |
 
 `/v1/messages/count_tokens` 会先鉴权，再返回 404 `not_found_error`（v0 不实现），

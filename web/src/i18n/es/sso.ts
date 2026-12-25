@@ -256,7 +256,7 @@ export default {
     "paramTool": "Ahorro por llamada a herramienta (minutos)",
     "paramKb": "Ahorro por búsqueda con resultados (minutos)",
     "paramCost": "Coste laboral por hora (CNY; 0 = no estimar importe)",
-    "paramBudget": "Presupuesto mensual de modelos (CNY; 0 = ninguno)",
+    "paramBudget": "Presupuesto mensual de modelos (CNY; 0 = ninguno; al alcanzarlo se bloquean las llamadas)",
     "saveParams": "Guardar parámetros",
     "paramsSaved": "Parámetros de estimación guardados"
   }

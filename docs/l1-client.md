@@ -161,7 +161,7 @@ curl -fsS "$BASE/mcp" \
 | 403「你的账号没有使用工作台的权限」 | 令牌缺 `/mcp` 需要的 `connections`，或账号没有 portal 权限 | 补 scope / 找管理员开权限 |
 | 404 `model_not_found` | 对外模型没有可用上游，或用了上游名/未导入的模型 | 先 `GET /v1/models` 看对外名；找管理员检查模型接入 |
 | 429 `code=rate_limit_exceeded`（`/v1`）或 JSON-RPC `-32000`（`/mcp`） | 该令牌的请求频率超过服务端限流 | 读 `Retry-After` 秒数退避；见下节 |
-| 429 `code=monthly_quota_exceeded` 等 | 触发账号 / 令牌月度额度或上游限流 | 退避重试，或找管理员调额度 |
+| 429 `code=monthly_quota_exceeded` / `monthly_budget_exceeded` 等 | 触发账号 / 令牌月度额度、组织月度费用预算或上游限流 | 退避重试，或找管理员调额度 / 预算 |
 | 中立端点 400 `unsupported_api_version` | 请求头 `Dsh-EE-API-Version` 的主版本不是 1 | 去掉请求头（默认当前版本）或按 `supported_versions` 改 |
 | 中立端点 403 `scope_denied` | `/v1/apps` 要求 `hub` scope + 工作台权限，缺任一项 | 补 scope / 找管理员开权限 |
 | 中立端点 405（带 `Allow: GET, HEAD`） | 对中立端点用了 POST 等非 GET/HEAD 方法 | 改用 `GET` |

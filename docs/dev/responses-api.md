@@ -14,7 +14,7 @@ lang: zh-CN
 
 ## 这是什么
 
-`POST /v1/responses` 是 dsh-ee 的 **OpenAI Responses API 兼容入口**（v0），另有 `POST /responses` 别名（DeepSeek Responses API 的 base URL 习惯是不带 `/v1`，客户端会在根地址后拼 `/responses`）。两个路径走同一个 handler，鉴权、模型权限、额度、限流、错误壳与事件完全一致。按 Responses 协议写的客户端——Codex、OpenAI Agents SDK、以及把 DeepSeek Responses 当上游的工具——可以用同一个企业令牌接进来，模型权限、账号/令牌月度额度、用量审计与上游故障转移和 `/v1/chat/completions` 完全一致。
+`POST /v1/responses` 是 dsh-ee 的 **OpenAI Responses API 兼容入口**（v0），另有 `POST /responses` 别名（DeepSeek Responses API 的 base URL 习惯是不带 `/v1`，客户端会在根地址后拼 `/responses`）。两个路径走同一个 handler，鉴权、模型权限、额度、限流、错误壳与事件完全一致。按 Responses 协议写的客户端——Codex、OpenAI Agents SDK、以及把 DeepSeek Responses 当上游的工具——可以用同一个企业令牌接进来，模型权限、账号/令牌月度额度、组织月度模型费用预算、用量审计与上游故障转移和 `/v1/chat/completions` 完全一致。
 
 具体怎么走取决于命中的上游 `vendor`（管理端建上游时配置，默认 `custom`）：
 
@@ -68,7 +68,7 @@ dsh-ee 按模型候选的**第一条线路**（按 provider `priority`）决定�
 
 配置方式：管理端录入上游时把 `vendor` 填成 `deepseek`（创建/更新 provider 的 `vendor` 字段，默认 `custom`）。同一对外模型可以挂多个上游；如果同厂商有多条线路，会在这些线路之间做故障转移（连不上、429、5xx），不会跨到转换层。
 
-原生透传下 dsh-ee **不做**这些事（交给 DeepSeek 上游）：Responses 参数校验/裁剪、`max_output_tokens` 的 32768 单次上限、内容块/工具转换、SSE 事件重排。请求体上限仍是 16 MiB；鉴权、模型权限、账号/令牌月度额度、限流、用量记账与错误壳与转换层一致。
+原生透传下 dsh-ee **不做**这些事（交给 DeepSeek 上游）：Responses 参数校验/裁剪、`max_output_tokens` 的 32768 单次上限、内容块/工具转换、SSE 事件重排。请求体上限仍是 16 MiB；鉴权、模型权限、账号/令牌月度额度、组织月度模型费用预算、限流、用量记账与错误壳与转换层一致。
 
 发现文档 `/.well-known/dsh-ee` 的 `models` 里会公布：
 
@@ -228,7 +228,7 @@ response.completed          # 完整 response 对象 + usage
 | 400 | `invalid_request_error` / `model_required`·`invalid_json`·`invalid_input`·`invalid_tools`·`invalid_text_format`·`unsupported_content`… | 请求体问题，`param` 指出字段 |
 | 400 | `invalid_request_error` / `max_output_tokens_too_large` | 单次输出上限 32768 |
 | 413 | `invalid_request_error` / `request_too_large` | 请求体超过 16 MiB |
-| 429 | `insufficient_quota` / `monthly_quota_exceeded` | 账号或令牌本月额度用完 |
+| 429 | `insufficient_quota` / `monthly_quota_exceeded`·`monthly_budget_exceeded` | 账号或令牌本月额度用完 / 组织本月模型费用预算用完 |
 | 502 | `server_error` / `upstream_unreachable`·`upstream_bad_response` | 所有上游线路失败 / 上游返回无法解析的响应 |
 | 上游状态 | 上游 error 的 type/code 尽量原样透传 | 上游 4xx/5xx；状态码保留，便于客户端区分 |
 
@@ -249,7 +249,7 @@ response.completed          # 完整 response 对象 + usage
 
 - 请求/响应不做 Responses 子集裁剪：web_search / 服务端工具、citations、refusal、title、image/file 内容块等以上游为准。
 - 不做 `max_output_tokens` 的 32768 网关单次上限与响应格式校验；上游自己会校验参数，错误按上游返回映射。
-- 请求体上限仍为 16 MiB；故障转移只在 DeepSeek 候选之间；月度额度、令牌额度、限流、审计与转换层共用同一套。
+- 请求体上限仍为 16 MiB；故障转移只在 DeepSeek 候选之间；月度额度、令牌额度、组织月度费用预算、限流、审计与转换层共用同一套。
 
 ## 与其它入口的关系
 

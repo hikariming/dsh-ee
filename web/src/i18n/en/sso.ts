@@ -248,7 +248,7 @@ export default {
     paramTool: "Minutes saved per tool call",
     paramKb: "Minutes saved per knowledge hit",
     paramCost: "Hourly labor cost (0 to skip the amount)",
-    paramBudget: "Monthly model budget (CNY; 0 = none)",
+    paramBudget: "Monthly model budget (CNY; 0 = none; blocks calls when exceeded)",
     saveParams: "Save parameters",
     paramsSaved: "Parameters saved",
   },

@@ -47,7 +47,7 @@ lang: zh-CN
 | 403 `permission_denied` / 「没有使用工作台的权限」 | 令牌缺 `models` 或 `/mcp` 入口需要的 `connections`，或账号没有对应权限点 | 补 scope 或找管理员开权限 |
 | 403 `model_not_allowed` / 404 `model_not_found` | 模型不在可用列表，或对外模型没有可用上游 | 先 `GET /v1/models` 看对外名；仍失败找管理员检查模型接入 |
 | 429 `rate_limit_exceeded`（`/v1`）/ JSON-RPC `-32000`（`/mcp`） | 该令牌的请求频率超过服务端限流（#129 合并后生效） | 按 `Retry-After` 秒数退避；用 `X-RateLimit-*` 提前降速 |
-| 429 `monthly_quota_exceeded` 等 | 账号或令牌的月度额度用完，或触发上游限流 | 退避重试；持续出现找管理员调额度 |
+| 429 `monthly_quota_exceeded` / `monthly_budget_exceeded` 等 | 账号或令牌的月度额度用完、组织月度模型费用预算用完，或触发上游限流 | 退避重试；持续出现找管理员调额度 / 预算 |
 | `/mcp` 返回 403 / 工具列表里没有某个工具 | 令牌缺 `connections`，或当前账号看不到该工具（可见范围由连接授权决定） | 补 scope；重新 `tools/list`；确认连接授权 |
 | `/mcp` JSON-RPC `-32602` / `-32601` / `-32700` | 工具名不可见、方法不支持、请求体不是合法 JSON-RPC | 只用已实现的方法；重新 `tools/list`；检查请求体 |
 | 写操作 `tools/call` 返回 `isError: true` + 确认链接（`_meta["dsh-ee/confirmation"]`） | 非 DSH 客户端调用了没标 `readOnly` 的工具，需要员工在网页确认 | 员工打开 `/confirm/<id>` 确认后，用**完全相同**的参数再调一次（10 分钟内有效，一次同意只能执行一次） |
