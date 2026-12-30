@@ -28,6 +28,10 @@ func templated(n *Node) (any, error) {
 		inputs, _ := v["inputs"].(map[string]any)
 		return inputs, nil
 	}
+	if isContainer(n) { // 这两部分每一轮再解析
+		delete(v, "body")
+		delete(v, "until")
+	}
 	return v, nil
 }
 
@@ -36,6 +40,18 @@ func configRefs(n *Node) []string {
 	if err != nil {
 		return nil
 	}
+	return refsIn(v)
+}
+
+func untilRefs(n *Node) []string {
+	var c struct {
+		Until any `json:"until"`
+	}
+	_ = json.Unmarshal(n.Config, &c)
+	return refsIn(c.Until)
+}
+
+func refsIn(v any) []string {
 	var refs []string
 	walkStrings(v, func(s string) (any, error) {
 		for _, m := range refPattern.FindAllStringSubmatch(s, -1) {

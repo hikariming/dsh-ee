@@ -13,7 +13,7 @@
 
 复用 dsh-ee 已有的登录、模型网关、额度、审计和云端运行时，不另起一套。
 
-**本期不做**：画布、流程定义的保存与发布、定时与 webhook 触发、循环与子流程、MCP 工具节点、Dify 导入、Python 代码节点（现有运行时镜像只有 Node.js）、流式输出。
+**还没做**：画布、流程定义的保存与发布、定时与 webhook 触发、MCP 工具节点、对话与流式输出、文件、Dify 导入。与 Dify 的逐项对照和顺序见 [workflow-parity.md](./workflow-parity.md)。
 
 ## 2. 结构
 
@@ -59,11 +59,39 @@ POST /api/workflow/runs
 规则：
 
 - 恰好一个 `start`、一个 `end`；有向无环；每个节点都能从 `start` 到达。
-- `if` 的出边必须写 `when: "true" | "false"`，其他节点的出边不能写。
 - **汇合**：所有入边都有结论后才判断；至少一条走到就执行，全部没走到就跳过，并继续向下传播。
 - **引用** `{{节点.字段}}` 只能指向上游节点。整个字符串就是一个引用时保留原类型，否则拼成文本。上游被跳过时取 `null`（拼文本时为空串）；字段不存在则报错。
+- **分支出口**写在 `when`：`if` 是 `true` / `false`，`switch` 是分支 id 或 `else`，`classify` 是分类 id，设了 `"on_error": "branch"` 的节点是 `success` / `error`。其他节点不能写。
+- **失败处理** `on_error`：不填时整个运行失败；`default` 改用 `default_output` 继续；`branch` 走错误分支，可引用 `{{节点.error_message}}`。先用完 `retry` 才算失败。
 - **代码不做模板替换。** `code.source` 原样执行，数据只能从 `inputs` 进，避免上游内容被当成代码执行。
 - 校验错误带节点和字段，例如 `{"node":"calc","field":"config.source","message":"不能为空"}`，供画布和迁移 Agent 使用。未知字段直接拒绝。
+
+### 3.1 节点
+
+| 类型 | 配置 | 输出 |
+|---|---|---|
+| `if` | `match`、`conditions` | `result` |
+| `switch` | `cases[{id, match, conditions}]`，走第一个成立的 | `case` |
+| `template` | `template`，只支持 `{{引用}}`，还不支持 Jinja2 的循环和过滤器 | `text` |
+| `aggregate` | `groups{名字: [候选值]}`，各取第一个非空的 | 每组一个字段 |
+| `list` | `items`、`filter`、`sort`、`limit` | `items`、`count`（截断前）、`first`、`last` |
+| `llm` | `model`、`system`、`prompt`、`max_tokens` | `text`、`finish_reason`、`usage` |
+| `classify` | `model`、`query`、`classes[{id, name}]`、`instruction` | `class_id`、`class_name` |
+| `extract` | `model`、`query`、`parameters`、`instruction` | 每个参数一个字段，类型核对过 |
+| `knowledge` | `query`、`kb_ids`、`mode`、`folder`、`limit` | `hits`、`text`、`count` |
+| `http` | `method`、`url`、`headers`、`query`、`body` 或 `form` | `status`、`headers`、`body`、`json` |
+| `code` | `language`、`source`、`inputs` | 返回的对象 |
+| `agent` | `prompt` | `summary`、`task_id` |
+| `iterate` | `items`、`body`、`output`、`parallel`、`on_item_error` | `items`、`count`、`failed` |
+| `loop` | `vars`、`max`、`until`、`body` | 各变量的终值、`count` |
+
+JavaScript 的 `source` 是函数体，参数是 `inputs`；Python 要定义 `main`，`inputs` 按关键字参数传入（与 Dify 的写法一致）。
+
+### 3.2 迭代与循环
+
+`body` 是一张完整的子图，有自己的 `start` 和 `end`，能引用外层的上游节点。迭代体里用 `{{iter.item}}`、`{{iter.index}}`；循环体里用 `{{loop.变量名}}`、`{{loop.index}}`，`end` 输出里与变量同名的字段成为下一轮的值，`until` 在每轮结束后判断。
+
+每一轮的每个节点都单独记录，名字形如 `each[2].grow[0].add`，所以崩溃后从所在的那一轮、那一步继续。容器设了 `retry` 时，重试只重跑失败的项。
 
 ## 4. 持久化与续跑
 
@@ -90,12 +118,15 @@ POST /api/workflow/runs
 
 | 节点 | 处理 | 理由 |
 |---|---|---|
-| `if` / `start` / `end` | 重算 | 纯计算 |
-| `llm` | 重新请求 | 没有业务副作用，代价是可能多计一次费用 |
+| `start` / `end` / `if` / `switch` / `template` / `aggregate` / `list` | 重算 | 纯计算 |
+| `knowledge`、`http` 的 GET / HEAD / OPTIONS | 重新请求 | 只读 |
+| `http` 的其他方法 | **等人处理** | 可能已经写进外部系统，重发会重复 |
+| `iterate` / `loop` | 接着跑 | 循环体的进度都在 |
+| `llm` / `classify` / `extract` | 重新请求 | 没有业务副作用，代价是可能多计一次费用 |
 | `code` | 重新执行 | 沙箱断网且用完即毁，影响不到外部 |
 | `agent` | **接上原任务** | 用固定幂等键找回 `runtime_tasks` 里那一条，不会再建一个 |
 
-**边界要说清楚：**引擎保证「结果已提交的节点不会重跑」，不保证外部动作恰好发生一次。节点可设 `"on_crash": "manual"`：崩溃后不自动重跑，节点记为 `unknown`，运行进入 `waiting`，由人选择重试、填结果或判失败。以后加入会写外部系统的节点（MCP 写工具、HTTP POST）时，默认就用这个策略。
+**边界要说清楚：**引擎保证「结果已提交的节点不会重跑」，不保证外部动作恰好发生一次。节点可设 `"on_crash": "manual"`：崩溃后不自动重跑，节点记为 `unknown`，运行进入 `waiting`，由人选择重试、填结果或判失败。会写外部系统的节点默认就用这个策略；对方能自己去重时，可以设 `"on_crash": "rerun"` 允许重发。
 
 Agent 任务本身由现有云端运行时调度，它的任务租约过期后会自己重跑（最多 2 次）。这类任务没有绑定机器人，按现有规则是只读的。
 
@@ -116,6 +147,9 @@ Agent 任务本身由现有云端运行时调度，它的任务租约过期后�
 
 - **llm**：签一张只能用这个模型的短期令牌，在进程内走完整的 `/v1/chat/completions` 处理链，模型权限、额度、故障转移和用量统计与员工自己调用一致。429 和 5xx 可重试，其他 4xx 不重试。
 - **code**：新建一次性沙箱，出站白名单为空，源码和输入写成文件，结果从文件读回，必须是 JSON 对象。
+- **classify / extract**：同样走网关，让模型只回 JSON，再核对分类和类型；不合格算失败，可重试。
+- **knowledge**：按提交者本人的权限检索，现有的字段级规则同样生效。目前是关键词检索，没有向量召回和重排。检索词超过 200 字时截断。
+- **http**：默认只能访问公网。拨号时按真实 IP 检查，DNS 改解析也绕不过；内网主机要由管理员写进 `DSH_EE_WORKFLOW_HTTP_HOSTS`，云元数据地址始终不行。不走系统代理，不跟随跨源重定向，响应最大 900 KiB、只支持文本。**请求头会随节点输入存进数据库，目前没有专门的密钥字段，不要写长期凭据。**
 - **agent**：提交一条云任务并轮询到终态。最长 5 分钟、摘要最长 2400 字、每位员工最多 5 条排队任务，都是现有限制；队列满时等待，不算失败。
 
 ## 6. 权限
@@ -135,7 +169,7 @@ Agent 任务本身由现有云端运行时调度，它的任务租约过期后�
 | `POST /api/workflow/runs/{id}/cancel` | 取消，同时取消它发起的云任务 |
 | `POST /api/workflow/runs/{id}/nodes/{node}/resolve` | 处理结果未知的节点：`{action: retry\|complete\|fail, output?}` |
 
-上限：spec 256 KiB、100 个节点、输入 1 MiB、单节点输出 1 MiB、单次运行并行 4 个节点、每个实例同时推进 8 次运行、每人最多 20 个未结束的运行。等待 Agent 任务的运行也占名额。
+上限：spec 256 KiB、100 个节点（含循环体）、嵌套 3 层、迭代 500 项、循环 100 轮、输入 1 MiB、单节点输出 1 MiB、单次运行并行 4 个节点、每个实例同时推进 8 次运行、每人最多 20 个未结束的运行。等待 Agent 任务的运行也占名额。
 
 ## 8. 验收
 

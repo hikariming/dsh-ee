@@ -2,10 +2,12 @@ package workflow
 
 import (
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
+	"maps"
 	"runtime/debug"
 	"strings"
 	"sync"
@@ -41,6 +43,9 @@ type Task struct {
 
 // TaskKey 是一次尝试的固定标识，用作外部任务的幂等键。
 func TaskKey(runID int64, nodeID string, attempt int) string {
+	if len(nodeID) > 64 { // 循环体里的节点名可能超过幂等键的长度上限
+		nodeID = fmt.Sprintf("%x", sha256.Sum256([]byte(nodeID)))
+	}
 	return fmt.Sprintf("workflow:%d:%s:%d", runID, nodeID, attempt)
 }
 
@@ -208,19 +213,29 @@ func (e *Engine) persist(fn func(context.Context) error) error {
 }
 
 type result struct {
+	n      *Node
 	node   *store.WorkflowNode
 	output any
 	// err 是节点自己的失败；fatal 是状态没能写进数据库。
 	err, fatal error
+	// waiting 表示容器里有节点在等人处理。
+	waiting bool
 }
 
-// execution 是一次领取期间的内存状态，只由 drive 所在的 goroutine 读写。
+// execution 推进一张图：最外层的流程，或容器的一轮。只由 walk 所在的 goroutine 读写。
 type execution struct {
-	engine   *Engine
-	run      *store.WorkflowRun
-	ctx      context.Context
-	cancel   context.CancelCauseFunc
-	spec     *Spec
+	engine *Engine
+	run    *store.WorkflowRun
+	ctx    context.Context
+	cancel context.CancelCauseFunc
+	spec   *Spec
+	inputs json.RawMessage
+	// prefix 加上节点 id 就是数据库里的节点名；最外层为空，容器里形如 each[2].
+	prefix  string
+	journal *journal
+	// retry 表示外层容器在重试：上次失败的节点重新执行，成功的不重跑。
+	retry    bool
+	waiting  bool
 	incoming map[string][]Edge
 	state    map[string]*store.WorkflowNode
 	outputs  map[string]any
@@ -228,50 +243,64 @@ type execution struct {
 	results  chan result
 }
 
-// drive 推进到结束或挂起。返回错误表示这次没有推进到底，状态仍以数据库为准。
+// drive 推进整个运行到结束或挂起。返回错误表示这次没有推进到底，状态仍以数据库为准。
 func (x *execution) drive() error {
 	spec, err := Parse(x.run.Spec)
 	if err != nil {
 		return x.finish(store.WorkflowFailed, nil, "流程定义无效："+err.Error())
 	}
-	x.spec = spec
-	x.incoming, x.state = map[string][]Edge{}, map[string]*store.WorkflowNode{}
-	x.outputs, x.inflight = map[string]any{}, map[string]bool{}
-	for _, edge := range spec.Edges {
-		x.incoming[edge.To] = append(x.incoming[edge.To], edge)
-	}
-	defer x.drain()
 	saved, err := x.engine.Store.WorkflowNodes(x.ctx, x.run.ID)
 	if err != nil {
 		return err
 	}
-	for i := range saved {
-		x.state[saved[i].NodeID] = &saved[i]
+	x.spec, x.inputs, x.outputs = spec, x.run.Inputs, map[string]any{}
+	x.journal = &journal{nodes: make(map[string]store.WorkflowNode, len(saved))}
+	for _, n := range saved {
+		x.journal.nodes[n.NodeID] = n
 	}
-	for i := range spec.Nodes {
-		if err := x.recover(&spec.Nodes[i]); err != nil {
-			return err
+	o, err := x.walk()
+	if err != nil {
+		return err
+	}
+	return x.finish(o.status, o.output, o.message)
+}
+
+func (x *execution) walk() (*outcome, error) {
+	x.incoming, x.state, x.inflight = map[string][]Edge{}, map[string]*store.WorkflowNode{}, map[string]bool{}
+	for _, edge := range x.spec.Edges {
+		x.incoming[edge.To] = append(x.incoming[edge.To], edge)
+	}
+	defer x.drain()
+	for i := range x.spec.Nodes {
+		n := &x.spec.Nodes[i]
+		if st := x.journal.get(x.prefix + n.ID); st != nil {
+			x.state[n.ID] = st
+		}
+	}
+	for i := range x.spec.Nodes {
+		if err := x.recover(&x.spec.Nodes[i]); err != nil {
+			return nil, err
 		}
 	}
 	for {
-		if n := x.failedNode(); n != nil {
+		if st := x.failedNode(); st != nil {
 			x.cancel(ErrAborted)
 			x.drain()
-			return x.finish(store.WorkflowFailed, nil, fmt.Sprintf("节点 %s 失败：%s", n.NodeID, n.Error))
+			return &outcome{status: store.WorkflowFailed, message: fmt.Sprintf("节点 %s 失败：%s", st.NodeID, st.Error)}, nil
 		}
 		if err := x.schedule(); err != nil {
-			return err
+			return nil, err
 		}
 		if len(x.inflight) == 0 {
-			return x.settle()
+			return x.settle(), nil
 		}
 		select {
 		case <-x.ctx.Done():
-			return context.Cause(x.ctx)
+			return nil, context.Cause(x.ctx)
 		case r := <-x.results:
-			delete(x.inflight, r.node.NodeID)
+			delete(x.inflight, r.n.ID)
 			if err := x.complete(r); err != nil {
-				return err
+				return nil, err
 			}
 		}
 	}
@@ -285,8 +314,8 @@ func (x *execution) drain() {
 	x.cancel(nil) // 已经有原因时不会覆盖
 	for len(x.inflight) > 0 {
 		r := <-x.results
-		delete(x.inflight, r.node.NodeID)
-		if r.err == nil && r.fatal == nil {
+		delete(x.inflight, r.n.ID)
+		if r.err == nil && r.fatal == nil && !r.waiting {
 			_ = x.complete(r)
 		}
 	}
@@ -298,13 +327,20 @@ func (x *execution) recover(n *Node) error {
 	if st == nil {
 		return nil
 	}
+	if x.retry && (st.Status == store.WorkflowFailed || st.Status == store.WorkflowRunning && n.Type == TypeAgent) {
+		// 上次失败时，在跑的云任务已经一起取消，接不上了。
+		st.Status = store.WorkflowPending
+	}
 	switch st.Status {
 	case store.WorkflowSucceeded:
-		return x.remember(st)
+		return x.remember(n, st)
 	case store.WorkflowSkipped:
 		x.outputs[n.ID] = nil
 	case store.WorkflowRunning:
-		replay := replayOf(n, x.engine.Executors[n.Type].Replay())
+		replay := ReplayAttach // 容器：循环体的进度都在，接着跑
+		if !isContainer(n) {
+			replay = replayOf(n, x.engine.Executors[n.Type].Replay())
+		}
 		switch {
 		case replay == ReplayManual:
 			st.Status, st.Error = store.WorkflowUnknown, "执行中服务中断，结果未知，需要人工处理"
@@ -343,7 +379,7 @@ func (x *execution) schedule() error {
 			switch {
 			case !decided:
 			case !reached:
-				st := &store.WorkflowNode{NodeID: n.ID, Status: store.WorkflowSkipped}
+				st := &store.WorkflowNode{NodeID: x.prefix + n.ID, Status: store.WorkflowSkipped}
 				if err := x.save(st); err != nil {
 					return err
 				}
@@ -351,7 +387,7 @@ func (x *execution) schedule() error {
 				changed = true
 			case len(x.inflight) < maxParallel:
 				if st == nil {
-					st = &store.WorkflowNode{NodeID: n.ID}
+					st = &store.WorkflowNode{NodeID: x.prefix + n.ID}
 					x.state[n.ID] = st
 				}
 				x.start(n, st, 0)
@@ -392,7 +428,7 @@ func (x *execution) start(n *Node, st *store.WorkflowNode, delay time.Duration) 
 	} else {
 		next.Status, next.Attempt, next.Output, next.Error = store.WorkflowRunning, next.Attempt+1, nil, ""
 		if n.Type == TypeStart {
-			config = x.run.Inputs
+			config = x.inputs
 		} else if config, err = resolveConfig(n, x.outputs); err == nil && len(config) > 2*MaxDataBytes {
 			err = errors.New("引用展开后的输入超过 2 MiB")
 		}
@@ -401,8 +437,12 @@ func (x *execution) start(n *Node, st *store.WorkflowNode, delay time.Duration) 
 		}
 	}
 	attached := st.Status == store.WorkflowRunning
+	var scope map[string]any
+	if isContainer(n) {
+		scope = maps.Clone(x.outputs)
+	}
 	go func() {
-		r := result{node: &next}
+		r := result{n: n, node: &next}
 		defer func() { x.results <- r }()
 		if !sleep(x.ctx, delay) {
 			r.fatal = context.Cause(x.ctx)
@@ -417,7 +457,15 @@ func (x *execution) start(n *Node, st *store.WorkflowNode, delay time.Duration) 
 			r.err = Permanent(err)
 			return
 		}
-		r.output, r.err = x.execute(n, &next, config)
+		if !isContainer(n) {
+			r.output, r.err = x.execute(n, &next, config)
+			return
+		}
+		r.output, r.waiting, r.err = x.container(n, &next, config, scope)
+		var stopped roundError
+		if errors.As(r.err, &stopped) {
+			r.err, r.fatal = nil, stopped.error
+		}
 	}()
 }
 
@@ -433,8 +481,8 @@ func (x *execution) execute(n *Node, st *store.WorkflowNode, config json.RawMess
 		seconds = MaxTimeout
 	}
 	task := Task{
-		RunID: x.run.ID, OwnerID: x.run.OwnerID, NodeID: n.ID, Attempt: st.Attempt, Config: config,
-		Key: TaskKey(x.run.ID, n.ID, st.Attempt), Timeout: time.Duration(seconds) * time.Second,
+		RunID: x.run.ID, OwnerID: x.run.OwnerID, NodeID: st.NodeID, Attempt: st.Attempt, Config: config,
+		Key: TaskKey(x.run.ID, st.NodeID, st.Attempt), Timeout: time.Duration(seconds) * time.Second,
 	}
 	ex := x.engine.Executors[n.Type]
 	ctx := x.ctx
@@ -455,7 +503,11 @@ func (x *execution) complete(r result) error {
 	if r.fatal != nil {
 		return r.fatal
 	}
-	st := r.node
+	n, st := r.n, r.node
+	if r.waiting {
+		x.waiting, x.state[n.ID] = true, st
+		return nil
+	}
 	if r.err == nil {
 		output, err := encodeOutput(r.output)
 		if err == nil {
@@ -463,8 +515,8 @@ func (x *execution) complete(r result) error {
 			if err := x.save(st); err != nil {
 				return err
 			}
-			x.state[st.NodeID] = st
-			return x.remember(st)
+			x.state[n.ID] = st
+			return x.remember(n, st)
 		}
 		r.err = Permanent(err)
 	}
@@ -472,7 +524,6 @@ func (x *execution) complete(r result) error {
 		// 是停机或接管打断了它，不是节点自己失败：保持 running，由接手的一方判断。
 		return context.Cause(x.ctx)
 	}
-	n := x.node(st.NodeID)
 	var permanent permanentError
 	if errors.As(r.err, &permanent) || st.Attempt > n.Retry {
 		return x.fail(n, st, r.err.Error())
@@ -481,7 +532,7 @@ func (x *execution) complete(r result) error {
 	if err := x.save(st); err != nil {
 		return err
 	}
-	x.state[st.NodeID] = st
+	x.state[n.ID] = st
 	x.start(n, st, x.engine.Backoff(st.Attempt))
 	return nil
 }
@@ -502,30 +553,33 @@ func (x *execution) fail(n *Node, st *store.WorkflowNode, message string) error 
 	if err := x.save(st); err != nil {
 		return err
 	}
-	x.state[st.NodeID] = st
+	x.state[n.ID] = st
 	if st.Status == store.WorkflowSucceeded {
-		return x.remember(st)
+		return x.remember(n, st)
 	}
 	return nil
 }
 
-// settle 在没有节点可跑时给运行定状态。
-func (x *execution) settle() error {
-	end := ""
+// settle 在没有节点可跑时下结论。
+func (x *execution) settle() *outcome {
+	if x.waiting {
+		return &outcome{status: store.WorkflowWaiting}
+	}
+	var end *store.WorkflowNode
 	for i := range x.spec.Nodes {
 		n := &x.spec.Nodes[i]
-		if st := x.state[n.ID]; st != nil && st.Status == store.WorkflowUnknown {
-			return x.finish(store.WorkflowWaiting, nil, "")
+		st := x.state[n.ID]
+		if st != nil && st.Status == store.WorkflowUnknown {
+			return &outcome{status: store.WorkflowWaiting}
 		}
 		if n.Type == TypeEnd {
-			end = n.ID
+			end = st
 		}
 	}
-	st := x.state[end]
-	if st == nil || st.Status != store.WorkflowSucceeded && st.Status != store.WorkflowSkipped {
-		return x.finish(store.WorkflowFailed, nil, "内部错误：流程没有走到 end 节点")
+	if end == nil || end.Status != store.WorkflowSucceeded && end.Status != store.WorkflowSkipped {
+		return &outcome{status: store.WorkflowFailed, message: "内部错误：流程没有走到 end 节点"}
 	}
-	return x.finish(store.WorkflowSucceeded, st.Output, "")
+	return &outcome{status: store.WorkflowSucceeded, output: end.Output}
 }
 
 func (x *execution) node(id string) *Node {
@@ -537,20 +591,33 @@ func (x *execution) node(id string) *Node {
 	return nil
 }
 
-func (x *execution) remember(st *store.WorkflowNode) error {
-	var v map[string]any
-	if err := decodeStrict(st.Output, &v); err != nil {
+func (x *execution) remember(n *Node, st *store.WorkflowNode) error {
+	v, err := decodeOutput(st.Output)
+	if err != nil {
 		return fmt.Errorf("读取节点 %s 的输出: %w", st.NodeID, err)
 	}
-	x.outputs[st.NodeID] = v
-	if st.Error != "" && x.node(st.NodeID).OnError == OnErrorBranch {
-		x.outputs[st.NodeID] = failedOutput(v)
+	x.outputs[n.ID] = v
+	if st.Error != "" && n.OnError == OnErrorBranch {
+		x.outputs[n.ID] = failedOutput(v)
 	}
 	return nil
 }
 
+// decodeOutput 读回节点输出；没有输出（end 被跳过）时是空对象。
+func decodeOutput(raw json.RawMessage) (map[string]any, error) {
+	v := map[string]any{}
+	if len(raw) == 0 {
+		return v, nil
+	}
+	return v, decodeStrict(raw, &v)
+}
+
 func (x *execution) save(st *store.WorkflowNode) error {
-	return x.engine.persist(func(ctx context.Context) error { return x.engine.Store.SaveWorkflowNode(ctx, x.run, st) })
+	err := x.engine.persist(func(ctx context.Context) error { return x.engine.Store.SaveWorkflowNode(ctx, x.run, st) })
+	if err == nil {
+		x.journal.put(st)
+	}
+	return err
 }
 
 func (x *execution) finish(status string, outputs json.RawMessage, message string) error {

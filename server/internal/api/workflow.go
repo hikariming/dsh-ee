@@ -62,11 +62,11 @@ func (s *Server) handleWorkflowSubmit(w http.ResponseWriter, r *http.Request) {
 	}
 	if err == nil && s.opts.Runtime.Provider == nil {
 		var problems workflow.ValidationError
-		for _, n := range spec.Nodes {
+		spec.Each(func(n *workflow.Node) {
 			if n.Type == workflow.TypeCode || n.Type == workflow.TypeAgent {
 				problems = append(problems, workflow.Problem{Node: n.ID, Field: "type", Message: "需要先启用云端运行时"})
 			}
-		}
+		})
 		if problems != nil {
 			err = problems
 		}

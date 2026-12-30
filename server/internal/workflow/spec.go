@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -142,7 +143,7 @@ func Parse(raw []byte) (*Spec, error) {
 	if err := decodeStrict(raw, &s); err != nil {
 		return nil, ValidationError{{Field: "spec", Message: err.Error()}}
 	}
-	v := &validator{spec: &s, nodes: map[string]*Node{}}
+	v := &validator{spec: &s, nodes: map[string]bool{}}
 	v.run()
 	if len(v.problems) > 0 {
 		return nil, v.problems
@@ -169,7 +170,8 @@ func decodeStrict(raw []byte, dst any) error {
 
 type validator struct {
 	spec     *Spec
-	nodes    map[string]*Node
+	nodes    map[string]bool
+	total    int
 	problems ValidationError
 }
 
@@ -181,38 +183,43 @@ func (v *validator) run() {
 	if v.spec.Version != SpecVersion {
 		v.add("", "version", "只支持版本 %d", SpecVersion)
 	}
-	if len(v.spec.Nodes) > MaxNodes {
-		v.add("", "nodes", "最多 %d 个节点", MaxNodes)
-		return
-	}
-	count := map[string]int{}
-	for i := range v.spec.Nodes {
-		n := &v.spec.Nodes[i]
-		if !nodeID.MatchString(n.ID) {
-			v.add(n.ID, "id", "第 %d 个节点的 id 无效：以字母开头，只含字母、数字、下划线和连字符，最长 64", i+1)
-			continue
-		}
-		if v.nodes[n.ID] != nil {
-			v.add(n.ID, "id", "id 重复")
-			continue
-		}
-		v.nodes[n.ID] = n
-		count[n.Type]++
-		v.node(n)
-	}
-	for _, typ := range []string{TypeStart, TypeEnd} {
-		if count[typ] != 1 {
-			v.add("", "nodes", "必须恰好有一个 %s 节点，现在有 %d 个", typ, count[typ])
-		}
-	}
-	v.edges()
+	v.collect(v.spec.Nodes, v.spec.Edges, "", "", 0)
 	if len(v.problems) > 0 {
 		return // 图不完整时，后面的检查只会产生误导
 	}
-	v.graph()
+	v.graph(v.spec.Nodes, v.spec.Edges, nil)
 }
 
-func (v *validator) node(n *Node) {
+// collect 检查一张图里的节点和连线；owner 是循环体所属的容器，最外层为空。
+func (v *validator) collect(nodes []Node, edges []Edge, owner, path string, depth int) {
+	if v.total += len(nodes); v.total > MaxNodes {
+		v.add("", "nodes", "最多 %d 个节点（含循环体）", MaxNodes)
+		return
+	}
+	count, local := map[string]int{}, map[string]*Node{}
+	for i := range nodes {
+		n := &nodes[i]
+		if !nodeID.MatchString(n.ID) || n.ID == refIter || n.ID == refLoop {
+			v.add(n.ID, "id", "第 %d 个节点的 id 无效：以字母开头，只含字母、数字、下划线和连字符，最长 64，且不能是 iter 或 loop", i+1)
+			continue
+		}
+		if v.nodes[n.ID] {
+			v.add(n.ID, "id", "id 重复（循环体内外也不能重名）")
+			continue
+		}
+		v.nodes[n.ID], local[n.ID] = true, n
+		count[n.Type]++
+		v.node(n, depth)
+	}
+	for _, typ := range []string{TypeStart, TypeEnd} {
+		if count[typ] != 1 {
+			v.add(owner, path+"nodes", "必须恰好有一个 %s 节点，现在有 %d 个", typ, count[typ])
+		}
+	}
+	v.edges(edges, local, owner, path)
+}
+
+func (v *validator) node(n *Node, depth int) {
 	if n.Retry < 0 || n.Retry > maxRetry {
 		v.add(n.ID, "retry", "要在 0–%d 之间", maxRetry)
 	}
@@ -276,20 +283,26 @@ func (v *validator) node(n *Node) {
 		if !config(&c) {
 			return
 		}
-		if c.Match != "all" && c.Match != "any" {
-			v.add(n.ID, "config.match", "只能是 all 或 any")
-		}
-		if len(c.Conditions) == 0 {
-			v.add(n.ID, "config.conditions", "至少要有一个条件")
-		}
-		for i, cond := range c.Conditions {
-			if !slices.Contains(operators, cond.Op) {
-				v.add(n.ID, fmt.Sprintf("config.conditions[%d].op", i), "只能是 %s", strings.Join(operators, " / "))
-			}
-		}
+		v.condition(n.ID, "config", c)
+	case TypeIterate, TypeLoop:
+		v.containerConfig(n, config, depth)
 	default:
 		if !v.nodeConfig(n, config, text) {
 			v.add(n.ID, "type", "不支持的节点类型 %q", n.Type)
+		}
+	}
+}
+
+func (v *validator) condition(node, field string, c IfConfig) {
+	if c.Match != "all" && c.Match != "any" {
+		v.add(node, field+".match", "只能是 all 或 any")
+	}
+	if len(c.Conditions) == 0 {
+		v.add(node, field+".conditions", "至少要有一个条件")
+	}
+	for i, cond := range c.Conditions {
+		if !slices.Contains(operators, cond.Op) {
+			v.add(node, fmt.Sprintf("%s.conditions[%d].op", field, i), "只能是 %s", strings.Join(operators, " / "))
 		}
 	}
 }
@@ -317,49 +330,49 @@ func (v *validator) onError(n *Node) {
 	}
 }
 
-func (v *validator) edges() {
+func (v *validator) edges(edges []Edge, nodes map[string]*Node, owner, path string) {
 	seen := map[Edge]bool{}
-	for i, e := range v.spec.Edges {
-		field := fmt.Sprintf("edges[%d]", i)
-		from, to := v.nodes[e.From], v.nodes[e.To]
+	for i, e := range edges {
+		field := fmt.Sprintf("%sedges[%d]", path, i)
+		from, to := nodes[e.From], nodes[e.To]
 		if from == nil {
-			v.add("", field+".from", "节点 %q 不存在", e.From)
+			v.add(owner, field+".from", "节点 %q 不存在", e.From)
 		}
 		if to == nil {
-			v.add("", field+".to", "节点 %q 不存在", e.To)
+			v.add(owner, field+".to", "节点 %q 不存在", e.To)
 		}
 		if seen[e] {
-			v.add("", field, "连线重复")
+			v.add(owner, field, "连线重复")
 		}
 		seen[e] = true
 		if from == nil || to == nil {
 			continue
 		}
 		if allowed := handles(from); allowed == nil && e.When != "" {
-			v.add("", field+".when", "节点 %s 没有分支，不能写 when", from.ID)
+			v.add(owner, field+".when", "节点 %s 没有分支，不能写 when", from.ID)
 		} else if allowed != nil && !slices.Contains(allowed, e.When) {
-			v.add("", field+".when", "必须是 %s", strings.Join(allowed, " / "))
+			v.add(owner, field+".when", "必须是 %s", strings.Join(allowed, " / "))
 		}
 		if from.Type == TypeEnd {
-			v.add("", field+".from", "end 节点不能有出边")
+			v.add(owner, field+".from", "end 节点不能有出边")
 		}
 		if to.Type == TypeStart {
-			v.add("", field+".to", "start 节点不能有入边")
+			v.add(owner, field+".to", "start 节点不能有入边")
 		}
 	}
 }
 
-// graph 检查成环、可达和引用。沿拓扑序累积每个节点的上游集合。
-func (v *validator) graph() {
+// graph 检查成环、可达和引用。沿拓扑序累积每个节点的上游集合；outer 是循环体能引用的外层节点。
+func (v *validator) graph(nodes []Node, edges []Edge, outer map[string]bool) {
 	indegree := map[string]int{}
 	next := map[string][]string{}
-	for _, e := range v.spec.Edges {
+	for _, e := range edges {
 		indegree[e.To]++
 		next[e.From] = append(next[e.From], e.To)
 	}
 	upstream := map[string]map[string]bool{}
 	var queue []string
-	for _, n := range v.spec.Nodes {
+	for _, n := range nodes {
 		upstream[n.ID] = map[string]bool{}
 		if indegree[n.ID] == 0 {
 			queue = append(queue, n.ID)
@@ -382,19 +395,38 @@ func (v *validator) graph() {
 			}
 		}
 	}
-	if visited != len(v.spec.Nodes) {
+	if visited != len(nodes) {
 		v.add("", "edges", "流程里有环")
 		return
 	}
-	for _, n := range v.spec.Nodes {
-		for _, ref := range configRefs(&n) {
-			id, _, hasField := strings.Cut(ref, ".")
-			switch {
-			case !hasField:
-				v.add(n.ID, "config", "引用 {{%s}} 要写成 {{节点.字段}}", ref)
-			case !upstream[n.ID][id]:
-				v.add(n.ID, "config", "引用 {{%s}} 指向的不是上游节点", ref)
-			}
+	for i := range nodes {
+		n := &nodes[i]
+		visible := maps.Clone(upstream[n.ID])
+		maps.Copy(visible, outer)
+		v.refs(n.ID, configRefs(n), visible)
+		b := body(n)
+		if b == nil {
+			continue
+		}
+		inner := maps.Clone(visible)
+		if n.Type == TypeIterate {
+			inner[refIter] = true
+		} else {
+			inner[refLoop] = true
+			v.refs(n.ID, untilRefs(n), inner)
+		}
+		v.graph(b.Nodes, b.Edges, inner)
+	}
+}
+
+func (v *validator) refs(node string, refs []string, visible map[string]bool) {
+	for _, ref := range refs {
+		id, _, hasField := strings.Cut(ref, ".")
+		switch {
+		case !hasField:
+			v.add(node, "config", "引用 {{%s}} 要写成 {{节点.字段}}", ref)
+		case !visible[id]:
+			v.add(node, "config", "引用 {{%s}} 指向的不是上游节点", ref)
 		}
 	}
 }
