@@ -48,6 +48,8 @@ type Options struct {
 	// 内容寻址 blob 的对象存储后端；为空时用 DataDir/blobs 本地存储。
 	Blobs   *registry.Blobs
 	Runtime runtime.Settings
+	// AI 工作流引擎（docs/workflow-engine.md），默认关闭。
+	Workflow bool
 	// 对外地址，用于生成 tarball 下载地址；为空时按请求推断。
 	PublicURL string
 	// 浏览器内第三方 Harness 直连 /v1 与 /mcp 的跨域白名单，逗号分隔的完整 origin
@@ -193,6 +195,8 @@ type Server struct {
 	dingTalkAPIClient  *dingtalk.Client
 
 	initAdmin initAdminState
+	// workflowsDone 在工作流引擎停稳后关闭，见 WaitWorkflows。
+	workflowsDone chan struct{}
 	// teamComputer 判断一轮云任务是不是团队对话的轮次、该用哪个团队（部门）的电脑（见 runtime_computer.go 的
 	// cloudTaskComputer）。为 nil 时没有团队电脑：团队共享（#320）合进来后由它接上。测试里直接赋值。
 	teamComputer func(ctx context.Context, task *store.RuntimeTask) (department string, botID int64, err error)
@@ -339,7 +343,7 @@ func New(st *store.Store, box *secret.Box, opts Options, log *slog.Logger) *Serv
 	}
 	up = tracing.WrapClient(up)
 	opts.OIDCClient = tracing.WrapClient(opts.OIDCClient)
-	s := &Server{store: st, box: box, opts: opts, log: log, leases: opts.BackgroundLeases, limiter: newLoginLimiter(), mfaLimiter: newLoginLimiter(), deviceCodeRate: newIPRate(deviceCodePerMinute), deviceTokenRate: newIPRate(deviceTokenPerMinute), trustedProxies: opts.TrustedProxies, upstream: up, connectKick: make(chan struct{}, 1), elevationKick: make(chan struct{}, 1), streamsDone: make(chan struct{})}
+	s := &Server{store: st, box: box, opts: opts, log: log, leases: opts.BackgroundLeases, limiter: newLoginLimiter(), mfaLimiter: newLoginLimiter(), deviceCodeRate: newIPRate(deviceCodePerMinute), deviceTokenRate: newIPRate(deviceTokenPerMinute), trustedProxies: opts.TrustedProxies, upstream: up, connectKick: make(chan struct{}, 1), elevationKick: make(chan struct{}, 1), streamsDone: make(chan struct{}), workflowsDone: make(chan struct{})}
 	s.teamComputer = s.runtimeTeamComputer
 	if opts.RateLimitPerMinute > 0 {
 		s.tokenRate = newTokenRate(opts.RateLimitPerMinute, opts.RateLimitWindow)
@@ -723,6 +727,9 @@ func (s *Server) RunBackground(ctx context.Context) {
 		go s.runCloudWorker(ctx)
 		go s.runCloudScheduler(ctx)
 		go s.runCloudComputerReaper(ctx)
+	}
+	if s.workflowEnabled() {
+		go s.runWorkflows(ctx)
 	}
 	go s.runLDAPSync(ctx)
 	go s.runFeishuSync(ctx)

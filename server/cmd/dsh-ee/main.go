@@ -218,6 +218,7 @@ func run(log *slog.Logger) error {
 		DataDir:        cfg.DataDir,
 		Blobs:          s3Blobs,
 		Runtime:        cfg.Runtime,
+		Workflow:       cfg.Workflow,
 		PublicURL:      cfg.PublicURL,
 		TrustedProxies: cfg.TrustedProxies,
 		CORSOrigins:    cfg.CORSOrigins,
@@ -337,7 +338,9 @@ func run(log *slog.Logger) error {
 		log.Info("正在关闭")
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		return httpSrv.Shutdown(shutdownCtx)
+		err := httpSrv.Shutdown(shutdownCtx)
+		srv.WaitWorkflows(shutdownCtx)
+		return err
 	}
 	return nil
 }

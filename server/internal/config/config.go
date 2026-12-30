@@ -118,6 +118,8 @@ type Config struct {
 	S3AccessKey string
 	S3SecretKey string
 	Runtime     runtime.Settings
+	// AI 工作流引擎（docs/workflow-engine.md），默认关闭。DSH_EE_WORKFLOW。
+	Workflow bool
 	// 对外访问地址（如 https://dsh.acme.internal），用于生成 tarball 下载地址；
 	// 为空时按请求的 Host / X-Forwarded-* 推断。
 	PublicURL string
@@ -651,6 +653,13 @@ func Load() (*Config, error) {
 		return nil, err
 	}
 	c.Runtime = runtimeSettings
+	switch v := strings.TrimSpace(os.Getenv("DSH_EE_WORKFLOW")); v {
+	case "", "off":
+	case "on":
+		c.Workflow = true
+	default:
+		return nil, fmt.Errorf("DSH_EE_WORKFLOW 只能是 on 或 off，现在是 %q", v)
+	}
 	return c, nil
 }
 

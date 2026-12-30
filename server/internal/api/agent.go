@@ -78,6 +78,10 @@ func (sp *agentSpec) key() string { return sp.Tool + "." + sp.Action }
 
 // agentExcluded 是永久不开放给 Agent 的路由，必须写清原因。
 var agentExcluded = map[string]string{
+	"POST /api/workflow/runs":                            "工作流只能由员工显式提交",
+	"GET /api/workflow/runs/{id}":                        "工作流运行只供员工查看",
+	"POST /api/workflow/runs/{id}/cancel":                "工作流取消只能由员工显式操作",
+	"POST /api/workflow/runs/{id}/nodes/{node}/resolve":  "结果未知的节点必须由人判断",
 	"POST /api/runtime/tasks":                            "云任务只能由员工显式提交",
 	"GET /api/runtime/tasks":                             "云任务记录只供员工查看",
 	"GET /api/runtime/tasks/{id}":                        "云任务状态只供员工查看",
