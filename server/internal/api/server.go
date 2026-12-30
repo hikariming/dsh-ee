@@ -50,6 +50,8 @@ type Options struct {
 	Runtime runtime.Settings
 	// AI 工作流引擎（docs/workflow-engine.md），默认关闭。
 	Workflow bool
+	// WorkflowHTTPHosts 是工作流 HTTP 节点可以访问的内网主机（host 或 host:port）；公网地址不受限。
+	WorkflowHTTPHosts []string
 	// 对外地址，用于生成 tarball 下载地址；为空时按请求推断。
 	PublicURL string
 	// 浏览器内第三方 Harness 直连 /v1 与 /mcp 的跨域白名单，逗号分隔的完整 origin

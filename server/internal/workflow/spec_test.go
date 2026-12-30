@@ -24,7 +24,7 @@ func TestParseReportsEveryProblem(t *testing.T) {
 		{"空源码与错误运算符", `"source":"return {v: '{{not.a.ref}}'}"`, `"source":" "`, []string{"calc.config.source"}},
 		{"运算符", `"op":"gt"`, `"op":">"`, []string{"check.config.conditions[0].op"}},
 		{"未知字段", `"match":"all"`, `"match":"all","mode":1`, []string{"check.config"}},
-		{"未知类型", `"type":"code"`, `"type":"http"`, []string{"calc.type"}},
+		{"未知类型", `"type":"code"`, `"type":"nope"`, []string{"calc.type"}},
 		{"缺 when", `"to":"calc","when":"true"`, `"to":"calc"`, []string{".edges[1].when"}},
 		{"多余 when", `{"from":"calc","to":"end"}`, `{"from":"calc","to":"end","when":"true"}`, []string{".edges[3].when"}},
 		{"节点不存在", `{"from":"calc","to":"end"}`, `{"from":"calc","to":"nope"}`, []string{".edges[3].to"}},

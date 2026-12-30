@@ -149,13 +149,23 @@ func newWorkflowFixture(t *testing.T) *workflowFixture {
 	must(err)
 
 	upstream := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		_, _ = io.Copy(io.Discard, r.Body)
+		body, _ := io.ReadAll(r.Body)
 		f.llmCalls.Add(1)
 		if f.onLLM != nil {
 			f.onLLM(r)
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_, _ = io.WriteString(w, `{"choices":[{"message":{"content":"模型回答"},"finish_reason":"stop"}],"usage":{"prompt_tokens":3,"completion_tokens":2,"total_tokens":5}}`)
+		content := "模型回答"
+		switch {
+		case bytes.Contains(body, []byte("文本分类器")):
+			content = "```json\n{\"class_id\": \"refund\"}\n```"
+		case bytes.Contains(body, []byte("参数提取器")):
+			content = `{"city":"杭州","days":3,"extra":"没声明的参数"}`
+		}
+		writeJSON(w, http.StatusOK, map[string]any{
+			"choices": []any{map[string]any{"message": map[string]any{"content": content}, "finish_reason": "stop"}},
+			"usage":   map[string]any{"prompt_tokens": 3, "completion_tokens": 2, "total_tokens": 5},
+		})
 	}))
 	t.Cleanup(upstream.Close)
 	f.box, err = secret.NewBox(workflowTestKey)
@@ -230,13 +240,15 @@ func TestWorkflowSurvivesKill(t *testing.T) {
 		after  = "after"  // 结果已提交，还没推进下一步
 	)
 	for _, phase := range []string{during, before, after} {
-		t.Run(phase, func(t *testing.T) {
-			f := newWorkflowFixture(t)
-			t.Parallel()
-			for _, node := range []string{"start", "llm", "check", "code", "agent", "end"} {
-				f.killAt(t, node, phase)
-			}
-		})
+		for _, nodes := range [][]string{{"start", "llm", "check"}, {"code", "agent", "end"}} {
+			t.Run(phase+"/"+nodes[0], func(t *testing.T) {
+				f := newWorkflowFixture(t)
+				t.Parallel()
+				for _, node := range nodes {
+					f.killAt(t, node, phase)
+				}
+			})
+		}
 	}
 }
 

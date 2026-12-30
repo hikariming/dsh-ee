@@ -107,19 +107,25 @@ func expand(s string, outputs map[string]any) (any, error) {
 			failed = err
 			return ""
 		}
-		switch v := v.(type) {
-		case nil:
-			return ""
-		case string:
-			return v
-		}
-		b, err := json.Marshal(v)
+		s, err := Text(v)
 		if err != nil {
 			failed = err
 		}
-		return string(b)
+		return s
 	})
 	return text, failed
+}
+
+// Text 把值转成文本：空值是空串，文本原样，其余是 JSON。
+func Text(v any) (string, error) {
+	switch v := v.(type) {
+	case nil:
+		return "", nil
+	case string:
+		return v, nil
+	}
+	b, err := json.Marshal(v)
+	return string(b), err
 }
 
 func lookup(ref string, outputs map[string]any) (any, error) {
@@ -133,6 +139,11 @@ func lookup(ref string, outputs map[string]any) (any, error) {
 	}
 	for _, key := range parts[1:] {
 		switch cur := v.(type) {
+		case failedOutput:
+			if v, ok = cur[key]; ok {
+				continue
+			}
+			return nil, nil
 		case map[string]any:
 			if v, ok = cur[key]; ok {
 				continue
@@ -148,7 +159,7 @@ func lookup(ref string, outputs map[string]any) (any, error) {
 	return v, nil
 }
 
-var operators = []string{"eq", "ne", "gt", "gte", "lt", "lte", "contains", "empty", "not_empty"}
+var operators = []string{"eq", "ne", "gt", "gte", "lt", "lte", "contains", "not_contains", "starts_with", "ends_with", "in", "not_in", "empty", "not_empty"}
 
 func evalIf(c IfConfig) (bool, error) {
 	for i, cond := range c.Conditions {
@@ -205,6 +216,25 @@ func evalCondition(c Condition) (bool, error) {
 			return false, nil
 		}
 		return false, errors.New("contains 的左边要是文本或数组")
+	case "not_contains":
+		ok, err := evalCondition(Condition{Left: c.Left, Op: "contains", Right: c.Right})
+		return !ok, err
+	case "in", "not_in":
+		ok, err := evalCondition(Condition{Left: c.Right, Op: "contains", Right: c.Left})
+		return ok == (c.Op == "in"), err
+	case "starts_with", "ends_with":
+		if c.Left == nil {
+			return false, nil
+		}
+		l, ok1 := c.Left.(string)
+		r, ok2 := c.Right.(string)
+		if !ok1 || !ok2 {
+			return false, fmt.Errorf("%s 的两边都要是文本", c.Op)
+		}
+		if c.Op == "starts_with" {
+			return strings.HasPrefix(l, r), nil
+		}
+		return strings.HasSuffix(l, r), nil
 	case "empty", "not_empty":
 		empty := c.Left == nil
 		switch l := c.Left.(type) {

@@ -120,6 +120,8 @@ type Config struct {
 	Runtime     runtime.Settings
 	// AI 工作流引擎（docs/workflow-engine.md），默认关闭。DSH_EE_WORKFLOW。
 	Workflow bool
+	// HTTP 节点可以访问的内网主机，逗号分隔。DSH_EE_WORKFLOW_HTTP_HOSTS。
+	WorkflowHTTPHosts []string
 	// 对外访问地址（如 https://dsh.acme.internal），用于生成 tarball 下载地址；
 	// 为空时按请求的 Host / X-Forwarded-* 推断。
 	PublicURL string
@@ -659,6 +661,11 @@ func Load() (*Config, error) {
 		c.Workflow = true
 	default:
 		return nil, fmt.Errorf("DSH_EE_WORKFLOW 只能是 on 或 off，现在是 %q", v)
+	}
+	for _, host := range strings.Split(os.Getenv("DSH_EE_WORKFLOW_HTTP_HOSTS"), ",") {
+		if host = strings.ToLower(strings.TrimSpace(host)); host != "" {
+			c.WorkflowHTTPHosts = append(c.WorkflowHTTPHosts, host)
+		}
 	}
 	return c, nil
 }

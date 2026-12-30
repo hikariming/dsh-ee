@@ -99,7 +99,8 @@ type Engine struct {
 
 // New 用默认时间参数创建引擎。executors 只需要给出 llm / code / agent 这类外部节点。
 func New(st Store, executors map[string]Executor, log *slog.Logger) *Engine {
-	all := map[string]Executor{TypeStart: startNode{}, TypeIf: ifNode{}, TypeEnd: endNode{}}
+	all := map[string]Executor{TypeStart: startNode{}, TypeIf: ifNode{}, TypeEnd: endNode{},
+		TypeSwitch: pureNode(runSwitch), TypeTemplate: pureNode(runTemplate), TypeAggregate: pureNode(runAggregate), TypeList: pureNode(runList)}
 	for typ, ex := range executors {
 		all[typ] = ex
 	}
@@ -303,10 +304,7 @@ func (x *execution) recover(n *Node) error {
 	case store.WorkflowSkipped:
 		x.outputs[n.ID] = nil
 	case store.WorkflowRunning:
-		replay := x.engine.Executors[n.Type].Replay()
-		if n.OnCrash == OnCrashManual {
-			replay = ReplayManual
-		}
+		replay := replayOf(n, x.engine.Executors[n.Type].Replay())
 		switch {
 		case replay == ReplayManual:
 			st.Status, st.Error = store.WorkflowUnknown, "执行中服务中断，结果未知，需要人工处理"
@@ -314,8 +312,7 @@ func (x *execution) recover(n *Node) error {
 		case replay == ReplayAttach:
 			x.start(n, st, 0)
 		case st.Attempt >= n.Retry+crashBudget:
-			st.Status, st.Error = store.WorkflowFailed, fmt.Sprintf("执行中服务中断 %d 次，不再重试", st.Attempt)
-			return x.save(st)
+			return x.fail(n, st, fmt.Sprintf("执行中服务中断 %d 次，不再重试", st.Attempt))
 		default:
 			st.Status = store.WorkflowPending
 		}
@@ -377,7 +374,7 @@ func (x *execution) reach(n *Node) (decided, reached bool) {
 		case from.Status == store.WorkflowSkipped:
 		case from.Status != store.WorkflowSucceeded:
 			return false, false
-		case e.When == "" || e.When == branch(x.outputs[e.From]):
+		case e.When == "" || e.When == route(x.node(e.From), x.outputs[e.From]):
 			reached = true
 		}
 	}
@@ -476,19 +473,38 @@ func (x *execution) complete(r result) error {
 		return context.Cause(x.ctx)
 	}
 	n := x.node(st.NodeID)
-	st.Error = clip(r.err.Error())
 	var permanent permanentError
-	retry := !errors.As(r.err, &permanent) && st.Attempt <= n.Retry
-	st.Status = store.WorkflowFailed
-	if retry {
-		st.Status = store.WorkflowPending
+	if errors.As(r.err, &permanent) || st.Attempt > n.Retry {
+		return x.fail(n, st, r.err.Error())
+	}
+	st.Status, st.Error = store.WorkflowPending, clip(r.err.Error())
+	if err := x.save(st); err != nil {
+		return err
+	}
+	x.state[st.NodeID] = st
+	x.start(n, st, x.engine.Backoff(st.Attempt))
+	return nil
+}
+
+// fail 记录节点最终失败。设了 on_error 的节点算完成并保留错误信息，流程继续。
+func (x *execution) fail(n *Node, st *store.WorkflowNode, message string) error {
+	st.Status, st.Error = store.WorkflowFailed, clip(message)
+	switch n.OnError {
+	case OnErrorDefault:
+		st.Status, st.Output = store.WorkflowSucceeded, n.DefaultOutput
+	case OnErrorBranch:
+		output, err := json.Marshal(map[string]string{"error_message": st.Error})
+		if err != nil {
+			return err
+		}
+		st.Status, st.Output = store.WorkflowSucceeded, output
 	}
 	if err := x.save(st); err != nil {
 		return err
 	}
 	x.state[st.NodeID] = st
-	if retry {
-		x.start(n, st, x.engine.Backoff(st.Attempt))
+	if st.Status == store.WorkflowSucceeded {
+		return x.remember(st)
 	}
 	return nil
 }
@@ -527,6 +543,9 @@ func (x *execution) remember(st *store.WorkflowNode) error {
 		return fmt.Errorf("读取节点 %s 的输出: %w", st.NodeID, err)
 	}
 	x.outputs[st.NodeID] = v
+	if st.Error != "" && x.node(st.NodeID).OnError == OnErrorBranch {
+		x.outputs[st.NodeID] = failedOutput(v)
+	}
 	return nil
 }
 

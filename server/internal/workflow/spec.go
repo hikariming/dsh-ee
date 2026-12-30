@@ -33,8 +33,11 @@ const (
 	TypeAgent = "agent"
 )
 
-// OnCrashManual 表示执行中崩溃后不自动重跑，等人处理。
-const OnCrashManual = "manual"
+// 执行中崩溃后怎么办；不填时按节点类型决定。
+const (
+	OnCrashManual = "manual" // 不自动重跑，等人处理
+	OnCrashRerun  = "rerun"  // 明确允许重跑，用于自己能去重的写请求
+)
 
 type Spec struct {
 	Version int    `json:"version"`
@@ -51,6 +54,9 @@ type Node struct {
 	// TimeoutSeconds 为 0 时用默认值（MaxTimeout）。
 	TimeoutSeconds int    `json:"timeout_seconds,omitempty"`
 	OnCrash        string `json:"on_crash,omitempty"`
+	// OnError 决定重试用完后怎么办；不填时整个运行失败。
+	OnError       string          `json:"on_error,omitempty"`
+	DefaultOutput json.RawMessage `json:"default_output,omitempty"`
 }
 
 type Edge struct {
@@ -66,10 +72,18 @@ type LLMConfig struct {
 	MaxTokens int    `json:"max_tokens,omitempty"`
 }
 
+// 代码节点的语言。
+const (
+	LangJavaScript = "javascript"
+	LangPython     = "python"
+)
+
 // CodeConfig 的 Source 不做模板替换：上游内容只能作为数据从 Inputs 进来，不会变成代码。
+// JavaScript 的 Source 是函数体，参数是 inputs；Python 要定义 main，Inputs 按关键字参数传入。
 type CodeConfig struct {
-	Source string         `json:"source"`
-	Inputs map[string]any `json:"inputs,omitempty"`
+	Language string         `json:"language,omitempty"`
+	Source   string         `json:"source"`
+	Inputs   map[string]any `json:"inputs,omitempty"`
 }
 
 type AgentConfig struct {
@@ -114,7 +128,10 @@ const (
 	minTimeout = 15
 )
 
-var nodeID = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]{0,63}$`)
+var (
+	nodeID   = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_-]{0,63}$`)
+	handleID = regexp.MustCompile(`^[A-Za-z0-9_-]{1,64}$`)
+)
 
 // Parse 解析并校验流程。流程本身有错时返回 ValidationError，列出全部问题。
 func Parse(raw []byte) (*Spec, error) {
@@ -132,6 +149,9 @@ func Parse(raw []byte) (*Spec, error) {
 	}
 	return &s, nil
 }
+
+// Decode 供执行器读取 Task.Config，规则与校验时相同。
+func Decode(raw []byte, dst any) error { return decodeStrict(raw, dst) }
 
 // decodeStrict 拒绝未知字段和多余内容；数字保留原样，不丢大整数精度。
 func decodeStrict(raw []byte, dst any) error {
@@ -199,9 +219,10 @@ func (v *validator) node(n *Node) {
 	if n.TimeoutSeconds != 0 && (n.TimeoutSeconds < minTimeout || n.TimeoutSeconds > MaxTimeout) {
 		v.add(n.ID, "timeout_seconds", "要在 %d–%d 之间", minTimeout, MaxTimeout)
 	}
-	if n.OnCrash != "" && n.OnCrash != OnCrashManual {
-		v.add(n.ID, "on_crash", "只能是 manual 或不填")
+	if n.OnCrash != "" && n.OnCrash != OnCrashManual && n.OnCrash != OnCrashRerun {
+		v.add(n.ID, "on_crash", "只能是 manual、rerun 或不填")
 	}
+	v.onError(n)
 	config := func(dst any) bool {
 		raw := n.Config
 		if raw == nil {
@@ -241,6 +262,9 @@ func (v *validator) node(n *Node) {
 		var c CodeConfig
 		if config(&c) {
 			text("config.source", c.Source)
+			if c.Language != "" && c.Language != LangJavaScript && c.Language != LangPython {
+				v.add(n.ID, "config.language", "只能是 javascript 或 python")
+			}
 		}
 	case TypeAgent:
 		var c AgentConfig
@@ -264,7 +288,32 @@ func (v *validator) node(n *Node) {
 			}
 		}
 	default:
-		v.add(n.ID, "type", "不支持的节点类型 %q", n.Type)
+		if !v.nodeConfig(n, config, text) {
+			v.add(n.ID, "type", "不支持的节点类型 %q", n.Type)
+		}
+	}
+}
+
+func (v *validator) onError(n *Node) {
+	if n.OnError != OnErrorDefault && n.DefaultOutput != nil {
+		v.add(n.ID, "default_output", "只有 on_error 为 default 时才能填")
+	}
+	switch n.OnError {
+	case "":
+	case OnErrorDefault:
+		var out map[string]any
+		if decodeStrict(n.DefaultOutput, &out) != nil || out == nil {
+			v.add(n.ID, "default_output", "必须是 JSON 对象")
+		}
+	case OnErrorBranch:
+		if n.Type == TypeClassify {
+			v.add(n.ID, "on_error", "分类节点只能用 default")
+		}
+	default:
+		v.add(n.ID, "on_error", "只能是 default、branch 或不填")
+	}
+	if n.OnError != "" && slices.Contains([]string{TypeStart, TypeEnd, TypeIf, TypeSwitch}, n.Type) {
+		v.add(n.ID, "on_error", "%s 节点不支持", n.Type)
 	}
 }
 
@@ -286,11 +335,10 @@ func (v *validator) edges() {
 		if from == nil || to == nil {
 			continue
 		}
-		if from.Type == TypeIf && e.When != "true" && e.When != "false" {
-			v.add("", field+".when", "if 节点的出边必须是 true 或 false")
-		}
-		if from.Type != TypeIf && e.When != "" {
-			v.add("", field+".when", "只有 if 节点的出边能写 when")
+		if allowed := handles(from); allowed == nil && e.When != "" {
+			v.add("", field+".when", "节点 %s 没有分支，不能写 when", from.ID)
+		} else if allowed != nil && !slices.Contains(allowed, e.When) {
+			v.add("", field+".when", "必须是 %s", strings.Join(allowed, " / "))
 		}
 		if from.Type == TypeEnd {
 			v.add("", field+".from", "end 节点不能有出边")

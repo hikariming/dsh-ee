@@ -31,6 +31,11 @@ func (s *Server) newWorkflowEngine() *workflow.Engine {
 		workflow.TypeLLM:   workflowLLM{s, s.Handler()},
 		workflow.TypeCode:  workflowCode{s},
 		workflow.TypeAgent: workflowAgent{s, time.Second},
+
+		workflow.TypeClassify:  workflowClassify{workflowLLM{s, s.Handler()}},
+		workflow.TypeExtract:   workflowExtract{workflowLLM{s, s.Handler()}},
+		workflow.TypeKnowledge: workflowKnowledge{s},
+		workflow.TypeHTTP:      newWorkflowHTTP(s.opts.WorkflowHTTPHosts),
 	}, s.log)
 }
 
@@ -66,6 +71,20 @@ func (e workflowLLM) Execute(ctx context.Context, t workflow.Task) (any, error) 
 	if err := json.Unmarshal(t.Config, &c); err != nil {
 		return nil, workflow.Permanent(err)
 	}
+	r, err := e.complete(ctx, t, c)
+	if err != nil {
+		return nil, err
+	}
+	return map[string]any{"text": r.text, "finish_reason": r.finish, "usage": r.usage}, nil
+}
+
+type llmReply struct {
+	text, finish string
+	usage        json.RawMessage
+}
+
+// complete 以提交者的身份调用一次模型。
+func (e workflowLLM) complete(ctx context.Context, t workflow.Task, c workflow.LLMConfig) (*llmReply, error) {
 	if err := e.s.workflowOwner(ctx, t.OwnerID); err != nil {
 		return nil, err
 	}
@@ -126,7 +145,7 @@ func (e workflowLLM) Execute(ctx context.Context, t workflow.Task) (any, error) 
 	if parseErr != nil || len(resp.Choices) == 0 {
 		return nil, errors.New("模型响应格式不正确")
 	}
-	return map[string]any{"text": resp.Choices[0].Message.Content, "finish_reason": resp.Choices[0].FinishReason, "usage": resp.Usage}, nil
+	return &llmReply{resp.Choices[0].Message.Content, resp.Choices[0].FinishReason, resp.Usage}, nil
 }
 
 // workflowToken 签一张只能调用这个模型的短期令牌，节点结束就吊销。
@@ -189,6 +208,16 @@ const output = await run(JSON.parse(readFileSync('inputs.json', 'utf8')));
 writeFileSync('output.json', JSON.stringify(output ?? null) ?? 'null');
 process.exit(0);
 `
+	workflowPythonRunner = `import json
+scope = {"__name__": "workflow_code"}
+with open("source.py", encoding="utf-8") as f:
+    exec(compile(f.read(), "source.py", "exec"), scope)
+with open("inputs.json", encoding="utf-8") as f:
+    inputs = json.load(f)
+output = scope["main"](**inputs)
+with open("output.json", "w", encoding="utf-8") as f:
+    json.dump(output, f, ensure_ascii=False, allow_nan=False)
+`
 )
 
 // Replay：沙箱断网且用完即毁，重跑不会影响外部。
@@ -200,8 +229,9 @@ func (e workflowCode) Execute(ctx context.Context, t workflow.Task) (any, error)
 		return nil, workflow.Permanent(errors.New("云端运行时未启用"))
 	}
 	var c struct {
-		Source string          `json:"source"`
-		Inputs json.RawMessage `json:"inputs"`
+		Language string          `json:"language"`
+		Source   string          `json:"source"`
+		Inputs   json.RawMessage `json:"inputs"`
 	}
 	if err := json.Unmarshal(t.Config, &c); err != nil {
 		return nil, workflow.Permanent(err)
@@ -232,12 +262,17 @@ func (e workflowCode) Execute(ctx context.Context, t workflow.Task) (any, error)
 	if err != nil || setup.ExitCode != 0 {
 		return nil, errors.New("准备沙箱失败")
 	}
-	for name, content := range map[string][]byte{"run.mjs": []byte(workflowCodeRunner), "source.js": []byte(c.Source), "inputs.json": c.Inputs} {
+	command, files := []string{"node", "run.mjs"}, map[string][]byte{"run.mjs": []byte(workflowCodeRunner), "source.js": []byte(c.Source)}
+	if c.Language == workflow.LangPython {
+		command, files = []string{"python3", "-I", "run.py"}, map[string][]byte{"run.py": []byte(workflowPythonRunner), "source.py": []byte(c.Source)}
+	}
+	files["inputs.json"] = c.Inputs
+	for name, content := range files {
 		if err := sandbox.WriteFile(ctx, workflowCodeDir+"/"+name, content); err != nil {
 			return nil, fmt.Errorf("写入沙箱失败: %w", err)
 		}
 	}
-	res, err := sandbox.Exec(ctx, runtime.Command{Args: []string{"node", "run.mjs"}, Dir: workflowCodeDir, Timeout: t.Timeout})
+	res, err := sandbox.Exec(ctx, runtime.Command{Args: command, Dir: workflowCodeDir, Timeout: t.Timeout})
 	if err != nil {
 		return nil, fmt.Errorf("执行代码失败: %w", err)
 	}
