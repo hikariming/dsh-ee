@@ -351,6 +351,9 @@ func (s *Server) routes() []route {
 		prm("PUT /api/admin/connections/{id}/shared-credentials/{name}", s.handlePutSharedCredential, rbac.ConnectionsManage),
 		prm("DELETE /api/admin/connections/{id}/shared-credentials/{name}", s.handleDeleteSharedCredential, rbac.ConnectionsManage),
 		prm("POST /api/admin/connections/test", s.handleConnTest, rbac.ConnectionsManage),
+		prm("GET /api/admin/connections/draft", s.handleConnDraftModels, rbac.ConnectionsManage),
+		prm("POST /api/admin/connections/draft", s.handleConnDraft, rbac.ConnectionsManage),
+		prm("POST /api/admin/connections/try", s.handleConnTry, rbac.ConnectionsManage),
 		prm("POST /api/admin/extensions/check", s.handleExtCheck, rbac.ConnectionsManage),
 		prm("POST /api/admin/extensions/install", s.handleExtInstall, rbac.ConnectionsManage),
 		// 扩展升级回滚（extensions_rollback.go）：历史来自 asset_versions，不另存凭据
@@ -601,6 +604,9 @@ func (s *Server) routes() []route {
 		pub("GET /v1/skills", s.handleNeutralSkills),
 		pub("GET /v1/skills/{name}", s.handleNeutralSkill),
 	}
+	rs = append(rs, s.workflowRoutes()...)
+	rs = append(rs, s.workflowPublicRoutes()...)
+	rs = append(rs, s.workflowSiteRoutes()...)
 	for i := range rs {
 		rs[i].agent = agentSpecs[rs[i].pattern]
 	}

@@ -9,7 +9,7 @@ import { api, formatTokens, type MyOverview, type MyQuota } from "../lib/api";
 import { useApi } from "../lib/use-api";
 import { pluginPath } from "../components/plugin-card";
 import { Badge, Button, Card, CardHeader, PluginIcon, Stat, StatStrip, buttonCls, cx } from "../components/ui";
-import { HoverArrow, Ribbon } from "../components/landing-graphics";
+import { HoverArrow } from "../components/landing-graphics";
 import { BuildStateBadge } from "./build";
 import { AccessRequestsCard } from "../components/access-requests";
 import { DevCards } from "../components/dev-cards";
@@ -67,20 +67,19 @@ export default function Workbench() {
 
   return (
     <div>
-      <section className="relative mb-4 overflow-hidden rounded-xl border border-neutral-200/70 bg-card px-6 py-7 shadow-card sm:px-8 sm:py-9">
-        <Ribbon className="pointer-events-none absolute -top-28 -right-24 h-[420px] w-[680px] max-sm:opacity-40" />
+      <section className="mb-6">
         <div className="relative max-w-xl">
-          <h1 className="text-[clamp(1.75rem,3vw,2.25rem)] leading-tight font-bold tracking-[-0.02em] text-neutral-900">{t("workbench.title")}</h1>
-          <p className="mt-2 text-[15px] text-neutral-600">{[user?.display_name || user?.username, user?.department].filter(Boolean).join(" · ")}</p>
-          <div className="mt-6 flex flex-wrap items-center gap-x-5 gap-y-3">
+          <h1 className="text-xl leading-7 font-semibold text-neutral-900">{t("workbench.title")}</h1>
+          <p className="mt-1 text-[13px] text-neutral-600">{[user?.display_name || user?.username, user?.department].filter(Boolean).join(" · ")}</p>
+          <div className="mt-4 flex flex-wrap items-center gap-x-5 gap-y-3">
             <PageLink
               page="apps"
-              className={buttonCls("primary", "md", "rounded-full")}
+              className={buttonCls("primary")}
             >
               {t("workbench.browseAll", { count: allApps.length })}
               <HoverArrow />
             </PageLink>
-            <PageLink page="app-new" className="inline-flex h-9 items-center text-sm font-semibold text-brand-600 hover:text-neutral-900 dark:text-brand-300 dark:hover:text-white">
+            <PageLink page="app-new" className="inline-flex h-9 items-center text-[13px] font-medium text-brand-600 hover:text-neutral-900">
               {t("workbench.shareNew")}
               <HoverArrow />
             </PageLink>

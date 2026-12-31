@@ -14,7 +14,7 @@ export function EmbedGate() {
   if (phase === "failed" && error) return <EmbedFailure error={error} />;
   return (
     <div className="flex min-h-screen items-center justify-center bg-neutral-50 px-4">
-      <div className="w-full max-w-md rounded-xl bg-card p-6 text-center shadow-card ring-1 ring-neutral-200/80 dark:ring-white/10">
+      <div className="w-full max-w-md rounded-xl bg-card p-6 text-center shadow-card ring-1 ring-neutral-200/80">
         <div role="status" className="flex items-center justify-center gap-2 text-sm text-neutral-600">
           <Spinner size={16} className="text-neutral-400" />
           {t("embed.connecting")}
@@ -57,7 +57,7 @@ export function EmbedFailure({ error, onRetry }: { error: EmbedError; onRetry?: 
   const { t } = useTranslation();
   return (
     <div className="flex min-h-screen items-center justify-center bg-neutral-50 px-4">
-      <div className="w-full max-w-md rounded-xl bg-card p-6 shadow-card ring-1 ring-neutral-200/80 dark:ring-white/10">
+      <div className="w-full max-w-md rounded-xl bg-card p-6 shadow-card ring-1 ring-neutral-200/80">
         <p className="text-sm leading-6 text-neutral-700">{error.message}</p>
         <div className="mt-4 flex flex-wrap items-center gap-3">
           {onRetry && (

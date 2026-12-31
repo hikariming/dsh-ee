@@ -127,7 +127,7 @@ function SourceDetails({ source, url, onUpdate }: { source: PackageSource; url: 
             <span>{t("packageSources.upstream")}</span>
             <input className={inputBase} type="url" value={upstream} onChange={(e) => setUpstream(e.target.value)} required />
           </label>
-          <Button type="submit" size="sm" disabled={busy || upstream.trim() === source.upstream_url}>{t("packageSources.save")}</Button>
+          <Button variant="secondary" type="submit" size="sm" disabled={busy || upstream.trim() === source.upstream_url}>{t("packageSources.save")}</Button>
         </form>
       )}
       {source.protocol === "conan" && !hosted && <p className="text-sm text-neutral-600">{t("packageSources.conanCenter")}</p>}

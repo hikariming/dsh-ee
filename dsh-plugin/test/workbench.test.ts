@@ -300,7 +300,7 @@ test("新组件渲染：分组标题、指标变化、折线与饼图、清单�
   assert.match(text, /12\.3 万/);
   assert.match(text, /↑8%/);
   assert.equal(find(view, (node) => node.type === "polyline").length, 2);
-  assert.equal(find(view, (node) => node.type === "path").length, 2);
+  assert.equal(find(view, (node) => node.type === "path" && node.props.strokeWidth === 14).length, 2);
   assert.match(text, /差旅：3（75%）/);
   assert.match(text, /1\/2/);
   const boxes = find(view, (node) => node.type === "input" && node.props.type === "checkbox");
@@ -418,9 +418,17 @@ test("仪表盘：没写宽度的连续指标平分一行，状态列显示成�
   assert.equal(find(view, (node) => node.props?.className?.includes("dshee-w-wide")).length, 1);
 });
 
+test("已经是目标状态的行不显示那个「改状态」按钮", () => {
+  const view = panelView(h, rowsPane, { data: { 3: { status: "ready", value: { items: [{ id: 7, title: "领电脑", status: "已完成" }, { id: 8, title: "交材料", status: "待办" }] } } } }, handlers());
+  assert.equal(find(view, (node) => node.type === "button" && node.children.includes("完成")).length, 1);
+  assert.equal(find(view, (node) => node.type === "button" && node.children.includes("删除")).length, 2);
+});
+
 test("删除按钮点过一次显示「确认删除」", () => {
-  const view = panelView(h, rowsPane, { data: { 3: { status: "ready", value: { items: [{ id: 7, title: "领电脑", status: "待办" }] } } } }, { ...handlers(), armed: (key) => key === "3:row:0:1" });
+  const view = panelView(h, rowsPane, { data: { 3: { status: "ready", value: { items: [{ id: 7, title: "领电脑", status: "待办" }] } } } }, { ...handlers(), armed: (key, row) => key === "3:row:0:1" && row.id === 7 });
   assert.equal(find(view, (node) => node.type === "button" && node.children.includes("确认删除")).length, 1);
+  const moved = panelView(h, rowsPane, { data: { 3: { status: "ready", value: { items: [{ id: 8, title: "交材料", status: "待办" }] } } } }, { ...handlers(), armed: (key, row) => key === "3:row:0:1" && row.id === 7 });
+  assert.equal(find(moved, (node) => node.type === "button" && node.children.includes("确认删除")).length, 0, "刷新后换了一行，要重新确认");
 });
 
 test("写表的行按钮：按目录里的配置改这一行；删除先拿确认码再删；不是写表的按钮拒绝", async () => {

@@ -114,6 +114,7 @@ function QASettings({ value, onSaved }: { value: KBQASettings; onSaved: () => vo
         </Field>
         <ErrorNote>{error}</ErrorNote>
         <Button
+          variant="secondary"
           disabled={busy}
           onClick={async () => {
             const r = await run(() => api.saveKBSettings({ ...s, qaStarters: starters.split("\n").map((x) => x.trim()).filter(Boolean) }));
@@ -310,7 +311,7 @@ function FirstRun({ onCreate }: { onCreate: () => void }) {
         ))}
       </ol>
       <div className="mt-5 flex flex-wrap gap-2">
-        <Button onClick={onCreate}>
+        <Button variant="secondary" onClick={onCreate}>
           <Plus size={15} /> {t("knowledge.create")}
         </Button>
         <Link to="/go?setup=1">
@@ -340,7 +341,7 @@ export default function Knowledge() {
         title={t("knowledge.title")}
         actions={
           manage && (
-            <Button onClick={() => setCreating(true)}>
+            <Button variant="secondary" onClick={() => setCreating(true)}>
               <Plus size={15} /> {t("knowledge.create")}
             </Button>
           )
@@ -362,7 +363,7 @@ export default function Knowledge() {
               {items.map((b) => (
                 <Card key={b.id} className={cx("relative flex h-full flex-col p-5", cardHover)}>
                   <div className="flex items-start gap-3">
-                    <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-300">
+                    <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-md border border-(--rule-strong) text-(--ink-1)">
                       <BookOpen size={18} aria-hidden />
                     </span>
                     <div className="min-w-0 flex-1">

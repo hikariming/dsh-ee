@@ -1,3 +1,4 @@
+import { AppIcon } from "./app-icon";
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -89,7 +90,7 @@ function Wire({ label }: { label: string }) {
         <path d="M8 2v38" stroke="var(--hub-line)" strokeWidth="1.5" strokeLinecap="round" className="dash-flow" />
         <path d="M3 38l5 8 5-8" stroke="var(--hub-line)" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
       </svg>
-      <span className="absolute top-1/2 -translate-y-1/2 rounded-md bg-[#4d6bfe] px-2 py-0.5 text-[10px] font-medium whitespace-nowrap text-white shadow-[0_6px_16px_-6px_rgba(77,107,254,0.6)]">
+      <span className="absolute top-1/2 -translate-y-1/2 rounded-md bg-(--s1) px-2 py-0.5 text-[10px] font-medium whitespace-nowrap text-white shadow-lp-sm">
         {label}
       </span>
     </div>
@@ -179,7 +180,7 @@ export function AppMap({ a, deps, bySlug }: { a: HubAsset; deps?: AppDep[]; bySl
         className="lp relative overflow-hidden rounded-xl ring-1 ring-[var(--hub-panel-ring)]"
         style={{
           background:
-            "radial-gradient(60% 50% at 50% 75%, var(--hub-glow1), transparent 70%), radial-gradient(45% 40% at 85% 10%, rgb(14 165 233 / 0.10), transparent 70%), var(--hub-base)",
+            "radial-gradient(60% 50% at 50% 75%, var(--hub-glow1), transparent 70%), radial-gradient(45% 40% at 85% 10%, transparent, transparent 70%), var(--hub-base)",
         }}
       >
         <div aria-hidden className="lp-hero-dots pointer-events-none absolute inset-0" />
@@ -196,7 +197,7 @@ export function AppMap({ a, deps, bySlug }: { a: HubAsset; deps?: AppDep[]; bySl
                 const list = (info?.tools ?? []).filter((tool) => tool.enabled);
                 const shown = list.slice(0, 4);
                 return (
-                  <Tile key={c} icon={<Cable size={14} />} bg="bg-[#0ea5e9]" kind={t("appMap.system")} title={x?.spec.title ?? d?.title ?? c} to={x ? assetPath(x.id) : d?.id ? assetPath(d.id) : null} aside={statusBadge(d)}>
+                  <Tile key={c} icon={<Cable size={14} />} bg="bg-(--s2)" kind={t("appMap.system")} title={x?.spec.title ?? d?.title ?? c} to={x ? assetPath(x.id) : d?.id ? assetPath(d.id) : null} aside={statusBadge(d)}>
                     {tools.loading && !tools.data ? (
                       <p className="mt-1.5 pl-[38px] text-[11px] text-[var(--hub-label)]">{t("appMap.loading")}</p>
                     ) : info?.tools == null ? (
@@ -222,13 +223,13 @@ export function AppMap({ a, deps, bySlug }: { a: HubAsset; deps?: AppDep[]; bySl
               })}
               {kbs.map((k) => {
                 const d = dep("knowledge", k);
-                return <Tile key={k} icon={<BookOpen size={14} />} bg="bg-[#10b981]" kind={t("appMap.knowledge")} title={d?.title ?? k} to={d?.id ? `/knowledge/${d.id}` : null} aside={statusBadge(d)} />;
+                return <Tile key={k} icon={<BookOpen size={14} />} bg="bg-(--s3)" kind={t("appMap.knowledge")} title={d?.title ?? k} to={d?.id ? `/knowledge/${d.id}` : null} aside={statusBadge(d)} />;
               })}
               {datasets.map((ds) => (
-                <Tile key={ds} icon={<Database size={14} />} bg="bg-[#4d6bfe]" kind={t("appMap.dataset")} title={<span className="font-mono">{ds}</span>} />
+                <Tile key={ds} icon={<Database size={14} />} bg="bg-(--s1)" kind={t("appMap.dataset")} title={<span className="font-mono">{ds}</span>} />
               ))}
               {tables.map((tb) => (
-                <Tile key={tb.name} icon={<Table2 size={14} />} bg="bg-[#f97316]" kind={t("appMap.ownTable")} title={tb.title} aside={<Badge>{visibility(tb.visibility)}</Badge>}>
+                <Tile key={tb.name} icon={<Table2 size={14} />} bg="bg-(--s4)" kind={t("appMap.ownTable")} title={tb.title} aside={<Badge>{visibility(tb.visibility)}</Badge>}>
                   <div className="mt-1.5 flex flex-wrap gap-1 pl-[38px]">
                     {tb.fields.filter((f) => !f.hidden).map((f) => (
                       <span key={f.name} className="rounded bg-[var(--hub-chip)] px-1.5 py-0.5 text-[10px] text-[var(--hub-chip-ink)]">{f.title}</span>
@@ -243,13 +244,13 @@ export function AppMap({ a, deps, bySlug }: { a: HubAsset; deps?: AppDep[]; bySl
 
           {/* 应用本身：枢纽图中间的渐变方块，限宽居中 */}
           <div className="mx-auto w-full max-w-[340px] min-w-0">
-            <div className="scene-card relative rounded-2xl bg-[#4d6bfe] p-4 text-white shadow-[0_18px_36px_-16px_rgba(45,66,200,0.55)] ring-1 ring-white/20" style={{ "--d": "150ms" } as React.CSSProperties}>
+            <div className="scene-card relative rounded-2xl bg-(--s1) p-4 text-white shadow-lp-sm ring-1 ring-white/20" style={{ "--d": "150ms" } as React.CSSProperties}>
               <div className="flex items-center gap-2.5">
-                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-[#3b5bdb]">
-                  {a.spec.icon ? <span className="text-lg leading-none">{a.spec.icon}</span> : <Puzzle size={18} />}
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-neutral-900">
+                  {a.spec.icon ? <AppIcon plain icon={a.spec.icon} title={a.spec.title} size={20} /> : <Puzzle size={18} />}
                 </span>
                 <div className="min-w-0">
-                  <div className="truncate text-[15px] font-bold tracking-tight">{a.spec.title}</div>
+                  <div className="truncate text-[15px] font-semibold tracking-tight">{a.spec.title}</div>
                   <div className="truncate font-mono text-[11px] text-white/75">/{a.slug}</div>
                 </div>
               </div>
@@ -259,10 +260,10 @@ export function AppMap({ a, deps, bySlug }: { a: HubAsset; deps?: AppDep[]; bySl
               {skills.map((s) => {
                 const x = bySlug.get(s);
                 const d = dep("skill", s);
-                return <Tile key={s} icon={<BookOpen size={14} />} bg="bg-[#4d6bfe]" kind={t("appMap.skill")} title={x?.spec.title ?? d?.title ?? s} to={x ? assetPath(x.id) : null} aside={statusBadge(d)} />;
+                return <Tile key={s} icon={<BookOpen size={14} />} bg="bg-(--s1)" kind={t("appMap.skill")} title={x?.spec.title ?? d?.title ?? s} to={x ? assetPath(x.id) : null} aside={statusBadge(d)} />;
               })}
               {plugins.map((p) => (
-                <Tile key={p} icon={<Puzzle size={14} />} bg="bg-[#10b981]" kind={t("appMap.plugin")} title={<span className="font-mono">{p}</span>} to={pluginPath(p)} aside={statusBadge(dep("plugin", p))} />
+                <Tile key={p} icon={<Puzzle size={14} />} bg="bg-(--s3)" kind={t("appMap.plugin")} title={<span className="font-mono">{p}</span>} to={pluginPath(p)} aside={statusBadge(dep("plugin", p))} />
               ))}
             </div>
           </div>
@@ -275,7 +276,7 @@ export function AppMap({ a, deps, bySlug }: { a: HubAsset; deps?: AppDep[]; bySl
             <div className="grid items-start gap-2" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(190px, 1fr))" }}>
               <Tile
                 icon={<MessageSquare size={14} />}
-                bg="bg-[#4d6bfe]"
+                bg="bg-(--s1)"
                 kind={t("appMap.chat")}
                 title={t("appMap.chatDesc", { slug: a.slug })}
                 aside={(a.spec.starters?.length ?? 0) > 0 ? <span className="shrink-0 text-[10px] text-[var(--hub-label)]">{t("appMap.starters", { count: a.spec.starters!.length })}</span> : undefined}
@@ -290,7 +291,7 @@ export function AppMap({ a, deps, bySlug }: { a: HubAsset; deps?: AppDep[]; bySl
                   if (wt) writes.add(tables.find((x) => x.name === wt)?.title ?? wt);
                 }
                 return (
-                  <Tile key={p.id} icon={<LayoutDashboard size={14} />} bg="bg-[#0ea5e9]" kind={t("appMap.workbench")} title={t("appMap.pane", { title: p.title })}>
+                  <Tile key={p.id} icon={<LayoutDashboard size={14} />} bg="bg-(--s2)" kind={t("appMap.workbench")} title={t("appMap.pane", { title: p.title })}>
                     <div className="mt-1 pl-[38px] text-[11px] leading-5 text-[var(--hub-label)]">
                       {[...counts].map(([type, n]) => `${t(`appWorkbench.widget.${type}`)}×${n}`).join(" · ")}
                       {writes.size > 0 && <span className="text-amber-700 dark:text-amber-300"> · {t("appMap.writesTo", { table: [...writes].join("、") })}</span>}
@@ -298,7 +299,7 @@ export function AppMap({ a, deps, bySlug }: { a: HubAsset; deps?: AppDep[]; bySl
                   </Tile>
                 );
               })}
-              {a.spec.web && <Tile icon={<Globe size={14} />} bg="bg-[#10b981]" kind={t("appMap.web")} title={t("appMap.webDesc", { slug: a.slug })} to={`/a/${a.slug}`} />}
+              {a.spec.web && <Tile icon={<Globe size={14} />} bg="bg-(--s3)" kind={t("appMap.web")} title={t("appMap.webDesc", { slug: a.slug })} to={`/a/${a.slug}`} />}
               {widgets.length === 0 && !a.spec.web && <p className={emptyBox}>{t("appMap.noProvides")}</p>}
             </div>
           </div>
@@ -313,7 +314,7 @@ export function AppMap({ a, deps, bySlug }: { a: HubAsset; deps?: AppDep[]; bySl
         ) : (
           <div className="overflow-x-auto rounded-md border border-neutral-200">
             <table className="w-full text-xs">
-              <thead className="bg-neutral-50 text-left text-[11px] text-neutral-500 dark:bg-neutral-700/30">
+              <thead className="bg-neutral-50 text-left text-[11px] text-neutral-500">
                 <tr>
                   <th className="px-2.5 py-1.5 font-medium">{t("appMap.col.target")}</th>
                   <th className="px-2.5 py-1.5 font-medium">{t("appMap.col.where")}</th>
@@ -323,7 +324,7 @@ export function AppMap({ a, deps, bySlug }: { a: HubAsset; deps?: AppDep[]; bySl
               </thead>
               <tbody>
                 {ops.map((o) => (
-                  <tr key={o.key} className="border-t border-neutral-100 dark:border-neutral-700/60">
+                  <tr key={o.key} className="border-t border-neutral-100">
                     <td className="px-2.5 py-1.5 text-neutral-900">{o.target}</td>
                     <td className="px-2.5 py-1.5 text-neutral-700">{o.where}</td>
                     <td className="px-2.5 py-1.5">

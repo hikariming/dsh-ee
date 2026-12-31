@@ -105,11 +105,11 @@ func TestWorkbench(t *testing.T) {
 	bad("窗格 id 重复", func(wb map[string]any) { wb["panes"].([]any)[1].(map[string]any)["id"] = "main" }, "id main 重复了")
 	bad("窗格太多", func(wb map[string]any) {
 		panes := wb["panes"].([]any)
-		for i := 0; i < 3; i++ {
+		for i := 0; i < 5; i++ {
 			panes = append(panes, map[string]any{"type": "web", "id": fmt.Sprintf("w%d", i), "title": "网页", "url": "https://a.example.com"})
 		}
 		wb["panes"] = panes
-	}, "最多 4 个窗格")
+	}, "最多 6 个窗格")
 	bad("参数不是对象", func(wb map[string]any) { widget(wb, 0)["source"].(map[string]any)["args"] = []int{1} }, "必须是 JSON 对象")
 	bad("下拉没有选项", func(wb map[string]any) {
 		widget(wb, 2)["fields"].([]any)[1].(map[string]any)["options"] = []string{}

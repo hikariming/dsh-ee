@@ -73,7 +73,7 @@ export function ConnAgentGuide({ onManual }: { onManual: () => void }) {
   return (
     <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,380px)]" data-conn-agent-guide>
       <div className="space-y-4">
-        <div className="flex gap-3 rounded-lg border border-brand-200 bg-brand-50/60 px-4 py-3 text-sm text-neutral-800 dark:border-brand-400/30 dark:bg-brand-400/10 dark:text-neutral-200">
+        <div className="flex gap-3 rounded-lg border border-brand-200 bg-brand-50/60 px-4 py-3 text-sm text-neutral-800 dark:border-brand-400/30 dark:bg-brand-400/10">
           <Sparkles size={18} className="mt-0.5 shrink-0 text-brand-600 dark:text-brand-300" />
           <p>{t("connAgent.intro")}</p>
         </div>
@@ -93,7 +93,7 @@ export function ConnAgentGuide({ onManual }: { onManual: () => void }) {
                     setWay(k === "ticket" ? "mcp" : "openapi");
                     setAuth(k === "crm" || k === "ticket" ? "bearer" : "unsure");
                   }}
-                  className="rounded-full bg-neutral-100 px-2.5 py-1 text-neutral-700 transition hover:bg-brand-50 hover:text-brand-700 dark:bg-neutral-700/40 dark:text-neutral-200 dark:hover:bg-brand-400/15"
+                  className="rounded-full bg-neutral-100 px-2.5 py-1 text-neutral-700 transition hover:bg-brand-50 hover:text-brand-700 dark:hover:bg-brand-400/15"
                 >
                   {t(`connAgent.example.${k}.label`)}
                 </button>
@@ -129,10 +129,10 @@ export function ConnAgentGuide({ onManual }: { onManual: () => void }) {
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="font-semibold text-neutral-900">{t("connAgent.promptTitle")}</h2>
             <div className="flex gap-2">
-              <a href="dsh://open" className="inline-flex h-8 items-center gap-1 rounded-md px-2.5 text-sm text-neutral-700 hover:bg-neutral-100 dark:text-neutral-200 dark:hover:bg-neutral-700/50">
+              <a href="dsh://open" className="inline-flex h-8 items-center gap-1 rounded-md px-2.5 text-sm text-neutral-700 hover:bg-neutral-100">
                 <ExternalLink size={14} /> {t("connAgent.openDsh")}
               </a>
-              <Button size="sm" disabled={!prompt} onClick={copy}>
+              <Button variant="secondary" size="sm" disabled={!prompt} onClick={copy}>
                 {copied ? <Check size={14} /> : <Copy size={14} />} {t("connAgent.copy")}
               </Button>
             </div>
@@ -140,7 +140,7 @@ export function ConnAgentGuide({ onManual }: { onManual: () => void }) {
           {prompt ? (
             <pre
               aria-label={t("connAgent.promptLabel")}
-              className="max-h-96 overflow-auto rounded-md bg-neutral-900 px-4 py-3 font-mono text-[13px] leading-relaxed whitespace-pre-wrap break-words text-neutral-100"
+              className="max-h-96 overflow-auto rounded-md on-dark bg-neutral-900 px-4 py-3 font-mono text-[13px] leading-relaxed whitespace-pre-wrap break-words text-neutral-100"
             >
               {prompt}
             </pre>
@@ -165,7 +165,7 @@ export function ConnAgentGuide({ onManual }: { onManual: () => void }) {
               </li>
             ))}
           </ol>
-          <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-neutral-100 pt-3 text-sm dark:border-neutral-700/60">
+          <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1 border-t border-neutral-100 pt-3 text-sm">
             <span className="text-neutral-600">{t("connAgent.notReady")}</span>
             <PageLink page="setup" className="font-medium text-brand-600 hover:underline">{t("connAgent.goSetup")} →</PageLink>
             <PageLink page="admin-connections" className="font-medium text-brand-600 hover:underline">{t("connAgent.goConns")} →</PageLink>
@@ -176,7 +176,7 @@ export function ConnAgentGuide({ onManual }: { onManual: () => void }) {
           <p className="mb-2 text-sm text-neutral-600">{t("connAgent.iterateDesc")}</p>
           <ul className="space-y-1.5">
             {iterate.map((s) => (
-              <li key={s} className="rounded-md bg-neutral-50 px-3 py-1.5 font-mono text-xs text-neutral-700 dark:bg-neutral-700/30 dark:text-neutral-200">{s}</li>
+              <li key={s} className="rounded-md bg-neutral-50 px-3 py-1.5 font-mono text-xs text-neutral-700">{s}</li>
             ))}
           </ul>
         </Card>

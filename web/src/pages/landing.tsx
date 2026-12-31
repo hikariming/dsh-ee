@@ -53,10 +53,10 @@ const delay = (ms: number) => ({ "--d": `${ms}ms` }) as React.CSSProperties;
 type Tone = "accent" | "navy" | "ghost" | "ghost-dark";
 
 const tones: Record<Tone, string> = {
-  accent: "rounded-full bg-lp-accent px-4 py-2 text-white hover:bg-lp-accent-hover dark:text-[#0a2540]",
-  navy: "rounded-full bg-[#0a2540] px-4 py-2 text-white hover:bg-[#1a3a5f]",
+  accent: "rounded-full bg-lp-accent px-4 py-2 text-(--accent-fg) hover:bg-lp-accent-hover ",
+  navy: "rounded-full bg-(--sh-bg) px-4 py-2 text-white hover:opacity-90",
   ghost: "py-2 text-lp-accent hover:text-lp-ink",
-  "ghost-dark": "py-2 text-[#0a2540] hover:opacity-70",
+  "ghost-dark": "py-2 text-neutral-900 hover:opacity-70",
 };
 
 /** Stripe 式按钮：站内路由走 Link，锚点走 a。 */
@@ -79,7 +79,7 @@ function Pill({ to, href, tone = "accent", className, children }: { to?: string;
 function SectionHead({ label, title, desc, dark, id }: { label: string; title: React.ReactNode; desc?: string; dark?: boolean; id?: string }) {
   return (
     <div className="max-w-3xl">
-      <div data-reveal className={cx("text-[17px] font-semibold", dark ? "text-[#80e9ff]" : "text-lp-accent")}>
+      <div data-reveal className={cx("text-[17px] font-semibold", dark ? "text-(--dark-accent)" : "text-lp-accent")}>
         {label}
       </div>
       <h2
@@ -94,7 +94,7 @@ function SectionHead({ label, title, desc, dark, id }: { label: string; title: R
         {title}
       </h2>
       {desc && (
-        <p data-reveal style={delay(120)} className={cx("mt-5 text-lg leading-relaxed", dark ? "text-[#adbdcc]" : "text-lp-body")}>
+        <p data-reveal style={delay(120)} className={cx("mt-5 text-lg leading-relaxed", dark ? "text-(--sh-muted)" : "text-lp-body")}>
           {desc}
         </p>
       )}
@@ -108,7 +108,7 @@ function FeatureTitle({ children, dark }: { children: React.ReactNode; dark?: bo
     <h3
       className={cx(
         "-ml-4 border-l-2 pl-[14px] text-[15px] leading-6 font-semibold sm:-ml-5 sm:pl-[18px]",
-        dark ? "border-[#80e9ff] text-white" : "border-lp-accent text-lp-ink",
+        dark ? "border-(--dark-accent) text-white" : "border-lp-accent text-lp-ink",
       )}
     >
       {children}
@@ -169,38 +169,38 @@ function AuditFragment() {
   const { t } = useTranslation();
   const total = clientPlatforms.reduce((a, c) => a + c.count, 0);
   return (
-    <div data-ui className="overflow-hidden rounded-xl bg-[#0a2540]/75 text-sm shadow-[0_30px_60px_-20px_rgba(0,0,0,0.5)] ring-1 ring-white/10 backdrop-blur-md dark:bg-[#050b16]/75">
+    <div data-ui className="overflow-hidden rounded-xl bg-(--sh-bg)/75 text-sm shadow-[0_30px_60px_-20px_rgba(0,0,0,0.5)] ring-1 ring-white/10 backdrop-blur-md ">
       <div className="flex items-baseline justify-between px-5 pt-4 pb-2">
         <span className="font-semibold text-white">{t("landing.fragment.auditLog")}</span>
-        <span className="text-xs text-[#8193a8]">{t("landing.fragment.today")}</span>
+        <span className="text-xs text-(--sh-muted)">{t("landing.fragment.today")}</span>
       </div>
       <ul className="px-5">
         {auditLog.slice(0, 5).map((e) => (
           <li key={e.at + e.target} className="flex gap-3 border-t border-white/[0.08] py-2.5 first:border-t-0">
-            <span className="w-10 shrink-0 font-mono text-xs text-[#8193a8] tabular-nums">{e.at}</span>
+            <span className="w-10 shrink-0 font-mono text-xs text-(--sh-muted) tabular-nums">{e.at}</span>
             <div className="min-w-0 flex-1">
-              <div className="truncate text-[#e6edf5]">
-                {e.user} <span className="text-[#80e9ff]">{t(`audit.${e.action}`)}</span> {e.target}
+              <div className="truncate text-(--sh-fg)">
+                {e.user} <span className="text-(--dark-accent)">{t(`audit.${e.action}`)}</span> {e.target}
               </div>
-              <div className="truncate text-xs text-[#8193a8]">{e.client}</div>
+              <div className="truncate text-xs text-(--sh-muted)">{e.client}</div>
             </div>
           </li>
         ))}
       </ul>
       <div className="mt-2 border-t border-white/[0.08] bg-black/10 px-5 py-4">
-        <div className="mb-2 flex justify-between text-xs text-[#8193a8]">
+        <div className="mb-2 flex justify-between text-xs text-(--sh-muted)">
           <span>{t("landing.fragment.os")}</span>
           <span className="tabular-nums">{t("landing.fragment.devices", { n: formatNumber(total) })}</span>
         </div>
         <div className="flex h-2 gap-0.5 overflow-hidden rounded-full">
           {clientPlatforms.map((c) => (
-            <div key={c.os} className={c.xinchuang ? "bg-[#80e9ff]" : "bg-white/20"} style={{ width: `${(c.count / total) * 100}%` }} />
+            <div key={c.os} className={c.xinchuang ? "bg-(--dark-accent)" : "bg-white/20"} style={{ width: `${(c.count / total) * 100}%` }} />
           ))}
         </div>
-        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-[#adbdcc]">
+        <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-xs text-(--sh-muted)">
           {clientPlatforms.map((c) => (
             <span key={c.os} className="inline-flex items-center gap-1.5">
-              <span className={cx("h-1.5 w-1.5 rounded-full", c.xinchuang ? "bg-[#80e9ff]" : "bg-white/30")} />
+              <span className={cx("h-1.5 w-1.5 rounded-full", c.xinchuang ? "bg-(--dark-accent)" : "bg-white/30")} />
               {c.os} <span className="tabular-nums">{c.count}</span>
             </span>
           ))}
@@ -239,14 +239,14 @@ function Compare() {
           ))}
         </ul>
       </div>
-      <div data-reveal style={delay(100)} className="relative overflow-hidden rounded-xl bg-[#0a2540] p-7 text-white shadow-lp sm:p-9 dark:bg-[#132c4d]">
+      <div data-reveal style={delay(100)} className="relative overflow-hidden rounded-xl bg-(--sh-bg) p-7 text-white shadow-lp sm:p-9 ">
         <div aria-hidden className="lp-mesh absolute inset-x-0 top-0 h-1.5" />
-        <div className="text-sm font-semibold text-[#80e9ff]">{t("landing.why.after.tag")}</div>
+        <div className="text-sm font-semibold text-(--dark-accent)">{t("landing.why.after.tag")}</div>
         <h3 className="mt-1 text-2xl font-bold tracking-[-0.01em]">{t("landing.why.after.title")}</h3>
         <ul className="mt-6 space-y-4">
           {whyPoints.map((k) => (
-            <li key={k} className="flex gap-3 text-[#c4d3e3]">
-              <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[#80e9ff] text-[#0a2540]">
+            <li key={k} className="flex gap-3 text-(--sh-fg)">
+              <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-(--dark-accent) text-neutral-900">
                 <Check size={12} strokeWidth={3} />
               </span>
               {t(`landing.why.after.${k}`)}
@@ -322,7 +322,7 @@ export default function Landing() {
             <ThemeToggle className={cx("rounded-full!", onTop && "bg-white/70 backdrop-blur dark:bg-white/10")} />
           </nav>
           <span className="hidden sm:block">
-            <Pill to="/go" tone="navy" className="py-1.5! dark:bg-white! dark:text-[#0a2540]!">
+            <Pill to="/go" tone="navy" className="py-1.5! dark:bg-white! dark:text-neutral-50!">
               {t("landing.enter")}
             </Pill>
           </span>
@@ -426,7 +426,7 @@ export default function Landing() {
           </div>
         </section>
 
-        <section id="control" className="relative scroll-mt-16 overflow-hidden bg-[#0a2540] py-28 dark:bg-lp-navy">
+        <section id="control" className="relative scroll-mt-16 overflow-hidden bg-(--sh-bg) py-28 dark:bg-(--sh-bg)">
           <div className={cx(shell, "relative grid grid-cols-1 gap-14 lg:grid-cols-2")}>
             <div>
               <SectionHead
@@ -443,9 +443,9 @@ export default function Landing() {
               <div className="mt-12 grid grid-cols-1 gap-9 pl-4 sm:pl-5">
                 {controls.map(({ key, icon: Icon }, j) => (
                   <div key={key} data-reveal style={delay(80 + j * 80)}>
-                    <Icon size={22} className="mb-3 text-[#80e9ff]" />
+                    <Icon size={22} className="mb-3 text-(--dark-accent)" />
                     <FeatureTitle dark>{t(`landing.controls.${key}.title`)}</FeatureTitle>
-                    <p className="mt-2 max-w-lg text-[15px] leading-relaxed text-[#adbdcc]">{t(`landing.controls.${key}.desc`)}</p>
+                    <p className="mt-2 max-w-lg text-[15px] leading-relaxed text-(--sh-muted)">{t(`landing.controls.${key}.desc`)}</p>
                   </div>
                 ))}
               </div>
@@ -482,25 +482,25 @@ export default function Landing() {
             </ol>
             <div data-reveal className="mt-16 grid grid-cols-1 gap-8 lg:grid-cols-[1.4fr_1fr] lg:items-center" style={delay(120)}>
               <Backdrop>
-                <div className="overflow-hidden rounded-xl bg-[#0a2540] shadow-lp dark:bg-[#132c4d]">
+                <div className="overflow-hidden rounded-xl bg-(--sh-bg) shadow-lp ">
                   <div className="flex items-center gap-1.5 border-b border-white/10 px-4 py-3" aria-hidden>
                     <span className="h-2.5 w-2.5 rounded-full bg-white/20" />
                     <span className="h-2.5 w-2.5 rounded-full bg-white/20" />
                     <span className="h-2.5 w-2.5 rounded-full bg-white/20" />
                   </div>
-                  <pre className="overflow-x-auto p-6 font-mono text-sm leading-7 text-[#c4d3e3]">
+                  <pre className="overflow-x-auto p-6 font-mono text-sm leading-7 text-(--sh-fg)">
                     <code>
-                      <span className="text-[#8193a8]">{t("landing.codeServer")}</span>
+                      <span className="text-(--sh-muted)">{t("landing.codeServer")}</span>
                       {"\n"}
-                      <span className="text-[#80e9ff]">docker</span> compose up <span className="text-[#ffcc80]">-d</span>
+                      <span className="text-(--dark-accent)">docker</span> compose up <span className="text-(--s4)">-d</span>
                       {"\n\n"}
-                      <span className="text-[#8193a8]">{t("landing.codeClient")}</span>
+                      <span className="text-(--sh-muted)">{t("landing.codeClient")}</span>
                       {"\n"}
-                      <span className="text-[#80e9ff]">curl</span> <span className="text-[#ffcc80]">-fsSL</span> https://dsh.acme.internal/setup.sh | <span className="text-[#80e9ff]">sh</span>
+                      <span className="text-(--dark-accent)">curl</span> <span className="text-(--s4)">-fsSL</span> https://dsh.acme.internal/setup.sh | <span className="text-(--dark-accent)">sh</span>
                       {"\n\n"}
-                      <span className="text-[#8193a8]">{t("landing.codeUse")}</span>
+                      <span className="text-(--sh-muted)">{t("landing.codeUse")}</span>
                       {"\n"}
-                      <span className="text-[#80e9ff]">dsh</span> plugin add <span className="text-[#6ee7b7]">@acme/skill-expense-policy</span>
+                      <span className="text-(--dark-accent)">dsh</span> plugin add <span className="text-(--s3)">@acme/skill-expense-policy</span>
                     </code>
                   </pre>
                 </div>

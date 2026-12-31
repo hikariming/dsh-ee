@@ -129,7 +129,7 @@ export default function AdminAudit() {
                       <td className="px-5 py-2.5 whitespace-nowrap">
                         <Badge tone={auditTone(l.action)}>{auditAction(t, l.action)}</Badge>
                       </td>
-                      <td className="px-5 py-2.5 text-neutral-600">{t(`auditLog.sources.${l.via}`)}{l.client && <div className="text-xs">{l.client}</div>}</td>
+                      <td className="px-5 py-2.5 whitespace-nowrap text-neutral-600">{t(`auditLog.sources.${l.via}`)}{l.client && <div className="text-xs">{l.client}</div>}</td>
                       <td data-raw className="max-w-64 px-5 py-2.5 break-all text-neutral-900">{l.target || "—"}</td>
                       <td data-raw className="max-w-96 px-5 py-2.5 font-mono text-xs break-all text-neutral-600">{auditDetail(l) || "—"}</td>
                       <td className="px-5 py-2.5 font-mono text-xs whitespace-nowrap text-neutral-600">{l.ip || "—"}</td>

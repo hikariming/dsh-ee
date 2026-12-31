@@ -189,6 +189,8 @@ export default {
     "sampleSql": "SELECT customer AS name, annual_contract AS arr\nFROM customers\nWHERE owner = :me_name\nORDER BY arr DESC"
   },
   "appWeb": {
+    unavailable: "यह ऐप आपके लिए उपलब्ध नहीं है",
+    unavailableHint: "ज़रूरत हो तो इसके स्वामी या व्यवस्थापक से संपर्क करें।",
     "dataTab": "डेटा",
     "back": "कंपनी ऐप पर वापस",
     "manage": "प्रबंधित करें",
@@ -396,6 +398,7 @@ export default {
     "type": "कनेक्शन विधि",
     "typeMcp": "MCP सेवा",
     "typeOpenapi": "HTTP इंटरफ़ेस (OpenAPI)",
+    "typeScript": "AI का लिखा कनेक्टर",
     "url": "MCP पता",
     "urlHint": "Streamable HTTP एंडपॉइंट, जैसे https://crm.acme.internal/mcp",
     "apiBase": "इंटरफ़ेस मूल पता (वैकल्पिक)",

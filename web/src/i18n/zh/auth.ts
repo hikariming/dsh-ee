@@ -31,6 +31,11 @@ export default {
       scenarios: {
         pick: "选一个示例场景",
         xinghe: { tab: "公司 · 星河科技" },
+        factory: {
+          tab: "小工厂 · 恒工精密",
+          heroTitle: "体验恒工精密的一天",
+          heroSubtitle: "选择员工，体验报价、排产、手机报工、质检和库存。",
+        },
         novel: {
           tab: "小团队 · 山海工作室",
           heroTitle: "体验山海工作室的创作应用",

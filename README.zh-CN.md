@@ -67,6 +67,7 @@ dsh-ee 本身不跑 AI：**推理与工具调用都在员工本机的 DSH 里**�
 - **微应用**：人设 + 工作台 + 原料（知识库、连接、技能、提示词），可以自带数据表。员工在 DSH 里用 `/名字` 打开；也能发布成网页版，手机上也能用。
 - **专家 · 技能 · 连接器**：专家是一个角色加上工作方法、任务示例，以及它能用的技能、系统和知识库；几位专家可以组成团队。管理员管分类、精选和禁用策略，还能查任何一位员工最终能用什么、被哪一步挡住。
 - **企业连接（MCP 网关）**：ERP、CRM、工单等内部系统通过 MCP 服务或 OpenAPI 文档接入。凭据加密托管在服务端，不下发到员工电脑；每个工具单独授权，每次调用都有记录。
+- **AI 工作流（试验，默认关闭）**：画布拖拽或一句话让 AI 搭流程，支持定时、webhook、人工表单、对话和 API 密钥调用，进程中断后从断点续跑；可以导入 Dify 工作流并由 AI 检查改写。设 `DSH_EE_WORKFLOW=on` 启用，见 [docs/workflow-engine.md](docs/workflow-engine.md)。
 - **数据中台**：企业共用的数据集放在单独的库里，用只读账号查询，支持 `:me_department` 这类按人取值的参数。客户、人员、产品等主数据只存一份。
 - **知识库问答**：不依赖向量模型，Agent 多轮关键词检索、读原文后作答，句句带出处；支持 PDF、Word、Markdown，文档有版本、可回滚；支持文档属性与文件夹级访问规则。
 - **内置 npm 源与审核**：企业作用域的托管与发布、逐版本审核，自动检查安装脚本、依赖、许可证与密钥泄露；企业作用域永不回源，防依赖混淆；支持上游预载与离线包导入导出。
@@ -122,7 +123,7 @@ dsh-ee 是**一个文件**：前端嵌在 Go 二进制里，同一个端口提�
 curl -fsSL https://raw.githubusercontent.com/hikariming/dsh-ee/main/deploy/install.sh | sh
 ```
 
-它会建 `./dsh-ee/` 目录，拉取最新发布的镜像，生成 `.env`（主密钥与初始管理员密码），用单机 TiDB 启动 dsh-ee，并打印管理员密码。选数据库用 `sh -s -- oceanbase` 或 `sh -s -- external`，固定版本用 `DSH_EE_VERSION=v0.3.1`。升级时在 `./dsh-ee/` 里再执行一次 `./install.sh`。**`.env` 要和数据库一起备份。**
+它会建 `./dsh-ee/` 目录，拉取最新发布的镜像，生成 `.env`（主密钥与初始管理员密码），用单机 TiDB 启动 dsh-ee，并打印管理员密码。选数据库用 `sh -s -- oceanbase` 或 `sh -s -- external`，固定版本用 `DSH_EE_VERSION=v0.5.5`。升级时在 `./dsh-ee/` 里再执行一次 `./install.sh`。**`.env` 要和数据库一起备份。**
 
 ### 离线安装包
 
@@ -156,13 +157,13 @@ dsh-ee dsh push --server https://ee.example.com --version 1.2.3 ./dsh-latest-mac
 
 ### docker compose
 
-发布 tag 自动把 linux/amd64 与 linux/arm64 镜像推送到 GHCR。建议固定完整版本（如 `v0.3.1`）；
-稳定版另更新 `0.3` 与 `latest`，预发布不更新浮动标签。镜像可以匿名拉取。上面的一条命令安装用的就是它；已有数据库时也可以直接跑：
+发布 tag 自动把 linux/amd64 与 linux/arm64 镜像推送到 GHCR。建议固定完整版本（如 `v0.5.5`）；
+稳定版另更新 `0.5` 与 `latest`，预发布不更新浮动标签。镜像可以匿名拉取。上面的一条命令安装用的就是它；已有数据库时也可以直接跑：
 
 ```bash
 docker run -d --name dsh-ee -p 8080:8080 -v dsh-ee-data:/data \
   -e DSH_EE_DSN='root:@tcp(tidb-host:4000)/dsh_ee' \
-  ghcr.io/hikariming/dsh-ee:v0.3.1
+  ghcr.io/hikariming/dsh-ee:v0.5.5
 docker logs dsh-ee 2>&1 | grep 初始化码   # 创建第一个管理员用的初始化码
 ```
 
@@ -208,6 +209,7 @@ irm https://<dsh-ee>/setup.ps1 | iex          # Windows
 | `DSH_EE_DATA_DIR` | 数据目录（npm tarball、缓存），默认 `./data` |
 | `DSH_EE_DATA_DSN` / `DSH_EE_DATA_READ_DSN` | 数据中台的库（可写 / 只读账号）；设为 `off` 关闭数据中台 |
 | `DSH_EE_LOGIN_IP_LIMIT` / `DSH_EE_LOGIN_IP_WINDOW` | 同一客户端 IP 在固定窗口内允许的登录失败次数，默认 `50` 次 / `15m`；设为 `0` / `off` 关闭 |
+| `DSH_EE_WORKFLOW` | 设为 `on` 启用 AI 工作流（试验中）；默认 `off` |
 | `DSH_EE_METRICS` | 设为 `true` 时开放 `GET /metrics`（Prometheus 文本格式，只允许本机 / 内网抓取）；默认关闭 |
 | `DSH_EE_AUDIT_WEBHOOK_URL` / `_SECRET` / `_BACKFILL` | 审计日志增量外发到企业 webhook / SIEM 的地址（可选 HMAC 密钥；首次启用是否补发历史日志，默认否）；默认关闭。详见 [docs/operations.md](./docs/operations.md) §7.3 |
 | `DSH_EE_CSP` | 内容安全策略模式：`enforce`（未设置时的默认值；下发内置基线策略 + `frame-ancestors` 嵌入收口）/ `report`（`Content-Security-Policy-Report-Only`，只报告不阻断）/ `off`（显式关闭：只加现有的 `frame-ancestors` 收口，即升级前行为，回滚用）。内联脚本哈希在启动时从嵌入的 `index.html` 计算，`frame-ancestors` 与 `DSH_EE_EMBED_ORIGINS` 合并；非法值启动失败。见 [docs/operations.md](./docs/operations.md) §10.1 |

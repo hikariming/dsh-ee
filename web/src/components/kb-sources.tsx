@@ -27,7 +27,7 @@ export function KBSources({ kbId, onChanged }: { kbId: number; onChanged: () => 
     <div className="space-y-4 p-5" data-kb-sources>
       <div className="flex flex-wrap items-start justify-between gap-3">
         <p className="max-w-2xl text-sm text-neutral-600">{t("kbSources.desc")}</p>
-        <Button size="sm" disabled={!exts.length} onClick={() => setAdding((x) => !x)}>
+        <Button variant="secondary" size="sm" disabled={!exts.length} onClick={() => setAdding((x) => !x)}>
           <Plus size={14} /> {t("kbSources.add")}
         </Button>
       </div>

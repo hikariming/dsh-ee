@@ -140,7 +140,7 @@ export function AppDepsCard({ app, deps, onChanged }: { app: { slug: string; tit
                     </Button>
                   )}
                   {d.status === "missing" && d.request?.status !== "pending" && (
-                    <Button size="sm" disabled={busy} onClick={() => setTarget(d)}>
+                    <Button variant="secondary" size="sm" disabled={busy} onClick={() => setTarget(d)}>
                       {d.request?.status === "rejected" ? t("requests.again") : t("requests.request")}
                     </Button>
                   )}
@@ -168,7 +168,7 @@ function RequestRow({ q, review, onResolve, busy }: { q: AccessRequest; review?:
             <Button size="sm" variant="secondary" disabled={busy} onClick={() => onResolve?.(q, "reject")}>
               {t("requests.reject")}
             </Button>
-            <Button size="sm" disabled={busy} onClick={() => onResolve?.(q, "approve")}>
+            <Button variant="secondary" size="sm" disabled={busy} onClick={() => onResolve?.(q, "approve")}>
               {t("requests.approve")}
             </Button>
           </span>

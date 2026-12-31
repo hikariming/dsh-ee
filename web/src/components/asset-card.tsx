@@ -49,7 +49,7 @@ export function AssetCard({ a, busy, onToggle }: { a: HubAsset; busy?: boolean; 
           <Link to={`/a/${a.slug}`} className="shrink-0 font-medium text-brand-600 dark:text-brand-300 hover:underline">{t("appWeb.short")}</Link>
         )}
         {canToggle && (
-          <Button size="sm" variant={a.subscribed ? "secondary" : "primary"} disabled={busy} onClick={() => onToggle(a)} className="h-7 px-2.5 text-xs">
+          <Button size="sm" variant={a.subscribed ? "ghost" : "secondary"} disabled={busy} onClick={() => onToggle(a)} className="h-7 px-2.5 text-xs">
             {a.subscribed ? t("hub.disable") : t("hub.enable")}
           </Button>
         )}

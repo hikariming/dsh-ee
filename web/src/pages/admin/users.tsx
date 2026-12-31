@@ -342,7 +342,7 @@ export default function AdminUsers() {
         desc={t("users.desc")}
         actions={
           canManage && (
-            <Button size="sm" onClick={() => setCreating((v) => !v)}>
+            <Button variant={creating ? "secondary" : "primary"} size="sm" onClick={() => setCreating((v) => !v)}>
               {creating ? t("common.close") : t("users.newUser")}
             </Button>
           )
@@ -416,7 +416,7 @@ export default function AdminUsers() {
                     value={newPw}
                     onChange={(e) => setNewPw(e.target.value)}
                   />
-                  <Button size="sm" type="submit" disabled={busy || !newPw}>
+                  <Button variant="secondary" size="sm" type="submit" disabled={busy || !newPw}>
                     {t("users.confirmReset")}
                   </Button>
                   <Button size="sm" variant="ghost" type="button" onClick={() => setResetFor(null)}>
@@ -428,7 +428,7 @@ export default function AdminUsers() {
                   <div className="text-sm text-neutral-700">{t("users.rolesFor", { name: u.username })}</div>
                   <RolePicker roles={roles.data} value={rolesFor.ids} onChange={(ids) => setRolesFor({ id: u.id, ids })} />
                   <div className="flex gap-2">
-                    <Button size="sm" disabled={busy} onClick={() => saveRoles(u, rolesFor.ids)}>
+                    <Button variant="secondary" size="sm" disabled={busy} onClick={() => saveRoles(u, rolesFor.ids)}>
                       {t("users.saveRoles")}
                     </Button>
                     <Button size="sm" variant="ghost" onClick={() => setRolesFor(null)}>

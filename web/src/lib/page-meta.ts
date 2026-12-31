@@ -20,6 +20,7 @@ const META = {
   knowledge: { title: "知识问答", defaultPath: "/knowledge", description: "制度、手册与资料；在 DSH 的「知识问答」里提问" },
   "app-new": { title: "新建应用", defaultPath: "/build/new", description: "新建一个应用，先自己用" },
   build: { title: "我的应用", defaultPath: "/build", description: "我做的应用：自己用、分享、审核状态" },
+  workflows: { title: "工作流", defaultPath: "/workflows", description: "编排模型、知识库、企业工具和人工处理，定时或由外部系统触发", keywords: ["Dify", "workflow", "自动化"] },
   templates: { title: "从样板复制", defaultPath: "/build/templates", description: "从样板和公司已发布的应用复制一个改" },
   materials: { title: "原料", defaultPath: "/build/materials", description: "做应用能用的知识库、连接、技能与提示词" },
   "dsh-download": { title: "下载 DSH", defaultPath: "/dsh", description: "DSH 核心与桌面版下载", keywords: ["DSH", "下载", "download", "desktop", "installer"] },

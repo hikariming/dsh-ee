@@ -51,7 +51,7 @@ export interface DemoSite {
 }
 
 export interface DemoPersona {
-  /** 属于哪个示例场景（xinghe / novel）；登录页按它分组 */
+  /** 属于哪个示例场景（xinghe / factory / novel）；登录页按它分组 */
   scenario?: string;
   scenario_title?: string;
   username: string;
@@ -895,6 +895,8 @@ export interface AppField {
   kind: "text" | "number" | "money" | "date" | "select" | "bool" | "user";
   options?: string[];
   required?: boolean;
+  /** 新增时没填就用它 */
+  default?: string;
   hidden?: boolean;
 }
 
@@ -999,7 +1001,9 @@ export interface AssetSpec {
   skills?: string[];
   connections?: string[];
   plugins?: string[];
-  type?: "mcp" | "openapi";
+  type?: "mcp" | "openapi" | "script";
+  /** 连接：AI 现场写的脚本（docs/script-connectors.md） */
+  script?: ConnScript;
   url?: string;
   auth?: { type: "none" | "bearer" | "header"; header?: string; shared_name?: string };
   /** 连接：员工身份，和共享凭据并存 */
@@ -1009,6 +1013,14 @@ export interface AssetSpec {
   timeout_seconds?: number;
   /** 连接：从声明式扩展装进来的 */
   extension?: ConnExtension;
+}
+
+export interface ConnScript {
+  /** 允许访问的主机 */
+  hosts: string[];
+  /** 要管理员填的密钥名 */
+  secrets: string[] | null;
+  tools: { name: string; description: string; input_schema: Record<string, any>; read_only: boolean; source: string }[];
 }
 
 export interface HubAsset {
@@ -2316,6 +2328,11 @@ export const api = {
   deleteSharedCredential: (id: number, name: string) => request<void>("DELETE", `/api/admin/connections/${id}/shared-credentials/${encodeURIComponent(name)}`),
   testConnection: (spec: AssetSpec, secret?: string, id?: number, slug?: string) =>
     request<ConnTestResult>("POST", "/api/admin/connections/test", { spec, ...(secret !== undefined ? { secret } : {}), ...(id ? { id } : {}), ...(slug ? { slug } : {}) }),
+  connectorModels: () => request<{ models: { name: string; title: string }[] }>("GET", "/api/admin/connections/draft"),
+  draftConnector: (b: { model: string; request: string; docs: string; spec?: AssetSpec }) =>
+    request<{ ok: boolean; error?: string; spec?: AssetSpec; setup?: string; notes?: string; tests?: number }>("POST", "/api/admin/connections/draft", b),
+  tryConnector: (b: { id?: number; spec: AssetSpec; secrets: Record<string, string>; tool: string; args: unknown }) =>
+    request<{ ok: boolean; error?: string; result?: string; latency_ms: number }>("POST", "/api/admin/connections/try", b),
   checkExtension: (pkg: ExtPackage) => request<ExtPlan>("POST", "/api/admin/extensions/check", pkg),
   installExtension: (pkg: ExtPackage, r: ExtInstallReq) =>
     request<{ asset: { id: number; slug: string }; identity: string; tools?: number; sync_error?: string; upgraded_from?: string }>("POST", "/api/admin/extensions/install", { ...pkg, ...r }),

@@ -246,9 +246,9 @@ function Outline({ outline, onJump }: { outline: { level: number; title: string;
       if (!frame) frame = requestAnimationFrame(update);
     };
     update();
-    window.addEventListener("scroll", onScroll, { passive: true });
+    window.addEventListener("scroll", onScroll, { passive: true, capture: true });
     return () => {
-      window.removeEventListener("scroll", onScroll);
+      window.removeEventListener("scroll", onScroll, { capture: true });
       if (frame) cancelAnimationFrame(frame);
     };
   }, [outline]);
@@ -352,7 +352,7 @@ export default function KnowledgeDoc() {
             </Link>
             <div className="mb-5 flex flex-wrap items-start justify-between gap-4">
               <div>
-                <h1 className="text-2xl text-neutral-900 leading-8 font-bold tracking-[-0.02em]">{d.doc.title}</h1>
+                <h1 className="text-2xl text-neutral-900 leading-8 font-semibold">{d.doc.title}</h1>
                 <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-sm text-neutral-600">
                   {d.doc.folder && <Badge>{d.doc.folder}</Badge>}
                   <span>{t("kdoc.meta", { version: d.doc.version, lines: d.doc.lines })}</span>

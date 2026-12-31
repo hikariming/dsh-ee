@@ -191,6 +191,7 @@ export default {
       counts: "{{people}} 位成员 · {{kbases}} 个知识库 · {{assets}} 项能力",
       names: {
         xinghe: { title: "星河科技", summary: "软件公司：部门知识库、业务系统与员工应用。" },
+        factory: { title: "恒工精密", summary: "10 人的零件加工厂：报价、排产、报工、质检、库存。" },
         novel: { title: "山海工作室", summary: "写作团队：设定库、章节协作与专家审稿。" },
       },
     },

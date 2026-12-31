@@ -5,6 +5,7 @@ import Apps from "./apps";
 import Market from "./market";
 import Knowledge from "./knowledge";
 import Build from "./build";
+import Workflows from "./workflows";
 import Templates from "./templates";
 import Materials from "./materials";
 import { AppNew } from "./asset-editor";
@@ -46,6 +47,7 @@ export const PAGE_COMPONENTS: Record<PageKey, ComponentType> = {
   knowledge: Knowledge,
   "app-new": AppNew,
   build: Build,
+  workflows: Workflows,
   templates: Templates,
   materials: Materials,
   "dsh-download": DshDownload,

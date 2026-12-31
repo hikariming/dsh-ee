@@ -33,6 +33,11 @@ export default {
       scenarios: {
         pick: "Pick a demo scenario",
         xinghe: { tab: "Company · Xinghe Tech" },
+        factory: {
+          tab: "Small factory · Henggong Precision",
+          heroTitle: "A day at Henggong Precision",
+          heroSubtitle: "Choose an employee to try quoting, scheduling, phone reporting, quality and stock.",
+        },
         novel: {
           tab: "Small team · Shanhai Studio",
           heroTitle: "Try Shanhai Studio’s writing apps",

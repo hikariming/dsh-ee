@@ -334,6 +334,9 @@ var agentExcluded = map[string]string{
 
 	// 多份命名共享凭据（shared_credentials.go）：密钥不进入模型上下文
 	"GET /api/admin/connections/{id}/shared-credentials":           "命名共享凭据只在管理员页面查看，不把授权清单交给 Agent 批量枚举",
+	"GET /api/admin/connections/draft":                             "脚本连接器在网页上写：代码、主机和密钥要由管理员核对",
+	"POST /api/admin/connections/draft":                            "脚本连接器在网页上写：代码、主机和密钥要由管理员核对",
+	"POST /api/admin/connections/try":                              "会用真实密钥执行连接器代码，只能由管理员在网页上操作",
 	"PUT /api/admin/connections/{id}/shared-credentials/{name}":    "共享凭据只能由管理员写入或替换，密钥不进入模型上下文",
 	"DELETE /api/admin/connections/{id}/shared-credentials/{name}": "删除或收回命名共享凭据由管理员在网页上做",
 

@@ -133,6 +133,7 @@ export default {
       "title": "¿Rotar la clave?",
       "action": "Rotar"
     },
+    "run": { "title": "¿Ejecutar de verdad?", "action": "Ejecutar" },
     "removeRole": {
       "title": "¿Quitar rol?",
       "action": "Quitar"
@@ -149,6 +150,7 @@ export default {
     "market": "Centro de capacidades",
     "app-new": "Nueva aplicación",
     "build": "Mis aplicaciones",
+    workflows: "Flujos de trabajo",
     "templates": "Empezar desde una plantilla",
     "materials": "Componentes",
     "dsh-download": "Descargar DSH",
@@ -188,6 +190,7 @@ export default {
     "market": "Enlace antiguo del hub; redirige a las aplicaciones de la empresa o a los componentes",
     "app-new": "Crea una aplicación y pruébala tú primero",
     "build": "Aplicaciones que hice: personales, compartidas y su estado de revisión",
+    workflows: "Combina modelos, conocimiento, herramientas internas y pasos humanos; ejecútalos por horario o desde otros sistemas",
     "templates": "Copia una plantilla o una aplicación publicada y adáptala",
     "materials": "Bases de conocimiento, conexiones, skills y prompts para crear aplicaciones",
     "dsh-download": "Descarga DSH core y la versión de escritorio",

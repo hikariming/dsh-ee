@@ -216,6 +216,8 @@ OceanBase 单机最低也要几 GB 内存，本地机器紧张时先用 TiDB 调
 | `DSH_EE_LOGIN_IP_LIMIT` | 同一客户端 IP 在窗口内允许的登录失败次数，默认 `50`；设为 `0` / `off` 关闭 |
 | `DSH_EE_LOGIN_IP_WINDOW` | 按 IP 统计登录失败的固定窗口，默认 `15m`，取值 `1m`～`24h` |
 | `DSH_EE_METRICS` | 设为 `true` 时开放 `GET /metrics`（Prometheus 文本格式，只允许本机 / 内网抓取）；默认关闭 |
+| `DSH_EE_WORKFLOW` | 设为 `on` 时启用 AI 工作流引擎（试验中）；默认 `off`。Agent 节点还需要配置云端运行时，见 [docs/workflow-engine.md](../docs/workflow-engine.md) |
+| `DSH_EE_WORKFLOW_HTTP_HOSTS` | 工作流 HTTP 节点可以访问的内网主机，逗号分隔（`host` 或 `host:port`）；默认空，只能访问公网 |
 | `DSH_EE_SLOW_REQUEST_MS` | 访问日志里耗时达到该毫秒数的请求记 `WARN`；默认 `0` 关闭 |
 | `DSH_EE_OTEL_ENDPOINT` | OpenTelemetry OTLP/HTTP traces 端点（完整 URL 或 base URL；只给 base 时补 `/v1/traces`）；默认空，关闭链路追踪 |
 | `DSH_EE_OTEL_SERVICE_NAME` | 链路追踪的 `service.name`，默认 `dsh-ee` |

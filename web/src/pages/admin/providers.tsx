@@ -187,7 +187,7 @@ function ImportPicker({ result, existing, onImport, onClose, busy }: { result: C
         {candidates.length === 0 && <span className="text-sm text-neutral-600">{t("providers.nothingToImport")}</span>}
       </div>
       <div className="flex gap-2">
-        <Button size="sm" disabled={busy || picked.length === 0} onClick={() => onImport(picked)}>
+        <Button variant="secondary" size="sm" disabled={busy || picked.length === 0} onClick={() => onImport(picked)}>
           {picked.length ? t("providers.importN", { n: picked.length }) : t("providers.importAction")}
         </Button>
         <Button size="sm" variant="ghost" onClick={onClose}>
@@ -324,7 +324,7 @@ function ModelRow({ m, onChanged }: { m: Model; onChanged: () => void }) {
         </td>
         <td className="px-5 py-2" colSpan={2}>
           <div className="flex justify-end gap-2">
-            <Button size="sm" disabled={busy} onClick={save}>
+            <Button variant="secondary" size="sm" disabled={busy} onClick={save}>
               {t("common.save")}
             </Button>
             <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>
@@ -448,7 +448,7 @@ function ProviderCard({ p, models, onChanged }: { p: Provider; models: Model[]; 
   return (
     <Card>
       <div className="flex flex-wrap items-start gap-4 px-5 pt-4 pb-4">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-0 flex-1 basis-full sm:basis-0">
           <div className="flex flex-wrap items-center gap-2">
             <h2 className="text-neutral-900 text-[15px] leading-6 font-semibold">{p.name}</h2>
             <Badge>{isVendor(p.vendor) ? t(`providers.vendors.${p.vendor}`) : p.vendor}</Badge>
@@ -626,7 +626,7 @@ export default function AdminProviders() {
         title={t("providers.title")}
         desc={t("providers.desc")}
         actions={
-          <Button size="sm" onClick={() => setCreating((v) => !v)}>
+          <Button variant={creating ? "secondary" : "primary"} size="sm" onClick={() => setCreating((v) => !v)}>
             {creating ? t("common.close") : t("providers.addProvider")}
           </Button>
         }

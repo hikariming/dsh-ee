@@ -208,7 +208,7 @@ export function LivePane({
   return (
     <div data-app-web={mode === "web" ? "" : undefined} data-live-preview={mode === "preview" ? "" : undefined} className="space-y-3">
       {notice && (
-        <div role="status" className="mx-3.5 rounded-md border border-brand-200/80 bg-brand-50/70 px-3.5 py-2.5 text-sm leading-6 text-neutral-800 dark:border-brand-400/25 dark:bg-brand-500/10">
+        <div role="status" className="mx-4 rounded-md bg-(--vp-well) px-3.5 py-2.5 text-[13px] leading-6 text-(--ink-1)">
           {notice}
           {handoff && (
             <>
@@ -218,8 +218,8 @@ export function LivePane({
           )}
         </div>
       )}
-      {/* 卡片底色：浅色主题是白卡片配浅灰页面（Stripe 式），深色跟随主题的卡片色 */}
-      <div className="text-neutral-900 [--ee-card-bg:#fff] dark:[--ee-card-bg:var(--card)]">{panelView(createElement, pane, { data }, handlers)}</div>
+      {/* 强调色跟着网站的主题走（管理员可以换品牌色） */}
+      <div className="text-(--ink-1) [--ee-accent-fg:var(--accent-fg)] [--ee-accent:var(--accent)] [--ee-ring-bg:var(--vp-bg)]">{panelView(createElement, pane, { data }, handlers)}</div>
     </div>
   );
 }

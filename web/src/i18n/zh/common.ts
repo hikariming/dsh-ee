@@ -103,6 +103,7 @@ export default {
     restore: { title: "确认恢复？", action: "恢复" },
     unbind: { title: "确认解除绑定？", action: "解除绑定" },
     rotate: { title: "轮换密钥？", action: "轮换" },
+    run: { title: "真的执行一次？", action: "执行" },
     removeRole: { title: "确认撤销角色？", action: "撤销" },
   },
   api: {
@@ -116,6 +117,7 @@ export default {
     apps: "企业应用",
     market: "能力中心",
     "app-new": "新建应用",
+    workflows: "工作流",
     build: "我的应用",
     templates: "从样板复制",
     materials: "原料",
@@ -155,6 +157,7 @@ export default {
     apps: "我能用的企业应用，在 DSH 里打开",
     market: "旧的能力中心入口，跳到企业应用或原料",
     "app-new": "新建一个应用，先自己用",
+    workflows: "编排模型、知识库、企业工具和人工处理，定时或由外部系统触发",
     build: "我做的应用：自己用、分享、审核状态",
     templates: "从样板和公司已发布的应用复制一个改",
     materials: "做应用能用的知识库、连接、技能与提示词",

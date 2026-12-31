@@ -43,7 +43,7 @@ type assetSpec struct {
 	Plugins     []string `json:"plugins,omitempty"`
 	// 微应用：绑定的知识库（标识），指令里会带上查知识库的规则
 	Knowledge []string `json:"knowledge,omitempty"`
-	// 微应用：在 DSH 里显示的图标（一个 emoji，留空用名字首字）
+	// 微应用：在 DSH 里显示的图标（线条图标名或一个 emoji，留空用名字首字）
 	Icon string `json:"icon,omitempty"`
 	// 微应用：点开时怎么开始 —— "new"（每次新会话，默认）或 "resume"（回到上次的会话）
 	Launch string `json:"launch,omitempty"`
@@ -79,6 +79,8 @@ type assetSpec struct {
 	UserAuth *connUserAuth `json:"user_auth,omitempty"`
 	// 连接：从声明式扩展装进来的（extensions.go）。清单和接口文档一起定版，不能单独改
 	Extension *connExtension `json:"extension,omitempty"`
+	// 脚本连接：conn_script.go
+	Script *connScript `json:"script,omitempty"`
 }
 
 // connAuth 是连接上游的认证方式；凭据本身单独加密存放，不在版本内容里。
@@ -91,6 +93,9 @@ type connAuth struct {
 }
 
 func limitRunes(s string, n int) bool { return len([]rune(s)) <= n }
+
+// 超过 8 个字符的线条图标名（见 dsh-plugin/src/app-icon.ts）。别的长文字放进图标框会撑坏版面。
+var longIconNames = []string{"warehouse", "milestone", "timesheet", "dependency", "compliance"}
 
 // validateSpec 检查并规范化版本内容，返回给提交人看的错误。
 func validateSpec(kind string, sp *assetSpec) string {
@@ -123,7 +128,7 @@ func validateSpec(kind string, sp *assetSpec) string {
 		sp.Persona, sp.Starters, sp.Skills, sp.Connections, sp.Plugins, sp.Knowledge = "", nil, nil, nil, nil, nil
 		sp.Icon, sp.Launch, sp.Workbench, sp.Template, sp.Tables, sp.Web, sp.Highlights = "", "", nil, false, nil, false, nil
 		sp.Form, sp.Expertise, sp.Method, sp.Members = "", nil, "", nil
-		sp.Type, sp.URL, sp.Auth, sp.UserAuth, sp.OpenAPI, sp.Instructions, sp.Extension = "", "", nil, nil, "", "", nil
+		sp.Type, sp.URL, sp.Auth, sp.UserAuth, sp.OpenAPI, sp.Instructions, sp.Extension, sp.Script = "", "", nil, nil, "", "", nil, nil
 	case store.KindApp:
 		sp.Persona = strings.TrimSpace(sp.Persona)
 		if sp.Persona == "" {
@@ -136,8 +141,8 @@ func validateSpec(kind string, sp *assetSpec) string {
 			return "说明必填"
 		}
 		sp.Icon = strings.TrimSpace(sp.Icon)
-		if !limitRunes(sp.Icon, 8) {
-			return "图标最多 8 个字符"
+		if !limitRunes(sp.Icon, 8) && !slices.Contains(longIconNames, sp.Icon) {
+			return "图标填一个 emoji 或图标名，最多 8 个字符"
 		}
 		sp.Launch = strings.TrimSpace(sp.Launch)
 		if sp.Launch != "" && sp.Launch != "new" && sp.Launch != "resume" {
@@ -200,13 +205,17 @@ func validateSpec(kind string, sp *assetSpec) string {
 			return "开放网页版需要工作台里至少有一个业务面板（panel）"
 		}
 		sp.Body, sp.WhenToUse, sp.ModelInvocable = "", "", nil
-		sp.Type, sp.URL, sp.Auth, sp.UserAuth, sp.OpenAPI, sp.Instructions, sp.Extension = "", "", nil, nil, "", "", nil
+		sp.Type, sp.URL, sp.Auth, sp.UserAuth, sp.OpenAPI, sp.Instructions, sp.Extension, sp.Script = "", "", nil, nil, "", "", nil, nil
 	case store.KindConnection:
-		if sp.Type != "mcp" && sp.Type != "openapi" {
-			return "连接类型只能是 mcp 或 openapi"
+		if sp.Type != "mcp" && sp.Type != "openapi" && sp.Type != connTypeScript {
+			return "连接类型只能是 mcp、openapi 或 script"
 		}
 		sp.URL = strings.TrimSpace(sp.URL)
-		if sp.Type == "openapi" && sp.URL == "" && strings.TrimSpace(sp.OpenAPI) != "" {
+		if sp.Type == connTypeScript {
+			if msg := validateConnScript(sp); msg != "" {
+				return msg
+			}
+		} else if sp.Script = nil; sp.Type == "openapi" && sp.URL == "" && strings.TrimSpace(sp.OpenAPI) != "" {
 			// 没填根地址时用文档里 servers 的第一项，在导入时补上
 		} else if u, err := url.Parse(sp.URL); err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" || u.User != nil {
 			return "地址必须是 http(s):// 开头的完整地址，且不能带账号密码"

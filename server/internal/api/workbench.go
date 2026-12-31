@@ -132,8 +132,8 @@ func validateWorkbench(wb *appWorkbench, connections []string, tables []appTable
 	if len(wb.Panes) == 0 {
 		return "工作台至少要有一个窗格"
 	}
-	if len(wb.Panes) > 4 {
-		return "工作台最多 4 个窗格"
+	if len(wb.Panes) > 6 {
+		return "工作台最多 6 个窗格"
 	}
 	ids := map[string]bool{}
 	for i := range wb.Panes {
@@ -299,6 +299,12 @@ func validateWidget(w *wbWidget, deps wbDeps) string {
 				tf := target.field(f.Name)
 				if tf == nil || tf.Hidden || tf.Kind == "user" {
 					return "表单字段 " + f.Name + " 不是表「" + target.Title + "」里能填的字段"
+				}
+			}
+			// 漏了必填字段的表单永远交不上去，保存时就拦下来
+			for _, tf := range target.Fields {
+				if tf.Required && tf.Default == "" && !tf.Hidden && tf.Kind != "user" && !names[tf.Name] {
+					return "表「" + target.Title + "」的字段「" + tf.Title + "」（" + tf.Name + "）是必填的，表单里也要有；不想让人填就给它一个默认值（default）"
 				}
 			}
 		}
@@ -782,7 +788,7 @@ func formFieldsOf(t *appTable) []wbField {
 		case "bool":
 			kind, options = "select", []string{"是", "否"}
 		}
-		out = append(out, wbField{Name: f.Name, Label: f.Title, Kind: kind, Required: f.Required, Options: options})
+		out = append(out, wbField{Name: f.Name, Label: f.Title, Kind: kind, Required: f.Required && f.Default == "", Options: options})
 	}
 	return out
 }

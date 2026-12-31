@@ -153,7 +153,7 @@ export default function OidcSettings({ slot = "primary", only, onSaved }: { slot
         <div className="flex flex-wrap items-center gap-2 text-sm text-neutral-600">
           <span>{t("oidcAdmin.preset")}</span>
           {(Object.keys(PRESETS) as OidcConfig["preset"][]).filter((k) => !secondary || k === only).map((k) => (
-            <Button key={k} size="sm" variant={form.preset === k ? "primary" : "secondary"} onClick={() => set(k === "feishu" || k === "dingtalk" ? { ...PRESETS[k], name: t(`oidcAdmin.presets.${k}`) } : PRESETS[k])}>
+            <Button key={k} size="sm" variant="secondary" aria-pressed={form.preset === k} className={form.preset === k ? "border-(--accent-ink)! text-(--accent-ink)!" : ""} onClick={() => set(k === "feishu" || k === "dingtalk" ? { ...PRESETS[k], name: t(`oidcAdmin.presets.${k}`) } : PRESETS[k])}>
               {t(`oidcAdmin.presets.${k}`)}
             </Button>
           ))}
@@ -334,7 +334,7 @@ export default function OidcSettings({ slot = "primary", only, onSaved }: { slot
 
       <ErrorNote>{saveError}</ErrorNote>
       <div className="flex flex-wrap items-center gap-3">
-        <Button onClick={onSave} disabled={save.busy || !dirty}>
+        <Button variant={dirty ? "primary" : "secondary"} onClick={onSave} disabled={save.busy || !dirty}>
           {save.busy ? t("common.submitting") : t("oidcAdmin.save")}
         </Button>
         <Button variant="secondary" onClick={onTest} disabled={tester.busy || !form.issuer}>

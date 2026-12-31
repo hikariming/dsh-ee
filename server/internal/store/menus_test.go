@@ -579,7 +579,7 @@ func TestDefaultMenusEmployeeSidebar(t *testing.T) {
 			}
 		}
 	}
-	if want := []string{"apps", "knowledge", "workbench", "app-new", "build"}; !slices.Equal(shown, want) {
+	if want := []string{"apps", "knowledge", "workbench", "app-new", "build", "workflows"}; !slices.Equal(shown, want) {
 		t.Fatalf("员工侧栏默认页面：%v，期望 %v", shown, want)
 	}
 }

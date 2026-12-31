@@ -37,9 +37,8 @@ export default function InitAdmin({ onDone }: { onDone: () => void }) {
 
   return (
     <div className="auth-bg relative flex min-h-screen flex-col items-center justify-center overflow-hidden px-4 py-10">
-      <div aria-hidden className="auth-stripe pointer-events-none absolute inset-x-0 top-0 h-[52vh] min-h-80 dark:opacity-80" />
-      <form onSubmit={submit} className="relative w-full max-w-[400px] rounded-xl bg-card p-7 shadow-modal sm:p-8">
-        <h1 className="text-[22px] leading-7 font-bold tracking-[-0.02em] text-neutral-900">{t("initAdmin.title")}</h1>
+      <form onSubmit={submit} className="relative w-full max-w-[400px] rounded-lg bg-card p-7 text-neutral-900 shadow-modal sm:p-8">
+        <h1 className="text-lg leading-7 font-semibold text-neutral-900">{t("initAdmin.title")}</h1>
         <p className="mt-1.5 text-sm leading-6 text-neutral-600">{t("initAdmin.subtitle")}</p>
         <div className="mt-6 space-y-4">
           <label className="block">
@@ -71,7 +70,7 @@ export default function InitAdmin({ onDone }: { onDone: () => void }) {
           {busy ? t("initAdmin.submitting") : t("initAdmin.submit")}
         </Button>
       </form>
-      <div className="relative mt-6 flex items-center justify-center gap-2">
+      <div className="on-tray relative mt-6 flex items-center justify-center gap-2">
         <LangSwitch />
         <ThemeToggle />
       </div>

@@ -21,10 +21,10 @@ export function DemoPersonas({ personas, busy, onPick }: { personas: DemoPersona
           disabled={!!busy}
           onClick={() => onPick(p)}
           data-persona={p.username}
-          className="group flex flex-col rounded-xl bg-card p-5 text-left shadow-card ring-1 ring-neutral-200/80 transition hover:-translate-y-0.5 hover:shadow-modal hover:ring-brand-300 disabled:opacity-60 dark:ring-white/10"
+          className="group flex flex-col kou-card kou-card-link p-5 text-left disabled:opacity-60"
         >
           <div className="flex items-center gap-3">
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-brand-400 to-brand-600 text-base font-semibold text-white">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-md border border-(--rule-strong) text-[13px] font-medium text-(--ink-1)">
               {p.display_name.slice(-2)}
             </span>
             <div className="min-w-0">
@@ -56,7 +56,7 @@ export function DemoConnectDsh({ className }: { className?: string }) {
   const base = window.location.origin;
   const [os, setOs] = useState<"unix" | "win">(() => (navigator.userAgent.includes("Windows") ? "win" : "unix"));
   return (
-    <div className={cx("rounded-xl bg-card p-5 shadow-card ring-1 ring-neutral-200/80 dark:ring-white/10", className)}>
+    <div className={cx("kou-card p-5", className)}>
       <h2 className="text-[15px] font-semibold text-neutral-900">{t("login.demo.dsh.title")}</h2>
       <p className="mt-1 text-sm leading-6 text-neutral-600">{t("login.demo.dsh.intro")}</p>
       <ol className="mt-3 space-y-3 text-sm leading-6 text-neutral-700">

@@ -159,7 +159,7 @@ export function AppAgentGuide({ onManual, expert = false }: { onManual: () => vo
               <a href="dsh://open" className="inline-flex h-8 items-center gap-1 rounded-md px-2.5 text-sm text-neutral-700 hover:bg-neutral-100">
                 <ExternalLink size={14} /> {t("appAgent.openDsh")}
               </a>
-              <Button size="sm" disabled={!prompt} onClick={copy}>
+              <Button variant="secondary" size="sm" disabled={!prompt} onClick={copy}>
                 {copied ? <Check size={14} /> : <Copy size={14} />} {t("appAgent.copy")}
               </Button>
             </div>
@@ -167,7 +167,7 @@ export function AppAgentGuide({ onManual, expert = false }: { onManual: () => vo
           {prompt ? (
             <pre
               aria-label={t("appAgent.promptLabel")}
-              className="max-h-96 overflow-auto rounded-md bg-neutral-900 px-4 py-3 font-mono text-[13px] leading-relaxed whitespace-pre-wrap break-words text-neutral-100"
+              className="max-h-96 overflow-auto rounded-md on-dark bg-neutral-900 px-4 py-3 font-mono text-[13px] leading-relaxed whitespace-pre-wrap break-words text-neutral-100"
             >
               {prompt}
             </pre>

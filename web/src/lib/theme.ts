@@ -33,6 +33,7 @@ function applyDom() {
   const dark = resolvedTheme() === "dark";
   const root = document.documentElement;
   root.classList.toggle("dark", dark);
+  root.dataset.kouTheme = dark ? "kou-dark" : "kou-light";
   // 让原生控件（滚动条、日期选择器）跟着变
   root.style.colorScheme = dark ? "dark" : "light";
 }

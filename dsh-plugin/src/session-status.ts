@@ -31,6 +31,23 @@ export function createSessionSnapshotAdapter() {
   };
 }
 
+/** 会话从「在跑」变成「停下」时调一次；返回取消订阅。用来在 AI 干完活后刷新工作台上的数据。 */
+export function onSessionIdle(sessions: any, statuses: any, sessionNow: () => string, done: () => void): () => void {
+  const adapt = createSessionSnapshotAdapter();
+  let id = "";
+  let running = false;
+  const check = () => {
+    const now = sessionNow();
+    const busy = !!now && adapt(sessions?.getSnapshot?.(), statuses)?.byId?.[now]?.running === true;
+    if (now === id && running && !busy) done();
+    id = now;
+    running = busy;
+  };
+  check();
+  const off = [sessions?.subscribe?.(check), statuses?.subscribe?.(check)];
+  return () => { for (const fn of off) if (typeof fn === "function") fn(); };
+}
+
 export function childSessionIdsOf(snapshot: any, sid: string): Set<string> {
   const children = new Set<string>();
   for (const [id, row] of Object.entries(snapshot?.byId ?? {}) as [string, any][]) {

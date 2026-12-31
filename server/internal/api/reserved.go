@@ -5,7 +5,7 @@ package api
 // slug=ee 会命中 ee_ Agent 工具，所以不能给用户连接用。
 func reservedConnSlug(slug string) bool {
 	switch slug {
-	case kbConn, kbQAName, appConn, dataConn, homeConn, "ee":
+	case kbConn, kbQAName, appConn, dataConn, homeConn, flowConn, "ee":
 		return true
 	}
 	return false

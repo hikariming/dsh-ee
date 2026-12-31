@@ -116,20 +116,19 @@ export default function Login() {
 
   return (
     <div className="auth-bg relative flex min-h-screen flex-col items-center justify-center overflow-hidden px-4 py-10">
-      <div aria-hidden className="auth-stripe pointer-events-none absolute inset-x-0 top-0 h-[52vh] min-h-80 dark:opacity-80" />
-      <Link to="/" className="relative mb-7 flex items-center gap-2.5 rounded-md text-white">
+      <Link to="/" className="relative mb-7 flex items-center gap-2.5 rounded-md">
         <WhaleMark size={36} />
-        <span className="text-xl font-bold tracking-[-0.01em]">dsh-ee</span>
+        <span className="text-lg font-semibold">dsh-ee</span>
       </Link>
       {personas.length > 0 && !mfaToken && (
         <section className="relative mb-10 w-full max-w-3xl">
-          <div className="mb-6 text-center text-white">
-            <h1 className="text-2xl leading-9 font-bold tracking-[-0.02em] sm:text-[28px]">{scenario === "novel" ? t("login.demo.scenarios.novel.heroTitle") : t("login.demo.heroTitle")}</h1>
-            <p className="mx-auto mt-2 max-w-2xl text-sm leading-6 text-white/85">
-              {scenario === "novel" ? t("login.demo.scenarios.novel.heroSubtitle") : t("login.demo.heroSubtitle")}
+          <div className="mb-6 text-center">
+            <h1 className="text-2xl leading-9 font-semibold">{scenario === "novel" || scenario === "factory" ? t(`login.demo.scenarios.${scenario}.heroTitle`) : t("login.demo.heroTitle")}</h1>
+            <p className="mx-auto mt-2 max-w-2xl text-sm leading-6 text-(--sh-muted)">
+              {scenario === "novel" || scenario === "factory" ? t(`login.demo.scenarios.${scenario}.heroSubtitle`) : t("login.demo.heroSubtitle")}
             </p>
             {scenarioIds.length > 1 && (
-              <div role="tablist" aria-label={t("login.demo.scenarios.pick")} className="mt-4 inline-flex flex-wrap justify-center gap-1 rounded-full bg-white/15 p-1">
+              <div role="tablist" aria-label={t("login.demo.scenarios.pick")} className="mt-4 inline-flex flex-wrap justify-center gap-1 rounded-md border border-(--sh-line) bg-(--sh-surface) p-0.5">
                 {scenarioIds.map((id) => (
                   <button
                     key={id}
@@ -138,7 +137,7 @@ export default function Login() {
                     aria-selected={id === scenario}
                     data-scenario={id}
                     onClick={() => setDemoScenario(id)}
-                    className={cx("rounded-full px-4 py-1.5 text-sm font-medium transition", id === scenario ? "bg-white text-[#0a2540] shadow" : "text-white/90 hover:bg-white/15")}
+                    className={cx("rounded-sm px-4 py-1 text-[13px] transition-colors", id === scenario ? "bg-(--sh-active) font-medium text-(--sh-fg)" : "text-(--sh-muted) hover:text-(--sh-fg)")}
                   >
                     {t(`login.demo.scenarios.${id}.tab`, { defaultValue: allPersonas.find((p) => p.scenario === id)?.scenario_title ?? id })}
                   </button>
@@ -153,11 +152,11 @@ export default function Login() {
           )}
           <DemoPersonas personas={personas} busy={picking} onPick={pick} />
           <DemoConnectDsh className="mt-3" />
-          <p className="mt-8 text-center text-sm font-medium text-neutral-600 dark:text-neutral-400">{t("login.demo.adminDivider")}</p>
+          <p className="mt-8 text-center text-sm font-medium text-(--sh-muted)">{t("login.demo.adminDivider")}</p>
         </section>
       )}
-      <form onSubmit={submit} className="relative w-full max-w-[400px] rounded-xl bg-card p-7 shadow-modal sm:p-8">
-        <h1 className="text-[22px] leading-7 font-bold tracking-[-0.02em] text-neutral-900">{mfaToken ? t("login.mfaTitle") : t("login.title")}</h1>
+      <form onSubmit={submit} className="relative w-full max-w-[400px] rounded-lg bg-card p-7 text-neutral-900 shadow-modal sm:p-8">
+        <h1 className="text-lg leading-7 font-semibold text-neutral-900">{mfaToken ? t("login.mfaTitle") : t("login.title")}</h1>
         <p className="mt-1.5 text-sm leading-6 text-neutral-600">{mfaToken ? t("login.mfaSubtitle") : ldap ? t("login.ldapHint") : t("login.subtitle")}</p>
         {(reauth || handoffExpired || handoffOtherSession) && (
           <Notice role="status" className="mt-4">
@@ -285,8 +284,8 @@ export default function Login() {
           </button>
         )}
       </form>
-      {!mfaToken && <p className="relative mt-6 text-center text-[13px] text-neutral-500">{ldap ? t("login.ldapForgot") : t("login.forgot")}</p>}
-      <div className="relative mt-3 flex items-center justify-center gap-2">
+      {!mfaToken && <p className="relative mt-6 text-center text-[13px] text-(--sh-muted)">{ldap ? t("login.ldapForgot") : t("login.forgot")}</p>}
+      <div className="on-tray relative mt-3 flex items-center justify-center gap-2">
         <LangSwitch />
         <ThemeToggle />
       </div>

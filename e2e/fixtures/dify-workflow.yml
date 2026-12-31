@@ -1,0 +1,53 @@
+app:
+  name: 工单分流
+  mode: workflow
+  description: 从 Dify 导入的示例
+kind: app
+version: 0.6.0
+workflow:
+  environment_variables: []
+  conversation_variables: []
+  graph:
+    nodes:
+      - id: '1'
+        position: {x: 0, y: 0}
+        data:
+          type: start
+          title: 开始
+          variables:
+            - {variable: ticket, label: 工单内容, type: paragraph, required: true, max_length: 2000, options: []}
+      - id: '2'
+        position: {x: 300, y: 0}
+        data:
+          type: llm
+          title: 写回复
+          model: {provider: openai, name: gpt-4o, mode: chat, completion_params: {temperature: 0.2}}
+          prompt_template:
+            - {role: system, text: 你是客服}
+            - {role: user, text: '请回复：{{#1.ticket#}}'}
+          context: {enabled: false, variable_selector: []}
+          vision: {enabled: false}
+      - id: '4'
+        position: {x: 450, y: 0}
+        data:
+          type: code
+          title: 加落款
+          code_language: python3
+          code: |
+            def main(text: str) -> dict:
+                return {"result": text.strip() + "——客服"}
+          variables:
+            - {variable: text, value_selector: ['2', text]}
+          outputs:
+            result: {type: string, children: null}
+      - id: '3'
+        position: {x: 600, y: 0}
+        data:
+          type: end
+          title: 结束
+          outputs:
+            - {variable: reply, value_selector: ['4', result]}
+    edges:
+      - {id: a, source: '1', target: '2', sourceHandle: source, targetHandle: target}
+      - {id: b, source: '2', target: '4', sourceHandle: source, targetHandle: target}
+      - {id: c, source: '4', target: '3', sourceHandle: source, targetHandle: target}

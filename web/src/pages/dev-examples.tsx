@@ -50,7 +50,7 @@ export default function DevExamples() {
             <div className="mt-auto pt-4">
               <CopyBox text={exampleInstallCommand(example, profile)} label={t("devdocs.installTitle")} wrap />
             </div>
-            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-neutral-100 pt-3 text-sm dark:border-white/10">
+            <div className="mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-neutral-100 pt-3 text-sm">
               <Link
                 to={`/examples/${example.id}`}
                 className="inline-flex items-center gap-1 font-medium text-brand-600 hover:underline dark:text-brand-300"

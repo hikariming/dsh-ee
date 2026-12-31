@@ -105,6 +105,7 @@ export default {
     restore: { title: "Restore?", action: "Restore" },
     unbind: { title: "Unbind?", action: "Unbind" },
     rotate: { title: "Rotate key?", action: "Rotate" },
+    run: { title: "Run it for real?", action: "Run" },
     removeRole: { title: "Remove role?", action: "Remove" },
   },
   api: {
@@ -117,6 +118,7 @@ export default {
     apps: "Company apps",
     market: "Capability hub",
     "app-new": "New app",
+    workflows: "Workflows",
     build: "My apps",
     templates: "Start from a template",
     materials: "Building blocks",
@@ -156,6 +158,7 @@ export default {
     apps: "Company apps I can use, opened in DSH",
     market: "Old hub link; redirects to company apps or building blocks",
     "app-new": "Create an app and try it yourself first",
+    workflows: "Combine models, knowledge, company tools and human steps; run on a schedule or from other systems",
     build: "Apps I made: personal, shared, review status",
     templates: "Copy a template or a published app and adapt it",
     materials: "Knowledge bases, connections, skills and prompts to build apps with",

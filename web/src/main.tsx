@@ -1,4 +1,4 @@
-import { StrictMode, useCallback } from "react";
+import { lazy, StrictMode, Suspense, useCallback } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes, useParams, useSearchParams } from "react-router";
 import "./index.css";
@@ -11,7 +11,7 @@ import { EmbedProvider } from "./lib/embed-provider";
 import { api, type SetupStatus } from "./lib/api";
 import { MenuProvider, useMenus } from "./lib/menus";
 import { AppLayout } from "./components/layout";
-import { Toaster } from "@/components/shadcn/sonner";
+import { KouRoot, KouThemeSync } from "./components/kou-root";
 import { TooltipProvider } from "@/components/shadcn/tooltip";
 import { ConfirmProvider } from "./lib/confirm";
 import { PAGE_COMPONENTS } from "./pages/registry";
@@ -32,6 +32,9 @@ import DevExamples from "./pages/dev-examples";
 import DevExampleDetail from "./pages/dev-example-detail";
 import DevicePage from "./pages/device";
 import Onboarding from "./pages/onboarding";
+import WorkflowUse from "./pages/workflow-use";
+import WorkflowSite from "./pages/workflow-site";
+import WorkflowRunPage from "./pages/workflow-run";
 import GetStarted from "./pages/get-started";
 import Report from "./pages/report";
 import ConfirmPage from "./pages/confirm";
@@ -41,13 +44,14 @@ import { useTranslation } from "react-i18next";
 import { Compass } from "lucide-react";
 import { Spinner } from "./components/ui";
 
+// 画布库比较大，用到时再加载
+const WorkflowEditor = lazy(() => import("./pages/workflow-editor"));
+
 function Status({ title, children }: { title: string; children?: React.ReactNode }) {
   return (
     <div className="flex flex-col items-center px-6 py-24 text-center">
-      <span aria-hidden className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-neutral-100 text-neutral-400 ring-1 ring-neutral-200/70 ring-inset">
-        <Compass size={22} strokeWidth={1.6} />
-      </span>
-      <h1 className="text-2xl leading-8 font-bold tracking-[-0.02em] text-neutral-900">{title}</h1>
+      <Compass aria-hidden size={28} strokeWidth={1.3} className="mb-3 text-neutral-400" />
+      <h1 className="text-xl leading-7 font-semibold text-neutral-900">{title}</h1>
       {children && <p className="mt-2 max-w-md text-sm leading-6 text-neutral-600">{children}</p>}
     </div>
   );
@@ -160,6 +164,8 @@ function AppRoutes() {
     <Routes>
       <Route index element={<Landing />} />
       <Route path="login" element={<Login />} />
+      {/* 工作流的公开网页：不用登录 */}
+      <Route path="w/:token" element={<WorkflowSite />} />
       <Route
         path="report/monthly"
         element={
@@ -211,6 +217,9 @@ function AppRoutes() {
         <Route path="docs/:slug" element={<DevDocDetail />} />
         <Route path="examples" element={<DevExamples />} />
         <Route path="examples/:id" element={<DevExampleDetail />} />
+        <Route path="workflows/:id" element={<Suspense fallback={<PageLoading />}><WorkflowEditor /></Suspense>} />
+        <Route path="workflows/:id/use" element={<WorkflowUse />} />
+        <Route path="workflow-runs/:id" element={<WorkflowRunPage />} />
         <Route path="knowledge/:id" element={<KnowledgeBase />} />
         {!pages.some((m) => m.path === "/market") && <Route path="market" element={<LegacyHub />} />}
         {!pages.some((m) => m.path === "/hub") && <Route path="hub" element={<LegacyHub />} />}
@@ -237,8 +246,10 @@ if (!isEmbedSearch(window.location.search) || !window.location.pathname.startsWi
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
+    <KouRoot>
     <AuthProvider>
       <StoreProvider>
+        <KouThemeSync />
         <MenuProvider>
           <TooltipProvider delayDuration={300}>
             <ConfirmProvider>
@@ -247,11 +258,11 @@ createRoot(document.getElementById("root")!).render(
                   <AppRoutes />
                 </EmbedProvider>
               </BrowserRouter>
-              <Toaster position="bottom-center" />
             </ConfirmProvider>
           </TooltipProvider>
         </MenuProvider>
       </StoreProvider>
     </AuthProvider>
+    </KouRoot>
   </StrictMode>,
 );

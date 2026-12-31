@@ -74,7 +74,7 @@ func TestSetupScripts(t *testing.T) {
 	code, body := admin.do("POST", "/api/admin/connect/publish", map[string]bool{"force": true}, nil)
 	expect(t, "发布接入插件", code, 200, body)
 	sh := getScript(t, ts.URL, "/setup.sh")
-	for _, want := range []string{"node -e", "/api/device/code", "/api/device/token", "--token", "DSH_EE_SETUP_INTERACTIVE", "token.pending", `if [ "$DEVICE_LOGIN" -eq 0 ]`, `msg_saved_pending "$PENDING_FILE"`, `msg_saved_env "$ENV_FILE"`, "令牌格式不对", `PROFILES="${DSH_PROFILES:-`} {
+	for _, want := range []string{"node -e", "/api/device/code", "/api/device/token", "--token", "DSH_EE_SETUP_INTERACTIVE", `child.on("error"`, "token.pending", `if [ "$DEVICE_LOGIN" -eq 0 ]`, `msg_saved_pending "$PENDING_FILE"`, `msg_saved_env "$ENV_FILE"`, "令牌格式不对", `PROFILES="${DSH_PROFILES:-`} {
 		if !strings.Contains(sh, want) {
 			t.Errorf("setup.sh 缺少 %q", want)
 		}

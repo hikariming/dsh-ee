@@ -295,6 +295,7 @@ export function resolvedDocumentTheme(): EmbedTheme {
 export function applyEmbedTheme(theme: EmbedTheme): void {
   const root = document.documentElement;
   root.classList.toggle("dark", theme === "dark");
+  root.dataset.kouTheme = theme === "dark" ? "kou-dark" : "kou-light";
   root.style.colorScheme = theme;
 }
 

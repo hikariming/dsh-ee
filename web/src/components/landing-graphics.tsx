@@ -24,22 +24,22 @@ export function Ribbon({ className }: { className?: string }) {
     <svg aria-hidden className={cx("lp-ribbon", className)} viewBox="0 0 1000 800" preserveAspectRatio="xMaxYMin slice" fill="none">
       <defs>
         <linearGradient id={g(1)} x1="0" y1="1" x2="1" y2="0">
-          <stop offset="0" stopColor="#4d6bfe" />
-          <stop offset="0.55" stopColor="#8b5cf6" />
-          <stop offset="1" stopColor="#ffb088" />
+          <stop offset="0" stopColor="var(--s1)" />
+          <stop offset="0.55" stopColor="var(--h4)" />
+          <stop offset="1" stopColor="var(--h3)" />
         </linearGradient>
         <linearGradient id={g(2)} x1="0" y1="1" x2="1" y2="0">
-          <stop offset="0" stopColor="#73c8ff" />
-          <stop offset="1" stopColor="#4d6bfe" />
+          <stop offset="0" stopColor="var(--h3)" />
+          <stop offset="1" stopColor="var(--s1)" />
         </linearGradient>
         <linearGradient id={g(3)} x1="0" y1="1" x2="1" y2="0">
-          <stop offset="0" stopColor="#ffd1a8" />
-          <stop offset="0.5" stopColor="#f0a6ff" />
-          <stop offset="1" stopColor="#a78bfa" />
+          <stop offset="0" stopColor="var(--h2)" />
+          <stop offset="0.5" stopColor="var(--h2)" />
+          <stop offset="1" stopColor="var(--h4)" />
         </linearGradient>
         <linearGradient id={g(4)} x1="0" y1="1" x2="1" y2="0">
-          <stop offset="0" stopColor="#6d5dfc" />
-          <stop offset="1" stopColor="#73c8ff" />
+          <stop offset="0" stopColor="var(--h5)" />
+          <stop offset="1" stopColor="var(--h3)" />
         </linearGradient>
       </defs>
       <path className="lp-band" fill={`url(#${g(4)})`} opacity="0.55" d="M60 860 C 380 760, 640 560, 1080 470 L 1080 590 C 690 650, 440 840, 140 940 Z" />
@@ -116,17 +116,17 @@ export function Globe({ className }: { className?: string }) {
     <svg aria-hidden className={className} viewBox="0 0 520 520" fill="none">
       <defs>
         <radialGradient id={`${id}-glow`} cx="0.4" cy="0.35" r="0.75">
-          <stop offset="0" stopColor="#4d6bfe" stopOpacity="0.35" />
-          <stop offset="1" stopColor="#4d6bfe" stopOpacity="0" />
+          <stop offset="0" stopColor="var(--s1)" stopOpacity="0.35" />
+          <stop offset="1" stopColor="var(--s1)" stopOpacity="0" />
         </radialGradient>
         <linearGradient id={`${id}-arc`} x1="0" y1="0" x2="1" y2="1">
-          <stop offset="0" stopColor="#80e9ff" />
-          <stop offset="1" stopColor="#a78bfa" />
+          <stop offset="0" stopColor="var(--dark-accent)" />
+          <stop offset="1" stopColor="var(--h4)" />
         </linearGradient>
       </defs>
       <circle cx={C} cy={C} r={R + 18} fill={`url(#${id}-glow)`} />
-      <circle cx={C} cy={C} r={R} stroke="#80e9ff" strokeOpacity="0.18" />
-      <g fill="#c4d3e3">
+      <circle cx={C} cy={C} r={R} stroke="var(--dark-accent)" strokeOpacity="0.18" />
+      <g fill="var(--sh-muted)">
         {dots.map((d, i) => (
           <circle key={i} cx={d.x} cy={d.y} r={1.3} opacity={d.o} />
         ))}
@@ -134,20 +134,20 @@ export function Globe({ className }: { className?: string }) {
       <g strokeLinecap="round">
         {arcs.map(({ d }, i) => (
           <g key={i}>
-            <path d={d} stroke="#80e9ff" strokeOpacity="0.35" strokeWidth="1.2" />
+            <path d={d} stroke="var(--dark-accent)" strokeOpacity="0.35" strokeWidth="1.2" />
             <path d={d} stroke={`url(#${id}-arc)`} strokeWidth="2.2" className="lp-arc" style={{ animationDelay: `${-i * 0.37}s` }} />
           </g>
         ))}
       </g>
       {arcs.map(({ a }, i) => (
         <g key={i}>
-          <circle cx={a.x} cy={a.y} r="3" fill="#80e9ff" className="lp-ping" style={{ animationDelay: `${-i * 0.3}s` }} />
-          <circle cx={a.x} cy={a.y} r="2.6" fill="#80e9ff" />
+          <circle cx={a.x} cy={a.y} r="3" fill="var(--dark-accent)" className="lp-ping" style={{ animationDelay: `${-i * 0.3}s` }} />
+          <circle cx={a.x} cy={a.y} r="2.6" fill="var(--dark-accent)" />
         </g>
       ))}
       <circle cx={hub.x} cy={hub.y} r="6" fill="#ffffff" className="lp-ping" />
       <circle cx={hub.x} cy={hub.y} r="5.5" fill="#ffffff" />
-      <circle cx={hub.x} cy={hub.y} r="2.5" fill="#4d6bfe" />
+      <circle cx={hub.x} cy={hub.y} r="2.5" fill="var(--s1)" />
     </svg>
   );
 }

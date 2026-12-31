@@ -1,4 +1,5 @@
 import { createElement, useEffect, useState } from "react";
+import { remoteServiceKey } from "./host-session.js";
 import { initI18n, t } from "./i18n/index.js";
 import { createTypertRemoteInfo } from "@deepseek-ai/dsh-typert-protocol";
 import { z } from "zod";
@@ -139,8 +140,10 @@ export async function apply(ctx: any): Promise<void> {
   ctx.effect(() => registerBrand(ctx, brandStore, { createElement, useState, useEffect }));
 
   await ctx.remote.$mount(clientRemote);
-  ctx.inject(["remote.dshEE"], async (remoteCtx: any) => {
-    const remote = remoteCtx.remote.dshEE;
+  // DSH 0.4 起远程服务名是 remote:<命名空间>，更早是 remote.<命名空间>；$mount 完成后服务已经在，按实际存在的名字等
+  const remoteKey = remoteServiceKey(ctx);
+  ctx.inject([remoteKey], async (remoteCtx: any) => {
+    const remote = remoteCtx.get(remoteKey);
     const overview = createOverviewStore(remote);
     // 设置页不等品牌：连不上 dsh-ee 时正是要靠它改地址
     registerServerSettings(ctx, { createElement, useState: useState as any, useEffect, remote, unwrapRemote, label: "dsh-ee", onSaved: () => void overview.refresh() });

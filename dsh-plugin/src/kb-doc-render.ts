@@ -296,7 +296,7 @@ export function computeMarks(blocks: DocBlock[], hl: Highlight | null | undefine
 // ---- 渲染 ----
 
 export const docCss = [
-  ".kbr{--kbr-accent:var(--ee-accent,#4d6bfe);--kbr-muted:var(--ee-muted,color-mix(in srgb,currentColor 60%,transparent));--kbr-border:var(--ee-border,color-mix(in srgb,currentColor 10%,transparent));--kbr-soft:var(--ee-soft,color-mix(in srgb,currentColor 4%,transparent));",
+  ".kbr{--kbr-accent:var(--ee-a,var(--ee-accent,#b04c06));--kbr-muted:var(--ee-muted,color-mix(in srgb,currentColor 60%,transparent));--kbr-border:var(--ee-border,color-mix(in srgb,currentColor 10%,transparent));--kbr-soft:var(--ee-soft,color-mix(in srgb,currentColor 4%,transparent));",
   "font-size:14px;line-height:1.75;padding-left:2.6em;position:relative;overflow-wrap:anywhere}",
   ".kbr-ln{position:relative;scroll-margin-top:96px}",
   ".kbr-ln::before{content:attr(data-line);position:absolute;left:-2.9em;width:2.3em;text-align:right;font:11px/inherit ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--kbr-muted);opacity:0;transition:opacity .12s;pointer-events:none;user-select:none}",

@@ -1,3 +1,4 @@
+import { AppIcon } from "../components/app-icon";
 import { Link, useNavigate } from "react-router";
 import { Copy } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -11,13 +12,10 @@ import { Badge, Button, Card, PageHeader, Empty } from "../components/ui";
 
 function TemplateCard({ a, onCopy }: { a: HubAsset; onCopy: () => void }) {
   const { t } = useTranslation();
-  const letter = a.spec.title.trim().charAt(0).toUpperCase() || "?";
   return (
     <Card className="flex h-full flex-col p-4">
       <div className="flex gap-3">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-600 dark:bg-brand-400/15 dark:text-brand-200">
-          {a.spec.icon ? <span className="text-xl leading-none">{a.spec.icon}</span> : <span className="text-base font-semibold">{letter}</span>}
-        </span>
+        <AppIcon icon={a.spec.icon} title={a.spec.title} size={40} />
         <div className="min-w-0">
           <Link to={assetPath(a.id)} className="block truncate font-medium text-neutral-900 hover:text-brand-600 dark:hover:text-brand-200">
             {a.spec.title}

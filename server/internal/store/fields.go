@@ -12,7 +12,7 @@ import (
 
 // 扩展字段和访问规则（docs/access-control.md）。
 
-const fieldCols = "id, object, key_name, label, type, options, access, sensitive, source"
+const fieldCols = "id, object, key_name, label, type, options, access, `sensitive`, source"
 
 func scanField(row interface{ Scan(...any) error }) (*access.Field, error) {
 	var f access.Field
@@ -55,7 +55,7 @@ func (s *Store) CreateField(ctx context.Context, f *access.Field, by int64) erro
 	opts, _ := json.Marshal(f.Options)
 	t := now()
 	res, err := s.db.ExecContext(ctx,
-		"INSERT INTO field_defs (object, key_name, label, type, options, access, sensitive, source, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+		"INSERT INTO field_defs (object, key_name, label, type, options, access, `sensitive`, source, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
 		f.Object, f.Key, f.Label, f.Type, string(opts), f.Access, f.Sensitive, f.Source, nullID(by), t, t)
 	if err != nil {
 		if isDuplicate(err) {
@@ -70,7 +70,7 @@ func (s *Store) CreateField(ctx context.Context, f *access.Field, by int64) erro
 // UpdateField 改字段的名字、选项、是否用于访问控制、来源。类型和键定了就不能改。
 func (s *Store) UpdateField(ctx context.Context, f *access.Field) error {
 	opts, _ := json.Marshal(f.Options)
-	_, err := s.db.ExecContext(ctx, "UPDATE field_defs SET label = ?, options = ?, access = ?, sensitive = ?, source = ?, updated_at = ? WHERE id = ?",
+	_, err := s.db.ExecContext(ctx, "UPDATE field_defs SET label = ?, options = ?, access = ?, `sensitive` = ?, source = ?, updated_at = ? WHERE id = ?",
 		f.Label, string(opts), f.Access, f.Sensitive, f.Source, now(), f.ID)
 	return err
 }

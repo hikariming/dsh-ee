@@ -111,7 +111,7 @@ func (s *Server) cspFor(r *http.Request) cspHeaders {
 }
 
 // frameAncestors 决定哪些页面可以用 iframe 嵌入 dsh-ee 的网页。只有微应用网页版
-// （/a/<标识>）放行有效配置里的宿主 origin；其它页面（尤其是 /admin 管理页）一律 'self'，
+// （/a/<标识>）放行有效配置里的宿主 origin，工作流公开页（/w/<标识>）放行管理员给它批准的；其它页面（尤其是 /admin 管理页）一律 'self'，
 // 免得把管理后台也框进配置过的宿主里。
 func (s *Server) frameAncestors(r *http.Request) string {
 	csp := cspFrameAncestorsSelf
@@ -121,6 +121,9 @@ func (s *Server) frameAncestors(r *http.Request) string {
 				csp += " " + origin
 			}
 		}
+	}
+	for _, origin := range s.siteAncestors(r) {
+		csp += " " + origin
 	}
 	return csp
 }
@@ -138,6 +141,10 @@ func (s *Server) frameAncestors(r *http.Request) string {
 // 来源每请求从「env ∪ settings.embed」解析（appSettings 有 5 秒缓存），管理端保存后立即生效。
 func (s *Server) securityHeaders(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// 能被嵌入的页面，允许的网站随时会变。回 304 的话浏览器会沿用缓存里旧的 CSP，所以总是给完整响应。
+		if isEmbedPage(r.URL.Path) || strings.HasPrefix(r.URL.Path, "/w/") {
+			r.Header.Del("If-Modified-Since")
+		}
 		next.ServeHTTP(&securityHeadersWriter{ResponseWriter: w, csp: s.cspFor(r)}, r)
 	})
 }

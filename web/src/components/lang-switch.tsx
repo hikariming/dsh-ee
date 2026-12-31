@@ -1,6 +1,7 @@
 import { Globe } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { LANGUAGES } from "../i18n";
+import { cn } from "@/lib/utils";
 import { cx } from "./ui";
 
 /**
@@ -13,7 +14,7 @@ export function LangSwitch({ className, compact = false }: { className?: string;
   const { t, i18n } = useTranslation();
   const current = LANGUAGES.find((l) => i18n.resolvedLanguage === l.code)?.code ?? "zh-CN";
   return (
-    <label className={cx("inline-flex shrink-0 items-center gap-1.5 text-sm text-neutral-600", className)}>
+    <label className={cn("inline-flex shrink-0 items-center gap-1.5 text-sm text-neutral-600", className)}>
       <Globe size={compact ? 17 : 15} aria-hidden className="shrink-0" />
       <span className="sr-only">{t("shell.language")}</span>
       <select
@@ -21,7 +22,7 @@ export function LangSwitch({ className, compact = false }: { className?: string;
         onChange={(e) => void i18n.changeLanguage(e.target.value)}
         className={cx(
           "cursor-pointer bg-transparent py-1 pr-1 text-sm text-neutral-700 outline-none hover:text-neutral-900",
-          compact && "max-w-[5.5rem] text-[13px]",
+          compact && "max-w-[6.5rem] text-[13px]",
         )}
       >
         {LANGUAGES.map((l) => (

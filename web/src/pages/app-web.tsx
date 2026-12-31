@@ -1,14 +1,14 @@
 import { useEffect, useState } from "react";
 import { Link, useLocation, useParams } from "react-router";
 import { useTranslation } from "react-i18next";
-import { ArrowLeft } from "lucide-react";
+import { ArrowLeft, Check, Lock } from "lucide-react";
 import { api, type WebApp } from "../lib/api";
 import { useApi } from "../lib/use-api";
 import { useAuth } from "../lib/auth";
 import { LoadState } from "../components/api-ui";
 import { AppDataPanel } from "../components/app-data";
-import { Card, Notice, Empty, tabCls } from "../components/ui";
-import { WhaleMark } from "../components/whale-mark";
+import { Card, Notice, Empty, cx, tabCls } from "../components/ui";
+import { AppIcon } from "../components/app-icon";
 import { DemoBar } from "../components/demo-site";
 import { LivePane } from "../components/live-pane";
 import { EmbedFailure, EmbedMobileNotice } from "../components/embed";
@@ -30,6 +30,7 @@ import type { WorkbenchPane } from "../lib/workbench-render";
  */
 export default function AppWebPage() {
   const { slug = "" } = useParams();
+  const { t } = useTranslation();
   const options = useEmbedOptions();
   const mobile = useEmbedMobile(options);
   const app = useApi(() => api.webApp(slug));
@@ -39,9 +40,19 @@ export default function AppWebPage() {
   if (options.embed && loadError) {
     return <EmbedFailure error={loadError} onRetry={app.reload} />;
   }
+  if (!app.data && (app.errorStatus === 404 || app.errorStatus === 403)) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-(--vp-bg)">
+        <Empty icon={Lock} title={t("appWeb.unavailable")} action={<Link to="/apps" className="text-[13px] text-brand-600 hover:underline dark:text-brand-300">{t("appWeb.back")}</Link>}>
+          <span className="block">{app.error}</span>
+          <span className="block">{t("appWeb.unavailableHint")}</span>
+        </Empty>
+      </div>
+    );
+  }
   const autoFit = options.embed && options.fit === "auto";
   return (
-    <div className={autoFit ? "bg-neutral-50" : "min-h-screen bg-neutral-50"}>
+    <div className={autoFit ? "bg-(--vp-bg)" : "min-h-screen bg-(--vp-bg)"}>
       <LoadState loading={app.loading && !app.data} error={app.error} onRetry={app.reload}>
         {app.data && <AppWeb app={app.data} options={options} mobile={mobile} autoFit={autoFit} />}
       </LoadState>
@@ -77,24 +88,20 @@ function AppWeb({ app, options, mobile, autoFit }: { app: WebApp; options: Embed
   return (
     <>
       {mobile && <EmbedMobileNotice />}
-      <header className={autoFit ? "border-b border-neutral-200/70 bg-card/90 backdrop-blur-md" : "sticky top-0 z-10 border-b border-neutral-200/70 bg-card/90 backdrop-blur-md"}>
-        <div className="mx-auto flex max-w-6xl items-center gap-3 px-4 pt-3 pb-2 sm:px-6">
+      <header className={cx("border-b border-(--rule) bg-(--vp-bg)", !autoFit && "sticky top-0 z-10")}>
+        <div className={cx("mx-auto flex max-w-6xl items-center gap-3 px-4 sm:px-6", tabs.length > 1 ? "pt-4 pb-2" : "py-4")}>
           {!embed && (
-            <Link to="/apps" aria-label={t("appWeb.back")} className="rounded-md p-1 text-neutral-500 transition-colors hover:bg-neutral-100 hover:text-neutral-900">
+            <Link to="/apps" aria-label={t("appWeb.back")} className="kou-hit -ml-1 rounded-md p-1 text-(--ink-3) transition-colors hover:text-(--ink-1)">
               <ArrowLeft size={18} />
             </Link>
           )}
-          <span className="flex size-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-brand-50 to-brand-100 text-xl shadow-[inset_0_0_0_1px_rgba(77,107,254,0.15)] dark:from-brand-500/15 dark:to-brand-500/5">
-            {app.icon || <WhaleMark size={20} className="text-brand-500" />}
-          </span>
-          <div className="min-w-0 flex-1">
-            <h1 className="truncate text-[15px] font-semibold tracking-tight text-neutral-900">{app.title}</h1>
-            <p className="truncate text-xs text-neutral-500">{user?.display_name || user?.username}</p>
-          </div>
-          {!embed && app.admin && <Link to={`/assets/${app.asset_id}`} className="rounded-md px-2.5 py-1 text-xs font-medium text-brand-600 transition-colors hover:bg-brand-50 dark:text-brand-300 dark:hover:bg-brand-500/15">{t("appWeb.manage")}</Link>}
+          <AppIcon icon={app.icon} title={app.title} size={36} />
+          <h1 className="min-w-0 flex-1 truncate text-lg font-semibold tracking-tight text-(--ink-1)">{app.title}</h1>
+          <span className="hidden shrink-0 text-xs text-(--ink-2) sm:block">{user?.display_name || user?.username}</span>
+          {!embed && app.admin && <Link to={`/assets/${app.asset_id}`} className="shrink-0 text-xs font-medium text-brand-600 underline-offset-4 hover:underline dark:text-brand-300">{t("appWeb.manage")}</Link>}
         </div>
         {tabs.length > 1 && (
-          <nav className="mx-auto flex max-w-6xl gap-5 overflow-x-auto px-4 sm:px-6">
+          <nav className="mx-auto flex max-w-6xl gap-6 overflow-x-auto px-4 sm:px-6">
             {tabs.map((x) => (
               <button
                 key={x.id}
@@ -108,17 +115,17 @@ function AppWeb({ app, options, mobile, autoFit }: { app: WebApp; options: Embed
           </nav>
         )}
       </header>
-      <main className="mx-auto max-w-6xl px-2 py-4 sm:px-4 sm:py-6">
-        {!embed && demo && <DemoBar demo={demo} className="mx-2 mb-3 sm:mx-3.5" />}
-        {!app.web && <Notice tone="warn" className="mx-2 mb-3 sm:mx-3.5">{t("appWeb.previewOnly")}</Notice>}
+      <main className="mx-auto max-w-6xl px-0 py-4 sm:px-2 sm:py-6">
+        {!embed && demo && <DemoBar demo={demo} className="mx-4 mb-4" />}
+        {!app.web && <Notice tone="warn" className="mx-4 mb-4">{t("appWeb.previewOnly")}</Notice>}
         {first && (app.description || (app.highlights?.length ?? 0) > 0) && (
-          <section className="mx-2 mb-1 sm:mx-3.5">
-            {app.description && <p className="max-w-3xl text-sm leading-relaxed text-neutral-600">{app.description}</p>}
+          <section className="mx-4 mb-6">
+            {app.description && <p className="max-w-3xl text-sm leading-relaxed text-(--ink-2)">{app.description}</p>}
             {(app.highlights?.length ?? 0) > 0 && (
-              <ul className="mt-3 flex flex-wrap gap-2 text-xs text-neutral-700">
+              <ul className="mt-3 flex flex-wrap gap-x-6 gap-y-1.5 text-[13px] text-(--ink-2)">
                 {app.highlights!.map((h) => (
-                  <li key={h} className="flex items-center gap-1.5 rounded-full border border-neutral-200 bg-card px-3 py-1 shadow-[0_1px_2px_rgba(10,37,64,0.04)]">
-                    <span className="text-brand-500">✓</span>
+                  <li key={h} className="flex items-center gap-2">
+                    <Check size={14} className="shrink-0 text-brand-500" />
                     {h}
                   </li>
                 ))}
@@ -127,7 +134,7 @@ function AppWeb({ app, options, mobile, autoFit }: { app: WebApp; options: Embed
           </section>
         )}
         {/* 网页的类型里 source.connection 是可选的（表数据源没有），接口返回的就是插件渲染认的那份配置 */}
-        {pane ? <WebPane key={pane.id} app={app} pane={pane as unknown as WorkbenchPane} embed={embed} /> : tab === "@data" ? <div className="px-2 sm:px-3.5"><AppDataPanel slug={app.slug} embed={embed} /></div> : <Card className="mx-2"><Empty>{t("appWeb.noPanel")}</Empty></Card>}
+        {pane ? <WebPane key={pane.id} app={app} pane={pane as unknown as WorkbenchPane} embed={embed} /> : tab === "@data" ? <div className="px-4"><AppDataPanel slug={app.slug} embed={embed} /></div> : <Card className="mx-4"><Empty>{t("appWeb.noPanel")}</Empty></Card>}
       </main>
     </>
   );

@@ -12,16 +12,20 @@ on:
       ob_image:
         description: OceanBase 镜像
         default: oceanbase/oceanbase-ce:4.3.5-lts
+      go_test_args:
+        description: go test 的参数，留空跑全部
+        default: ""
   schedule:
     - cron: "0 18 * * 0"
 
 jobs:
   test:
     runs-on: ${{ inputs.runner || 'ubuntu-latest' }}
-    timeout-minutes: 45
+    timeout-minutes: 150
     env:
       OB_IMAGE: ${{ inputs.ob_image || 'oceanbase/oceanbase-ce:4.3.5-lts' }}
       CHROME: /usr/bin/google-chrome
+      GO_TEST_ARGS: ${{ inputs.go_test_args }}
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-go@v7

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { NavLink, Outlet, Link, useLocation, useNavigate } from "react-router";
-import { Bot, ChevronRight, ExternalLink, LogOut, Menu as MenuGlyph, Rocket, Search, X } from "lucide-react";
+import { Bot, ChevronRight, ExternalLink, LogOut, Menu as MenuGlyph, Rocket, Search } from "lucide-react";
+import { KouAvatar, KouDrawer, KouKbd } from "@kou-ui/react";
 import { WhaleMark } from "./whale-mark";
 import { useStore } from "../lib/store";
 import { useAuth } from "../lib/auth";
@@ -18,6 +19,7 @@ import { CommandPalette, useHashFocus, useSearchShortcut } from "./command-palet
 import { entryOf, rememberSpace, rememberedSpace, spaceOfPath, splitSpaces, type NavSpace } from "../lib/nav-space";
 import { DemoBar } from "./demo-site";
 import { useChatBots } from "../lib/bot-chat";
+import { appScroller } from "../lib/scroll";
 
 
 /** 个别页面在侧边栏上的附加状态（计数、已关闭、按设置隐藏），按 page_key 挂接。 */
@@ -37,19 +39,20 @@ function useNavExtras() {
   };
 }
 
+/** 侧栏里的一项：kou 的导航行。当前页由 NavLink 自带的 aria-current="page" 标出（左侧一道细线）。 */
+const navItemCls = "kou-nav-item flex w-full items-center gap-2.5 px-2.5";
+
 function NavEntry({ m, onNavigate }: { m: Menu; onNavigate: () => void }) {
   const extras = useNavExtras()(m.page_key);
   const { t } = useTranslation();
   const title = useMenuTitle()(m);
   if (extras.hidden) return null;
-  const cls = "group flex h-[34px] items-center gap-2.5 rounded-md px-3 text-sm font-medium transition-colors lg:h-8";
-  const idle = "text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900";
   if (m.kind === "link") {
     return (
-      <a href={m.path} target="_blank" rel="noreferrer" onClick={onNavigate} className={cx(cls, idle)}>
-        <MenuIcon name={m.icon || "ExternalLink"} className="shrink-0 text-neutral-400 group-hover:text-neutral-600" />
+      <a href={m.path} target="_blank" rel="noreferrer" onClick={onNavigate} className={navItemCls}>
+        <MenuIcon name={m.icon || "ExternalLink"} className="shrink-0" />
         <span className="truncate">{title}</span>
-        <ExternalLink size={12} className="ml-auto shrink-0 text-neutral-400" />
+        <ExternalLink size={12} className="ml-auto shrink-0 opacity-60" />
       </a>
     );
   }
@@ -58,15 +61,17 @@ function NavEntry({ m, onNavigate }: { m: Menu; onNavigate: () => void }) {
       to={m.path}
       end
       onClick={onNavigate}
-      className={({ isActive }) =>
-        cx(cls, isActive ? "active bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-200" : idle)
-      }
+      className={navItemCls}
     >
-      <MenuIcon name={m.icon} className="shrink-0 text-neutral-400 transition-colors group-hover:text-neutral-600 group-[.active]:text-brand-500 dark:group-[.active]:text-brand-300" />
+      <MenuIcon name={m.icon} className="shrink-0" />
       <span className="truncate">{title}</span>
-      {extras.off && <span className="shrink-0 rounded bg-neutral-100 px-1 text-[11px] leading-4 font-normal text-neutral-500">{t("shell.off")}</span>}
+      {extras.off && (
+        <span className="shrink-0 rounded-sm px-1 text-[11px] leading-4 font-normal" style={{ border: "1px solid var(--sh-line)", color: "var(--sh-subtle)" }}>
+          {t("shell.off")}
+        </span>
+      )}
       {!!extras.count && (
-        <span className="ml-auto min-w-5 shrink-0 rounded-full bg-brand-500 px-1.5 text-center text-[11px] leading-5 font-semibold text-white tabular-nums">{extras.count}</span>
+        <span className="kou-tabular ml-auto shrink-0" style={{ color: "var(--sh-fg)" }}>{extras.count}</span>
       )}
     </NavLink>
   );
@@ -93,7 +98,7 @@ function SpaceSwitch({ onNavigate }: { onNavigate: () => void }) {
   const { t } = useTranslation();
   if (!spaces.work.length || !spaces.admin.length) return null;
   return (
-    <div className="mx-1 mb-5 grid grid-cols-2 rounded-lg bg-neutral-100 p-0.5 text-sm ring-1 ring-neutral-200/60 ring-inset" role="tablist" aria-label={t("nav.admin")}>
+    <div className="mb-3.5 grid grid-cols-2 gap-0.5 rounded-md p-0.5" style={{ border: "1px solid var(--sh-line)", backgroundColor: "var(--sh-surface)" }} role="tablist" aria-label={t("nav.admin")}>
       {(["work", "admin"] as const).map((s) => {
         const active = s === space;
         return (
@@ -112,8 +117,8 @@ function SpaceSwitch({ onNavigate }: { onNavigate: () => void }) {
               }
             }}
             className={cx(
-              "rounded-md py-1 font-medium transition-[background-color,color,box-shadow] duration-150",
-              active ? "bg-card text-neutral-900 shadow-control ring-1 ring-neutral-200/70 dark:ring-white/10" : "text-neutral-500 hover:text-neutral-900",
+              "rounded-sm py-1 text-xs leading-5 transition-colors",
+              active ? "bg-(--sh-active) font-medium text-(--sh-fg)" : "text-(--sh-muted) hover:text-(--sh-fg)",
             )}
           >
             {t(s === "work" ? "nav.work" : "nav.admin")}
@@ -134,14 +139,14 @@ function GetStartedEntry({ onNavigate }: { onNavigate: () => void }) {
       to="/get-started"
       onClick={onNavigate}
       data-get-started=""
-      className="group mx-1 mb-5 flex items-start gap-2.5 rounded-lg border border-brand-200 bg-brand-50 px-3 py-2.5 transition-colors hover:border-brand-300 dark:border-brand-500/30 dark:bg-brand-500/10"
+      className="kou-side-search group mb-3.5 flex items-start gap-2.5 px-2.5 py-2"
     >
-      <Rocket size={16} className="mt-0.5 shrink-0 text-brand-500" />
+      <Rocket size={15} className="mt-0.5 shrink-0" />
       <span className="min-w-0 flex-1 leading-tight">
-        <span className="block text-sm font-semibold text-brand-700 dark:text-brand-200">{t("shell.getStarted.title")}</span>
-        <span className="mt-1 block text-xs text-neutral-600">{t("shell.getStarted.desc")}</span>
+        <span className="block text-xs font-medium text-(--sh-fg)">{t("shell.getStarted.title")}</span>
+        <span className="mt-1 block text-xs text-(--sh-muted)">{t("shell.getStarted.desc")}</span>
       </span>
-      <ChevronRight size={14} className="mt-0.5 shrink-0 text-brand-400 transition-transform group-hover:translate-x-0.5" />
+      <ChevronRight size={14} className="mt-0.5 shrink-0 transition-transform group-hover:translate-x-0.5" />
     </Link>
   );
 }
@@ -155,19 +160,14 @@ function BotChatEntry({ onNavigate }: { onNavigate: () => void }) {
   const { t } = useTranslation();
   if (status !== "ready") return null;
   return (
-    <nav className="flex flex-col">
+    <nav className="kou-menu">
       <NavLink
         to="/bot-chat"
         onClick={onNavigate}
         data-bot-chat-entry=""
-        className={({ isActive }) =>
-          cx(
-            "group flex h-[34px] items-center gap-2.5 rounded-md px-3 text-sm font-medium transition-colors lg:h-8",
-            isActive ? "active bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-200" : "text-neutral-600 hover:bg-neutral-100 hover:text-neutral-900",
-          )
-        }
+        className={navItemCls}
       >
-        <Bot size={16} className="shrink-0 text-neutral-400 transition-colors group-hover:text-neutral-600 group-[.active]:text-brand-500 dark:group-[.active]:text-brand-300" />
+        <Bot size={16} className="shrink-0" />
         <span className="truncate">{t("botChat.nav")}</span>
       </NavLink>
     </nav>
@@ -181,16 +181,16 @@ function SearchButton({ onOpen }: { onOpen: () => void }) {
     <button
       type="button"
       onClick={onOpen}
-      className="mx-1 mb-3 flex h-8 items-center gap-2 rounded-md border border-neutral-200 bg-neutral-50/60 px-2.5 text-left text-sm text-neutral-500 transition-colors hover:border-neutral-300 hover:bg-card hover:text-neutral-800 dark:border-white/10"
+      className="kou-side-search kou-touch mb-2.5 flex h-8 w-full items-center gap-2 px-2.5 text-left text-xs"
     >
       <Search size={14} />
       <span className="flex-1 truncate">{t("nav.search")}</span>
-      <kbd className="rounded border border-neutral-200 bg-card px-1 text-[11px] leading-4 text-neutral-500 dark:border-white/10">{mac ? "⌘K" : "Ctrl K"}</kbd>
+      <KouKbd tone="sidebar">{mac ? "⌘K" : "Ctrl K"}</KouKbd>
     </button>
   );
 }
 
-function Sidebar({ onNavigate, onSearch }: { onNavigate: () => void; onSearch: () => void }) {
+function Sidebar({ onNavigate, onSearch, drawer }: { onNavigate: () => void; onSearch: () => void; drawer?: boolean }) {
   const { settings } = useStore();
   const { user, logout } = useAuth();
   const { loading, error, reload } = useMenus();
@@ -200,31 +200,37 @@ function Sidebar({ onNavigate, onSearch }: { onNavigate: () => void; onSearch: (
   const menuTitle = useMenuTitle();
   const L = useLabels();
   return (
-    <div className="flex min-h-full flex-col px-3 py-4">
-      <Link to="/" className="mb-4 flex items-center gap-2.5 rounded-md px-3 py-1" onClick={onNavigate}>
-        <WhaleMark size={30} className="shrink-0 text-brand-500" />
-        <span className="min-w-0 leading-tight">
-          <span className="block text-[15px] font-bold tracking-[-0.01em] text-neutral-900">dsh-ee</span>
-          <span className="block truncate text-xs text-neutral-500">{settings.orgName}</span>
-        </span>
-      </Link>
+    <div className={cx("on-tray flex flex-col text-xs", drawer ? "min-h-full" : "h-full w-60")} style={{ color: "var(--sh-fg)" }}>
+      <div className={drawer ? "" : "px-3 pt-3.5"}>
+      {!drawer && (
+        <Link to="/" className="kou-hit mb-3 flex items-center gap-2.5 px-1" onClick={onNavigate}>
+          <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-md" style={{ backgroundColor: "var(--sh-active)", border: "1px solid var(--sh-line)" }}>
+            <WhaleMark size={19} />
+          </span>
+          <span className="min-w-0 leading-tight">
+            <span className="block text-[13px] font-semibold">dsh-ee</span>
+            <span className="block truncate" style={{ color: "var(--sh-muted)" }}>{settings.orgName}</span>
+          </span>
+        </Link>
+      )}
       <SearchButton onOpen={onSearch} />
       <SpaceSwitch onNavigate={onNavigate} />
       {space === "work" && <GetStartedEntry onNavigate={onNavigate} />}
-      <div className="flex flex-col gap-5 pb-6">
+      </div>
+      <div className={cx("kou-side-scroll flex-1 space-y-3.5 pb-4", !drawer && "min-h-0 overflow-y-auto px-3")}>
         {space === "work" && <BotChatEntry onNavigate={onNavigate} />}
-        {loading && <div className="px-3 text-sm text-neutral-500">{t("shell.loadingMenus")}</div>}
+        {loading && <div className="px-2.5 text-(--sh-muted)">{t("shell.loadingMenus")}</div>}
         {error && (
-          <button type="button" onClick={() => void reload()} className="px-3 text-left text-sm text-red-700 hover:underline">
+          <button type="button" onClick={() => void reload()} className="px-2.5 text-left text-(--sh-fg) underline underline-offset-4">
             {t("shell.menusFailed")}
           </button>
         )}
         {tree.map((n) =>
           n.kind === "group" ? (
             n.children.length ? (
-              <div key={n.id}>
-                <div className="px-3 pb-1.5 text-xs font-semibold tracking-[0.04em] text-neutral-500/80">{menuTitle(n)}</div>
-                <nav className="flex flex-col gap-0.5">
+              <div key={n.id} className="border-t border-(--sh-line) pt-3.5 first:border-0 first:pt-0">
+                <div className="px-2.5 pb-1.5" style={{ color: "var(--sh-subtle)" }}>{menuTitle(n)}</div>
+                <nav className="kou-menu">
                   {n.children
                     .map((c) => (
                       <NavEntry key={`${c.id}-${c.page_key}`} m={c} onNavigate={onNavigate} />
@@ -233,29 +239,28 @@ function Sidebar({ onNavigate, onSearch }: { onNavigate: () => void; onSearch: (
               </div>
             ) : null
           ) : (
-            <nav key={n.id} className="flex flex-col">
+            <nav key={n.id} className="kou-menu">
               <NavEntry key={`${n.id}-${n.page_key}`} m={n} onNavigate={onNavigate} />
             </nav>
           ),
         )}
       </div>
-      <div className="mt-auto flex items-center justify-between border-t border-neutral-200/70 px-3 pt-3 dark:border-white/[0.07]">
+      <div className={cx("mt-auto shrink-0", !drawer && "px-3 pb-3")}>
+      <div className="flex items-center justify-between border-t border-(--sh-line) px-2.5 pt-2.5">
         <LangSwitch />
         <ThemeToggle />
       </div>
       {user && (
-        <div className="flex items-center gap-1 pt-2">
+        <div className="flex items-center gap-1 pt-1.5">
           <Link
             to="/account"
             onClick={onNavigate}
-            className="flex min-w-0 flex-1 items-center gap-2.5 rounded-md px-3 py-1.5 text-sm transition-colors hover:bg-neutral-100"
+            className="kou-menu-item flex min-w-0 flex-1 items-center gap-2.5 px-2.5 py-1.5"
           >
-            <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-gradient-to-br from-[#73c8ff] via-brand-500 to-[#6d5dfc] text-xs font-semibold text-white shadow-control">
-              {(user.display_name || user.username).slice(0, 1).toUpperCase()}
-            </span>
+            <KouAvatar name={(user.display_name || user.username).toUpperCase()} size={26} />
             <span className="min-w-0 leading-tight">
-              <span className="block truncate font-medium text-neutral-900">{user.display_name || user.username}</span>
-              <span className="block truncate text-xs text-neutral-600">
+              <span className="block truncate font-medium text-(--sh-fg)">{user.display_name || user.username}</span>
+              <span className="mt-0.5 block truncate text-(--sh-muted)">
                 {[user.department, (user.roles ?? []).map((r) => L.role(r)).join(", ")].filter(Boolean).join(" · ")}
               </span>
             </span>
@@ -265,18 +270,23 @@ function Sidebar({ onNavigate, onSearch }: { onNavigate: () => void; onSearch: (
               type="button"
               aria-label={t("shell.logout")}
               onClick={() => void logout()}
-              className="rounded-md p-2 text-neutral-400 transition-colors hover:bg-neutral-100 hover:text-neutral-900"
+              className="kou-menu-item kou-touch flex items-center justify-center p-2"
             >
               <LogOut size={16} />
             </button>
           </Tip>
         </div>
       )}
+      </div>
     </div>
   );
 }
 
-/** 工作台与管理后台共用的外壳：左侧导航，窄屏收起为顶栏 + 抽屉。 */
+/**
+ * 工作台与管理后台共用的外壳：深色底框托着一张圆角的纸，只有纸里滚动。窄屏时导航收进抽屉。
+ * 用 kou 的类名自己拼，没有直接用 KouAppShell：它的侧栏放不下「工作台 / 管理后台」切换、
+ * 开始使用入口和站内 <Link>（它的菜单项是按钮，不能中键或右键打开新标签）。
+ */
 export function AppLayout() {
   const { settings } = useStore();
   const { user } = useAuth();
@@ -292,54 +302,48 @@ export function AppLayout() {
   useHashFocus(pathname, hash);
   // 用块体：新版浏览器的 scrollTo 会返回 Promise，被当成 effect 的清理函数会报错
   useEffect(() => {
-    window.scrollTo(0, 0);
+    appScroller()?.scrollTo(0, 0);
+    setOpen(false);
   }, [pathname]);
 
   return (
-    <div className="app-canvas min-h-screen bg-neutral-50 lg:flex">
-      <aside className="sticky top-0 hidden h-screen w-60 shrink-0 overflow-y-auto border-r border-neutral-200/80 bg-card lg:block dark:border-white/[0.07]">
+    <div className="kou-shell flex h-dvh flex-col lg:flex-row">
+      <aside className="hidden shrink-0 lg:block">
         <Sidebar onNavigate={() => {}} onSearch={() => setSearching(true)} />
       </aside>
 
-      <header className="sticky top-0 z-30 flex h-12 items-center gap-2.5 border-b border-neutral-200/80 bg-card/90 px-3 backdrop-blur lg:hidden dark:border-white/[0.07]">
-        <button
-          type="button"
-          aria-label={open ? t("shell.closeNav") : t("shell.openNav")}
-          onClick={() => setOpen((v) => !v)}
-          className="rounded-md p-1.5 text-neutral-700 transition-colors hover:bg-neutral-100"
-        >
-          {open ? <X size={20} /> : <MenuGlyph size={20} />}
-        </button>
-        <WhaleMark size={22} className="shrink-0 text-brand-500" />
-        <span className="text-sm font-bold text-neutral-900">dsh-ee</span>
-        <span className="min-w-0 truncate text-sm text-neutral-500">{settings.orgName}</span>
+      <header className="on-tray flex h-13 shrink-0 items-center gap-2 px-4 lg:hidden">
+        <WhaleMark size={22} className="shrink-0" />
+        <span className="text-[13px] font-semibold">dsh-ee</span>
+        <span className="min-w-0 truncate text-[13px] text-(--sh-muted)">{settings.orgName}</span>
         {/* 窄屏顶栏的语言入口：Globe + 原生下拉，375px 宽下仍可用（与搜索按钮同一行）。 */}
-        <LangSwitch compact className="ml-auto -mr-1" />
-        <button type="button" aria-label={t("nav.search")} onClick={() => setSearching(true)} className="shrink-0 rounded-md p-1.5 text-neutral-600 transition-colors hover:bg-neutral-100">
-          <Search size={18} />
+        <LangSwitch compact className="ml-auto" />
+        <button type="button" aria-label={t("nav.search")} onClick={() => setSearching(true)} className="kou-menu-item flex h-9 w-9 shrink-0 items-center justify-center">
+          <Search size={17} />
+        </button>
+        <button type="button" aria-label={t("shell.openNav")} aria-expanded={open} onClick={() => setOpen(true)} className="kou-menu-item -mr-2 flex h-9 w-9 shrink-0 items-center justify-center">
+          <MenuGlyph size={19} />
         </button>
       </header>
       <CommandPalette open={searching} onOpenChange={setSearching} />
-      {open && (
-        <div className="fixed inset-x-0 top-12 bottom-0 z-20 animate-in overflow-y-auto bg-card duration-150 fade-in-0 slide-in-from-top-1 lg:hidden">
-          <Sidebar onNavigate={() => setOpen(false)} onSearch={() => { setOpen(false); setSearching(true); }} />
-        </div>
-      )}
+      <KouDrawer open={open} onClose={() => setOpen(false)} title={settings.orgName || "dsh-ee"} tone="tray">
+        <Sidebar drawer onNavigate={() => setOpen(false)} onSearch={() => { setOpen(false); setSearching(true); }} />
+      </KouDrawer>
 
-      <div className="min-w-0 flex-1">
-        <main className="mx-auto max-w-[1240px] px-4 py-6 sm:px-8 lg:px-10 lg:py-9">
+      <div data-app-scroll="" className="kou-viewport min-h-0 min-w-0 flex-1 overflow-y-auto">
+        {/* 工作流编辑器的画布占满整个区域，自己管滚动 */}
+        <main className={/^\/workflows\/\d+$/.test(pathname) ? "h-full" : "mx-auto max-w-[1240px] px-4 py-6 sm:px-8 lg:px-10 lg:py-8"}>
           {demo && <DemoBar demo={demo} className="mb-5" />}
           {user?.limited && (
             <Notice role="status" className="mb-5">
               <span className="mr-3">{t(user.reauth ? "shell.limited.admin" : "shell.limited.employee")}</span>
-              <Link className="font-medium whitespace-nowrap text-brand-600 underline-offset-2 hover:underline dark:text-brand-300" to={`/login?reauth=1&next=${encodeURIComponent(pathname + search)}`}>
+              <Link className="font-medium whitespace-nowrap text-brand-600 underline-offset-2 hover:underline" to={`/login?reauth=1&next=${encodeURIComponent(pathname + search)}`}>
                 {t("shell.limited.action")}
               </Link>
             </Notice>
           )}
           <Outlet />
         </main>
-        <footer className="mx-auto max-w-[1240px] px-4 pb-8 text-xs text-neutral-500 sm:px-8 lg:px-10" />
       </div>
     </div>
   );

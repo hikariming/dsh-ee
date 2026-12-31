@@ -281,7 +281,7 @@ function CustomPermissions({ permissions, onChange }: { permissions: Permission[
         <Field label={t("roles.group")}>
           <input className={inputCls} value={f.group} onChange={(e) => setF({ ...f, group: e.target.value })} />
         </Field>
-        <Button type="submit" disabled={busy || !f.code || !f.name}>
+        <Button type="submit" variant="secondary" disabled={busy || !f.code || !f.name}>
           {t("roles.add")}
         </Button>
         <div className="sm:col-span-4">
@@ -309,7 +309,7 @@ export default function AdminRoles() {
         title={t("roles.title")}
         desc={t("roles.desc")}
         actions={
-          <Button size="sm" onClick={() => setSelected("new")}>
+          <Button variant="secondary" size="sm" onClick={() => setSelected("new")}>
             {t("roles.newRole")}
           </Button>
         }

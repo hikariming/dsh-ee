@@ -584,7 +584,7 @@ function Offline() {
             <span className="mt-2 text-sm font-medium text-neutral-700">{file ? `${file.name} · ${formatBytes(file.size)}` : t("upstreamAdmin.chooseFile")}</span>
             <input type="file" accept=".tar" className="hidden" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
           </label>
-          <Button className="mt-4" disabled={!file || busy} onClick={doImport}>
+          <Button variant="secondary" className="mt-4" disabled={!file || busy} onClick={doImport}>
             {busy ? t("registry.upstream.importing") : t("upstreamAdmin.startImport")}
           </Button>
           {result && (

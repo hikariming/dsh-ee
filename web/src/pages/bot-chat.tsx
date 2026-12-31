@@ -264,7 +264,7 @@ function AttachmentChip({
     <span
       className={cx(
         "inline-flex max-w-full min-w-0 items-center gap-2 rounded-xl border bg-card py-1.5 pr-2 pl-2.5 text-left text-xs shadow-control",
-        state === "error" ? "border-red-300 dark:border-red-500/40" : "border-neutral-200 dark:border-white/10",
+        state === "error" ? "border-red-300 dark:border-red-500/40" : "border-neutral-200",
       )}
       data-attachment=""
       data-attachment-state={state ?? "ready"}
@@ -275,7 +275,7 @@ function AttachmentChip({
         <FileText size={16} aria-hidden className={state === "error" ? "shrink-0 text-red-500" : "shrink-0 text-brand-500"} />
       )}
       <span className="min-w-0">
-        <span className="block truncate font-medium text-neutral-800 dark:text-neutral-100" title={name}>
+        <span className="block truncate font-medium text-neutral-800" title={name}>
           {name}
         </span>
         <span className={cx("block truncate", state === "error" ? "text-red-600 dark:text-red-400" : "text-neutral-500")}>{detail}</span>
@@ -335,7 +335,7 @@ function TurnFiles({ taskId, onPreview }: { taskId: ChatId; onPreview: (file: Pr
                 type="button"
                 onClick={() => onPreview({ name: file.name, url: chatApi.artifactUrl(taskId, file.id) })}
                 aria-label={t("botChat.files.preview", { name: file.name })}
-                className="inline-flex min-w-0 items-center gap-2 rounded-l-lg border border-neutral-200 bg-card px-3 py-1.5 text-left text-[13px] font-medium text-neutral-800 shadow-control transition-colors hover:border-neutral-300 hover:bg-neutral-50 dark:border-white/10 dark:hover:border-white/20"
+                className="inline-flex min-w-0 items-center gap-2 rounded-l-lg border border-neutral-200 bg-card px-3 py-1.5 text-left text-[13px] font-medium text-neutral-800 shadow-control transition-colors hover:border-neutral-300 hover:bg-neutral-50 dark:hover:border-white/20"
               >
                 <FileText size={14} aria-hidden className="shrink-0 text-neutral-500" />
                 <span className="min-w-0 break-all">{file.name}</span>
@@ -345,7 +345,7 @@ function TurnFiles({ taskId, onPreview }: { taskId: ChatId; onPreview: (file: Pr
                 download={baseName(file.name)}
                 aria-label={t("botChat.files.download", { name: file.name })}
                 title={t("botChat.files.download", { name: file.name })}
-                className="-ml-px inline-flex shrink-0 items-center rounded-r-lg border border-neutral-200 bg-card px-2.5 text-neutral-500 shadow-control transition-colors hover:border-neutral-300 hover:bg-neutral-50 hover:text-neutral-900 dark:border-white/10 dark:hover:border-white/20"
+                className="-ml-px inline-flex shrink-0 items-center rounded-r-lg border border-neutral-200 bg-card px-2.5 text-neutral-500 shadow-control transition-colors hover:border-neutral-300 hover:bg-neutral-50 hover:text-neutral-900 dark:hover:border-white/20"
               >
                 <Download size={14} aria-hidden />
               </a>
@@ -408,7 +408,7 @@ function DelegationCard({ d, onOpenBot }: { d: ChatDelegation; onOpenBot: (botId
   const error = d.error ? delegationErrorReason(d.error) : null;
   return (
     <div
-      className="mt-3 rounded-lg border border-neutral-200 bg-card p-3 text-[13px] leading-5 dark:border-white/10"
+      className="mt-3 rounded-lg border border-neutral-200 bg-card p-3 text-[13px] leading-5"
       data-delegation={String(d.id)}
       data-delegation-status={d.status}
     >
@@ -425,7 +425,7 @@ function DelegationCard({ d, onOpenBot }: { d: ChatDelegation; onOpenBot: (botId
       <p className="mt-1.5 line-clamp-3 text-xs break-words whitespace-pre-wrap text-neutral-600 [overflow-wrap:anywhere]">{d.content}</p>
       {error && <p className="mt-1.5 text-xs text-red-600 dark:text-red-400">{t(`${k}.error`, { reason: t(`${k}.reasons.${error.key}`, { limit: error.limit }) })}</p>}
       {result && (
-        <div className="mt-2 border-t border-neutral-100 pt-2 dark:border-white/10">
+        <div className="mt-2 border-t border-neutral-100 pt-2">
           <div className="text-xs font-medium text-neutral-500">{t(`${k}.result`)}</div>
           <div className={cx("mt-1 text-[13px] text-neutral-800", !open && "line-clamp-4")}>
             <ChatMarkdown markdown={result} />
@@ -491,7 +491,7 @@ function ApprovalCard({ approval, bot, onDecided }: { approval: ChatApproval; bo
         <ShieldCheck size={16} aria-hidden />
         {t("approval.card.title")}
       </h3>
-      <p className="mt-1 leading-6 text-neutral-700 dark:text-neutral-300">
+      <p className="mt-1 leading-6 text-neutral-700">
         {approval.system ? t("approval.card.desc", { bot: bot.name, system: approval.system }) : t("approval.card.descNoSystem", { bot: bot.name })}
       </p>
       <dl className="mt-2 space-y-1.5">
@@ -499,7 +499,7 @@ function ApprovalCard({ approval, bot, onDecided }: { approval: ChatApproval; bo
           <dt className="text-xs font-medium text-neutral-500">{t("approval.card.tool")}</dt>
           <dd className="break-words">
             <code className="rounded bg-white/70 px-1 py-0.5 text-[13px] dark:bg-white/10">{approval.tool}</code>
-            {approval.description && <span className="ml-1.5 text-neutral-700 dark:text-neutral-300">{approval.description}</span>}
+            {approval.description && <span className="ml-1.5 text-neutral-700">{approval.description}</span>}
           </dd>
         </div>
         <div>
@@ -565,7 +565,7 @@ function Turn({
       {results.length > 0 ? (
         // 委派结果回来后追加的一轮：不是员工说的话，显示成结果卡片。
         <div className="flex flex-col items-center" data-delegation-results="">
-          <div className="w-full max-w-[88%] rounded-lg border border-dashed border-neutral-300 px-3.5 py-2.5 text-[13px] leading-5 text-neutral-700 dark:border-white/15 sm:max-w-[80%]">
+          <div className="w-full max-w-[88%] rounded-lg border border-dashed border-neutral-300 px-3.5 py-2.5 text-[13px] leading-5 text-neutral-700 sm:max-w-[80%]">
             <div className="font-medium text-neutral-900">{t(`${k}.resultsBack`)}</div>
             <ul className="mt-1 space-y-0.5">
               {results.map((d) => (
@@ -732,7 +732,7 @@ function ComputerCard({
   };
 
   return (
-    <section className="rounded-lg border border-neutral-200 p-3.5 dark:border-white/10" data-profile-computer="" data-computer-state={computer?.state ?? ""}>
+    <section className="rounded-lg border border-neutral-200 p-3.5" data-profile-computer="" data-computer-state={computer?.state ?? ""}>
       <div className="flex items-start gap-2.5">
         <Monitor size={16} aria-hidden className="mt-0.5 shrink-0 text-neutral-500" />
         <div className="min-w-0 flex-1">
@@ -893,9 +893,9 @@ function ProfilePane({
       </div>
       <div className="flex flex-col items-center px-5 pb-4 text-center">
         <BotWhale key={String(bot.id)} seed={bot.id} size={96} active={replying} className="bc-pop" />
-        <h2 className="mt-3 max-w-full text-lg leading-7 font-bold tracking-[-0.01em] break-words text-neutral-900">{bot.name}</h2>
+        <h2 className="mt-3 max-w-full text-lg leading-7 font-semibold break-words text-neutral-900">{bot.name}</h2>
       </div>
-      <div role="tablist" aria-label={t("botChat.profile.label")} className={cx(tabListCls, "justify-center px-5 dark:border-white/10")}>
+      <div role="tablist" aria-label={t("botChat.profile.label")} className={cx(tabListCls, "justify-center px-5")}>
         {PROFILE_TABS.map((key) => (
           <button
             key={key}
@@ -946,7 +946,7 @@ function ProfilePane({
             {tab === "activity" && (
               <div className="flex flex-col gap-3">
                 {data.shared ? (
-                  <section className="rounded-lg border border-neutral-200 p-3.5 dark:border-white/10" data-profile-team="">
+                  <section className="rounded-lg border border-neutral-200 p-3.5" data-profile-team="">
                     <div className="flex items-start gap-2.5">
                       <Users size={16} aria-hidden className="mt-0.5 shrink-0 text-neutral-500" />
                       <div className="min-w-0 flex-1">
@@ -959,13 +959,13 @@ function ProfilePane({
                         </p>
                       </div>
                     </div>
-                    <p className="mt-3 flex items-start gap-1.5 border-t border-neutral-200 pt-2.5 text-xs leading-5 text-neutral-500 dark:border-white/10">
+                    <p className="mt-3 flex items-start gap-1.5 border-t border-neutral-200 pt-2.5 text-xs leading-5 text-neutral-500">
                       <ShieldCheck size={12} aria-hidden className="mt-1 shrink-0" />
                       {t("botChat.profile.team.identity")}
                     </p>
                   </section>
                 ) : (
-                  <section className="rounded-lg border border-neutral-200 p-3.5 dark:border-white/10" data-profile-schedule="">
+                  <section className="rounded-lg border border-neutral-200 p-3.5" data-profile-schedule="">
                     <div className="flex items-start gap-2.5">
                       <CalendarClock size={16} aria-hidden className="mt-0.5 shrink-0 text-neutral-500" />
                       <div className="min-w-0 flex-1">
@@ -989,14 +989,14 @@ function ProfilePane({
                         )}
                       </div>
                     </div>
-                    <p className="mt-3 flex items-start gap-1.5 border-t border-neutral-200 pt-2.5 text-xs leading-5 text-neutral-500 dark:border-white/10">
+                    <p className="mt-3 flex items-start gap-1.5 border-t border-neutral-200 pt-2.5 text-xs leading-5 text-neutral-500">
                       <Lock size={12} aria-hidden className="mt-1 shrink-0" />
                       {t("botChat.profile.activity.readonly")}
                     </p>
                   </section>
                 )}
                 {!data.shared && (
-                  <section className="rounded-lg border border-neutral-200 p-3.5 dark:border-white/10" data-profile-share="">
+                  <section className="rounded-lg border border-neutral-200 p-3.5" data-profile-share="">
                     <div className="flex items-start gap-2.5">
                       <Share2 size={16} aria-hidden className="mt-0.5 shrink-0 text-neutral-500" />
                       <div className="min-w-0 flex-1">
@@ -1016,7 +1016,7 @@ function ProfilePane({
                         {(sharedTo || myDepartment) && (
                           <Button
                             type="button"
-                            variant={sharedTo ? "secondary" : "primary"}
+                            variant="secondary"
                             size="sm"
                             className="mt-2.5"
                             disabled={shareBusy}
@@ -1034,7 +1034,7 @@ function ProfilePane({
                         )}
                       </div>
                     </div>
-                    <p className="mt-3 flex items-start gap-1.5 border-t border-neutral-200 pt-2.5 text-xs leading-5 text-neutral-500 dark:border-white/10">
+                    <p className="mt-3 flex items-start gap-1.5 border-t border-neutral-200 pt-2.5 text-xs leading-5 text-neutral-500">
                       <ShieldCheck size={12} aria-hidden className="mt-1 shrink-0" />
                       {t("botChat.profile.share.identity")}
                     </p>
@@ -1058,7 +1058,7 @@ function ProfilePane({
                       return (
                         <li
                           key={`${String(file.task_id)}:${String(file.id)}`}
-                          className="bc-rise flex min-w-0 items-stretch rounded-lg border border-neutral-200 bg-card shadow-control transition-colors hover:border-neutral-300 dark:border-white/10 dark:hover:border-white/20"
+                          className="bc-rise flex min-w-0 items-stretch rounded-lg border border-neutral-200 bg-card shadow-control transition-colors hover:border-neutral-300 dark:hover:border-white/20"
                         >
                           <button
                             type="button"
@@ -1081,7 +1081,7 @@ function ProfilePane({
                             download={baseName(file.name)}
                             aria-label={t("botChat.files.download", { name: file.name })}
                             title={t("botChat.files.download", { name: file.name })}
-                            className="flex shrink-0 items-center rounded-r-lg border-l border-neutral-200 px-2.5 text-neutral-400 transition-colors hover:bg-neutral-50 hover:text-neutral-900 dark:border-white/10"
+                            className="flex shrink-0 items-center rounded-r-lg border-l border-neutral-200 px-2.5 text-neutral-400 transition-colors hover:bg-neutral-50 hover:text-neutral-900"
                           >
                             <Download size={14} aria-hidden />
                           </a>
@@ -1876,7 +1876,7 @@ function Workspace({
         // 只能有一个定位类：fixed 和 relative 同时出现时后者会赢
         fullscreen
           ? "fixed inset-0 z-40 h-dvh"
-          : "relative h-[calc(100dvh-8rem)] min-h-[30rem] rounded-xl border border-neutral-200 shadow-card lg:h-[calc(100dvh-6.5rem)] dark:border-white/10",
+          : "relative h-[calc(100dvh-8rem)] min-h-[30rem] rounded-xl border border-neutral-200 shadow-card lg:h-[calc(100dvh-6.5rem)]",
       )}
     >
       {/* 左：机器人列表。宽屏常驻，窄屏盖在对话区上 */}
@@ -1902,14 +1902,14 @@ function Workspace({
         {selected && (
           <div key={selKey} className="bc-pop flex flex-col items-center px-4 pt-2 pb-4 text-center" data-bot-current="">
             <BotWhale seed={selected.id} size={72} active={replying} />
-            <p className="mt-2.5 max-w-full truncate text-base leading-6 font-bold tracking-[-0.01em] text-neutral-900">
+            <p className="mt-2.5 max-w-full truncate text-base leading-6 font-semibold text-neutral-900">
               <span className="sr-only">{t("botChat.list.current")}: </span>
               {selected.name}
             </p>
           </div>
         )}
         {bots.length ? (
-          <div role="radiogroup" aria-label={t("botChat.list.pick")} className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto border-t border-neutral-200 px-2 py-2 dark:border-white/10">
+          <div role="radiogroup" aria-label={t("botChat.list.pick")} className="flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto border-t border-neutral-200 px-2 py-2">
             {bots.map((b, index) => {
               const key = String(b.id);
               const picked = sameId(b.id, selKey);
@@ -1962,9 +1962,9 @@ function Workspace({
             })}
           </div>
         ) : (
-          <p className="min-h-0 flex-1 border-t border-neutral-200 px-4 py-4 text-[13px] leading-5 text-neutral-500 dark:border-white/10">{t("botChat.list.noBots")}</p>
+          <p className="min-h-0 flex-1 border-t border-neutral-200 px-4 py-4 text-[13px] leading-5 text-neutral-500">{t("botChat.list.noBots")}</p>
         )}
-        <div className="space-y-1.5 border-t border-neutral-200 px-3 py-2.5 dark:border-white/10">
+        <div className="space-y-1.5 border-t border-neutral-200 px-3 py-2.5">
           {botsRefresh("w-full")}
           {botsRefreshError}
         </div>
@@ -1972,7 +1972,7 @@ function Workspace({
 
       {/* 中：选中机器人的对话 */}
       <section className="flex min-w-0 flex-1 flex-col" aria-label={selected ? t("botChat.header.with", { bot: botName }) : t("botChat.title")}>
-        <header className="flex items-center gap-2 border-b border-neutral-200 px-3 py-2.5 sm:px-4 dark:border-white/10">
+        <header className="flex items-center gap-2 border-b border-neutral-200 px-3 py-2.5 sm:px-4">
           <button
             ref={listOpenRef}
             type="button"
@@ -1997,7 +1997,7 @@ function Workspace({
                   "inline-flex max-w-full min-w-0 items-center gap-2 rounded-full border py-1 pr-2.5 pl-1 text-sm font-semibold text-neutral-900 transition-colors",
                   profileOpen
                     ? "border-brand-200 bg-brand-50 dark:border-brand-400/30 dark:bg-brand-500/15"
-                    : "border-neutral-200 bg-card hover:border-neutral-300 hover:bg-neutral-50 dark:border-white/10 dark:hover:border-white/20",
+                    : "border-neutral-200 bg-card hover:border-neutral-300 hover:bg-neutral-50 dark:hover:border-white/20",
                 )}
               >
                 <BotWhale seed={selected.id} size={26} active={replying} />
@@ -2005,7 +2005,7 @@ function Workspace({
                 <ChevronDown size={14} aria-hidden className={cx("shrink-0 text-neutral-500 transition-transform", profileOpen && "-rotate-90")} />
               </button>
             ) : (
-              <h2 className="min-w-0 truncate px-1 text-base font-bold text-neutral-900">{t("botChat.title")}</h2>
+              <h2 className="min-w-0 truncate px-1 text-base font-semibold text-neutral-900">{t("botChat.title")}</h2>
             )}
             {selected?.shared && (
               <span className="hidden sm:inline-flex">
@@ -2030,7 +2030,7 @@ function Workspace({
                   disabled={modeBusy}
                   onChange={(e) => pickMode(e.target.value as ApprovalMode)}
                   data-approval-mode=""
-                  className="min-w-0 shrink rounded-md border border-neutral-200 bg-card px-1.5 py-1 text-xs text-neutral-700 dark:border-white/10"
+                  className="min-w-0 shrink rounded-md border border-neutral-200 bg-card px-1.5 py-1 text-xs text-neutral-700"
                 >
                   {APPROVAL_MODES.map((mode) => (
                     <option key={mode} value={mode}>
@@ -2086,7 +2086,7 @@ function Workspace({
               <span aria-hidden className="flex h-14 w-14 items-center justify-center rounded-full bg-neutral-100 text-neutral-400 ring-1 ring-neutral-200/70 ring-inset">
                 <Bot size={26} strokeWidth={1.6} />
               </span>
-              <h2 className="mt-5 text-lg font-bold text-neutral-900">{t("botChat.welcome.noBotsTitle")}</h2>
+              <h2 className="mt-5 text-lg font-semibold text-neutral-900">{t("botChat.welcome.noBotsTitle")}</h2>
               <p className="mt-2 text-sm leading-6 text-neutral-600">{t("botChat.welcome.noBots")}</p>
               {botsRefresh("mt-4")}
               {botsRefreshError && <div className="mt-2">{botsRefreshError}</div>}
@@ -2267,7 +2267,7 @@ function Workspace({
               <div
                 className={cx(
                   "flex items-end gap-2 rounded-3xl border bg-card py-1.5 pr-1.5 pl-1.5 shadow-control transition-[border-color,box-shadow] duration-150 focus-within:border-brand-500 focus-within:ring-[3px] focus-within:ring-brand-500/20 dark:focus-within:border-brand-400",
-                  tooLong ? "border-red-400" : "border-neutral-300 dark:border-white/15",
+                  tooLong ? "border-red-400" : "border-neutral-300",
                   botDisabled && "bg-neutral-50 opacity-70",
                 )}
               >
@@ -2308,14 +2308,14 @@ function Workspace({
                   placeholder={botDisabled ? t("botChat.composer.placeholderDisabled") : t("botChat.composer.placeholder", { bot: botName })}
                   onChange={(e) => setDraft(e.target.value)}
                   onKeyDown={onKeyDown}
-                  className="max-h-48 min-h-9 min-w-0 flex-1 resize-none border-0 bg-transparent py-1.5 text-base leading-6 text-neutral-900 shadow-none ring-0 outline-none placeholder:text-neutral-400 focus:ring-0 focus:outline-none disabled:cursor-not-allowed sm:text-sm dark:placeholder:text-neutral-500"
+                  className="max-h-48 min-h-9 min-w-0 flex-1 resize-none border-0 bg-transparent py-1.5 text-base leading-6 text-neutral-900 shadow-none ring-0 outline-none placeholder:text-neutral-400 focus:ring-0 focus:outline-none disabled:cursor-not-allowed sm:text-sm"
                 />
                 <button
                   type="submit"
                   disabled={!canSend}
                   aria-label={isSending ? t("botChat.composer.sending") : t("botChat.composer.send")}
                   title={replying ? t("botChat.composer.waiting") : t("botChat.composer.send")}
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-500 text-white shadow-primary transition-[background-color,opacity,transform] duration-150 hover:bg-brand-600 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none"
+                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand-500 text-(--accent-fg) shadow-primary transition-[background-color,opacity,transform] duration-150 hover:bg-brand-600 active:translate-y-px disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none"
                 >
                   {isSending ? <Spinner size={16} /> : <ArrowUp size={18} aria-hidden />}
                 </button>

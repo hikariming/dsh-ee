@@ -31,10 +31,10 @@ export function EmbedOverview() {
   ];
 
   return (
-    <div data-testid="embed-overview" className="rounded-lg border border-neutral-200/70 p-4 dark:border-white/10">
+    <div data-testid="embed-overview" className="rounded-lg border border-neutral-200/70 p-4">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <h3 className="text-sm font-medium text-neutral-900 dark:text-neutral-100">{t("settingsAdmin.embed.overview.title")}</h3>
+          <h3 className="text-sm font-medium text-neutral-900">{t("settingsAdmin.embed.overview.title")}</h3>
           <p className="mt-0.5 text-xs leading-5 text-neutral-500">{t("settingsAdmin.embed.overview.desc")}</p>
         </div>
         <Button variant="secondary" size="sm" onClick={stats.reload} disabled={stats.loading}>
@@ -55,14 +55,14 @@ export function EmbedOverview() {
 
       {!stats.error || data ? (
         <>
-          <div className="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-md border border-neutral-200/70 bg-neutral-200/70 sm:grid-cols-3 xl:grid-cols-5 dark:border-white/10 dark:bg-white/10">
+          <div className="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-md border border-neutral-200/70 bg-neutral-200/70 sm:grid-cols-3 xl:grid-cols-5 dark:bg-white/10">
             {tiles.map((x) => (
               <div key={x.key} className="bg-card px-3.5 py-2.5">
                 <div className="truncate text-xs text-neutral-500">{x.label}</div>
                 {initialLoading ? (
                   <Skeleton className="mt-1.5 h-6 w-10" />
                 ) : (
-                  <div className="mt-1 text-xl leading-7 font-semibold text-neutral-900 tabular-nums dark:text-neutral-100">{x.value ?? 0}</div>
+                  <div className="mt-1 text-xl leading-7 font-semibold text-neutral-900 tabular-nums">{x.value ?? 0}</div>
                 )}
               </div>
             ))}
@@ -70,14 +70,14 @@ export function EmbedOverview() {
 
           <div className="mt-4">
             <div className="flex flex-wrap items-center justify-between gap-x-2 gap-y-0.5 text-xs">
-              <span className="font-medium text-neutral-700 dark:text-neutral-300">{t("settingsAdmin.embed.overview.topApps")}</span>
+              <span className="font-medium text-neutral-700">{t("settingsAdmin.embed.overview.topApps")}</span>
               {data && <span className="text-neutral-400">{t("settingsAdmin.embed.overview.updatedAt", { time: formatUpdatedAt(data.generated_at) })}</span>}
             </div>
             {data && data.top_apps.length > 0 ? (
               <ul className="mt-2 space-y-1.5">
                 {data.top_apps.map((a) => (
                   <li key={a.app} className="flex items-center gap-2 text-sm">
-                    <span className="truncate font-mono text-xs text-neutral-700 dark:text-neutral-300">{a.app}</span>
+                    <span className="truncate font-mono text-xs text-neutral-700">{a.app}</span>
                     <span className="ml-auto shrink-0 text-xs text-neutral-500 tabular-nums">
                       {t("settingsAdmin.embed.overview.sessions", { n: a.sessions })}
                     </span>
@@ -91,7 +91,7 @@ export function EmbedOverview() {
             )}
           </div>
 
-          <p className="mt-3 text-[11px] leading-4 text-neutral-400 dark:text-neutral-500">{t("settingsAdmin.embed.overview.privacy")}</p>
+          <p className="mt-3 text-[11px] leading-4 text-neutral-400">{t("settingsAdmin.embed.overview.privacy")}</p>
         </>
       ) : null}
     </div>

@@ -177,7 +177,7 @@ var ps1TextZh = ps1Text{
 	done:            `完成。重启 DSH（dsh web）后，企业技能、提示词、微应用与企业系统就会出现。`,
 	autoSync:        `以后在 $Base/hub 启用新的能力，DSH 会自动同步。`,
 
-	pluginAddFailed:   `在 DSH 的 $ProfileName profile 里装 $ConnectPkg 失败，上面是 DSH 的原始输出。如果里面有 ERR_PNPM_FETCH_404 或 404 Not Found：这个 profile 里以前从公共 npm 装过的某个插件，在 dsh-ee 上还没有审核通过。请管理员在 dsh-ee 的「待审核」里放行它；或者先运行 dsh plugin --profile $ProfileName remove <404 那一行里的包名，%2F 换成 />，再重新运行本脚本`,
+	pluginAddFailed:   `在 DSH 的 $ProfileName profile 里装 $ConnectPkg 失败，上面是 DSH 的原始输出。如果里面有 ERR_PNPM_FETCH_404 或 404 Not Found：这个 profile 里以前从公共 npm 装过的某个插件，在 dsh-ee 上还没有审核通过。请管理员在 dsh-ee 的「待审核」里放行它；或者先运行 dsh plugin --profile $ProfileName remove <404 那一行里的包名，%2F 换成 />，再重新运行本脚本。如果是 ERR_PNPM_FETCH_401 或 401 Unauthorized，而 dsh-ee 的地址是 http:// 开头：较新的 pnpm（11.29 / 12.23 起）不再通过 HTTP 发送令牌，请管理员配上 HTTPS，或临时用 npm install -g pnpm@10`,
 	nativeExitComment: `dsh / npx 是外部命令，失败了 PowerShell 也不会停下来：要自己看退出码，不然会照样打出「完成」`,
 }
 
@@ -213,7 +213,7 @@ var ps1TextEn = ps1Text{
 	done:            `Done. After restarting DSH (dsh web), company skills, prompts, micro apps and enterprise systems will show up.`,
 	autoSync:        `New capabilities enabled at $Base/hub will sync to DSH automatically.`,
 
-	pluginAddFailed:   `Installing $ConnectPkg in the DSH $ProfileName profile failed; DSH output is above. If it shows ERR_PNPM_FETCH_404 or 404 Not Found, a plugin installed earlier in this profile from the public npm registry has not been approved on this dsh-ee. Ask an admin to approve it in the dsh-ee review queue, or run dsh plugin --profile $ProfileName remove <package name from the 404 line, with %2F replaced by /> and rerun this script`,
+	pluginAddFailed:   `Installing $ConnectPkg in the DSH $ProfileName profile failed; DSH output is above. If it shows ERR_PNPM_FETCH_404 or 404 Not Found, a plugin installed earlier in this profile from the public npm registry has not been approved on this dsh-ee. Ask an admin to approve it in the dsh-ee review queue, or run dsh plugin --profile $ProfileName remove <package name from the 404 line, with %2F replaced by /> and rerun this script. If it shows ERR_PNPM_FETCH_401 or 401 Unauthorized and the dsh-ee address starts with http://, newer pnpm (since 11.29 / 12.23) no longer sends tokens over plain HTTP: ask an admin to serve dsh-ee over HTTPS, or use npm install -g pnpm@10 for now`,
 	nativeExitComment: `dsh / npx are native commands; PowerShell does not stop when they fail, so check the exit code or it would still print Done`,
 }
 

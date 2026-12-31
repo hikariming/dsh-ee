@@ -72,12 +72,20 @@ func (s *Server) saveConnSecret(r *http.Request, id int64, plain string) error {
 	if plain == "" {
 		return s.store.SetAssetSecret(r.Context(), id, nil, "")
 	}
+	hint := secret.Hint(plain)
+	if v, err := s.store.LiveAssetVersion(r.Context(), id); err == nil {
+		if sp := parseSpec(v.Spec); sp.Type == connTypeScript {
+			if plain, hint, err = s.mergeScriptSecrets(r.Context(), id, sp, plain); err != nil {
+				return err
+			}
+		}
+	}
 	sealed, err := s.box.Seal([]byte(plain))
 	if err != nil {
 		return err
 	}
 	s.dropConnClient(id)
-	return s.store.SetAssetSecret(r.Context(), id, sealed, secret.Hint(plain))
+	return s.store.SetAssetSecret(r.Context(), id, sealed, hint)
 }
 
 // connHeader 按认证方式拼出访问上游要带的共享凭据请求头。
@@ -308,6 +316,9 @@ func (s *Server) connTestHTTP(sp *assetSpec) *http.Client {
 	if bt.DialContext == nil {
 		d := &net.Dialer{Timeout: 30 * time.Second, KeepAlive: 30 * time.Second, Control: connTestDialControl}
 		bt.DialContext = d.DialContext
+		// Clone 会带上原来协商 HTTP/2 的 TLS 设置，自定义拨号却默认不启用 HTTP/2；不打开的话，
+		// 对方选了 h2 而我们按 1.1 发，请求会直接 EOF。
+		bt.ForceAttemptHTTP2 = true
 	}
 	hc.Transport = bt
 	return hc
@@ -428,6 +439,8 @@ func (s *Server) discoverTools(ctx context.Context, sp *assetSpec, client *mcp.C
 			}
 		}
 		return out, "", nil
+	case connTypeScript:
+		return sp.Script.tools(), "", nil
 	}
 	return nil, "", errors.New("未知的连接类型")
 }
@@ -490,6 +503,9 @@ func (s *Server) syncConnectionTools(ctx context.Context, id int64, v viewer, ba
 // callConnectionTool 以员工身份调用连接里的一个工具，返回 MCP 工具结果。
 // v 是发起调用的员工，base 是他访问 dsh-ee 的地址（签 ee_jwt、给授权链接时用）。
 func (s *Server) callConnectionTool(ctx context.Context, a *store.Asset, t *store.ConnectionTool, v viewer, base string, args json.RawMessage) json.RawMessage {
+	if a.ID == 0 && a.Slug == appConn { // 工作流读应用数据表，不是真的连接
+		return s.workflowAppRows(ctx, v, args)
+	}
 	start := time.Now()
 	result, mode, ext, err := s.doConnectionCall(ctx, a, t, v, base, args)
 	call := store.ConnectionCall{AssetID: a.ID, Tool: t.Name, UserID: v.user.ID, OK: err == nil, LatencyMS: int(time.Since(start).Milliseconds()), TokenID: v.tokenID, AuthMode: mode, Extension: ext}
@@ -655,6 +671,13 @@ func (s *Server) doConnectionCall(ctx context.Context, a *store.Asset, t *store.
 			return mcp.TextResult(fmt.Sprintf("HTTP %d\n%s", status, text), true), mode, ext, nil
 		}
 		return mcp.TextResult(text, false), mode, ext, nil
+	case connTypeScript:
+		secrets, err := s.scriptSecrets(ctx, a.ID)
+		if err != nil {
+			return nil, mode, ext, err
+		}
+		res, err := s.runConnScript(ctx, sp, t.Name, args, secrets)
+		return res, mode, ext, err
 	}
 	return nil, mode, ext, errors.New("未知的连接类型")
 }

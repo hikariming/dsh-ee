@@ -138,8 +138,8 @@ export default async function (t) {
     await admin.keyboard.press("Escape");
     await admin.getByLabel("批量吊销方式", { exact: true }).selectOption("user");
     await admin.locator('button[role="combobox"]').first().click();
-    await admin.getByPlaceholder("搜索…").fill(bot.username);
-    await admin.locator("[cmdk-item]").first().click();
+    await admin.locator(".kou-search").fill(bot.username);
+    await admin.locator("[role=option]").first().click();
     await admin.getByText("将吊销 1 把有效令牌", { exact: true }).waitFor();
     await admin.getByRole("button", { name: "吊销此账号的令牌" }).click();
     await admin.getByRole("alertdialog").getByRole("button", { name: "吊销" }).click();

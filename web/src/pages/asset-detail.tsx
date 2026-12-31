@@ -1,3 +1,4 @@
+import { AppIcon } from "../components/app-icon";
 import { useEffect, useMemo, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -216,10 +217,10 @@ function AssetDetail() {
 
       <div className="mb-6 flex flex-wrap items-start gap-4">
         <span className="flex h-14 w-14 shrink-0 items-center justify-center rounded-lg bg-neutral-100 text-neutral-700">
-          {a.kind === "app" && a.spec.icon ? <span className="text-3xl">{a.spec.icon}</span> : <Icon size={28} strokeWidth={1.5} />}
+          {a.kind === "app" ? <AppIcon plain icon={a.spec.icon} title={a.spec.title} size={30} /> : <Icon size={28} strokeWidth={1.5} />}
         </span>
         <div className="min-w-0 flex-1 basis-60">
-          <h1 className="text-2xl text-neutral-900 leading-8 font-bold tracking-[-0.02em]">{a.spec.title}</h1>
+          <h1 className="text-2xl text-neutral-900 leading-8 font-semibold">{a.spec.title}</h1>
           <div className="font-mono text-sm text-neutral-500">{a.kind === "connection" ? a.slug : `/${a.slug}`}</div>
           <div className="mt-2 flex flex-wrap gap-1.5">
             <Badge tone={isExpert(a) ? "brand" : "slate"}>{isExpert(a) ? t("expertCenter.formExpert") : t(`assetKinds.${a.kind}`)}</Badge>
@@ -543,7 +544,7 @@ function AssetDetail() {
             <Info label={t("asset.usage")}>{t("asset.usageValue", { uses: a.uses, users: a.users })}</Info>
             {a.kind === "connection" && a.can_manage && (
               <>
-                <Info label={t("connections.type")}>{a.spec.type === "openapi" ? t("connections.typeOpenapi") : t("connections.typeMcp")}</Info>
+                <Info label={t("connections.type")}>{a.spec.type === "script" ? t("connections.typeScript") : a.spec.type === "openapi" ? t("connections.typeOpenapi") : t("connections.typeMcp")}</Info>
                 {a.spec.extension && (
                   <Info label={t("extensions.from", { identity: "" }).trim()}>
                     <span className="font-mono text-xs break-all">
@@ -554,6 +555,11 @@ function AssetDetail() {
                 {a.spec.url && (
                   <Info label={a.spec.type === "openapi" ? t("connections.apiBase") : t("connections.url")}>
                     <span className="font-mono text-xs break-all">{a.spec.url}</span>
+                  </Info>
+                )}
+                {a.spec.script && (
+                  <Info label={t("connScript.hosts")}>
+                    <span className="font-mono text-xs break-all">{a.spec.script.hosts.join("、")}</span>
                   </Info>
                 )}
                 {a.secret_hint && <Info label={t("connections.secret")}>{t("asset.secretHint", { hint: a.secret_hint })}</Info>}

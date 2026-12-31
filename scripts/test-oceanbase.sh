@@ -5,6 +5,7 @@
 #   scripts/test-oceanbase.sh            # 跑完删除容器
 #   KEEP=1 scripts/test-oceanbase.sh     # 保留容器，方便排查
 #   SKIP_E2E=1 scripts/test-oceanbase.sh # 只跑 Go 集成测试
+#   GO_TEST_ARGS="./internal/store" …    # 只跑部分包（每个测试库建表约 2 分钟，全量很慢）
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -39,7 +40,7 @@ echo "· OceanBase 已就绪：$(docker exec "$name" obclient -h127.0.0.1 -P2881
 
 dsn_base="root@test:$pw@tcp(127.0.0.1:$port)/"
 echo "· Go 集成测试"
-(cd server && DSH_EE_TEST_DSN="$dsn_base" go test -count=1 ./...)
+(cd server && DSH_EE_TEST_DSN="$dsn_base" go test -count=1 -timeout "${GO_TEST_TIMEOUT:-90m}" ${GO_TEST_ARGS:-./...})
 
 [ -n "${SKIP_E2E:-}" ] && exit 0
 
@@ -52,10 +53,12 @@ DSH_EE_SECRET_KEY="$(head -c 32 /dev/urandom | base64)" \
 DSH_EE_BOOTSTRAP_ADMIN_PASSWORD="$admin_pw" \
 DSH_EE_ADDR=127.0.0.1:18080 \
 DSH_EE_DATA_DIR="$data" \
+DSH_EE_WORKFLOW=on \
+DSH_EE_EMBED_CROSS_SITE=1 DSH_EE_EMBED_ORIGINS=http://localhost:8099 \
   ./dist/dsh-ee > "$data/server.log" 2>&1 &
 server_pid=$!
 for i in $(seq 1 60); do curl -fs http://127.0.0.1:18080/healthz >/dev/null && break; sleep 2; done
 curl -fs http://127.0.0.1:18080/healthz >/dev/null || { tail -40 "$data/server.log"; exit 1; }
 
 echo "· 浏览器端到端测试"
-(cd e2e && npm ci --no-audit --no-fund >/dev/null && E2E_BASE=http://127.0.0.1:18080 ADMIN_PW="$admin_pw" node run.mjs) || { tail -60 "$data/server.log"; exit 1; }
+(cd e2e && npm ci --no-audit --no-fund >/dev/null && E2E_BASE=http://127.0.0.1:18080 E2E_DSN="$dsn_base" E2E_DB=dsh_ee_e2e E2E_DATA_DIR="$data" ADMIN_PW="$admin_pw" node run.mjs) || { tail -60 "$data/server.log"; exit 1; }

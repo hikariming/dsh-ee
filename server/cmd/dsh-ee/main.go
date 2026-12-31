@@ -210,20 +210,22 @@ func run(log *slog.Logger) error {
 	inlineScriptHashes := webui.InlineScriptHashes()
 	_, embeddedWeb := webui.IndexHTML()
 	srv := api.New(st, box, api.Options{
-		CookieSecure:   cfg.CookieSecure,
-		SessionTTL:     cfg.SessionTTL,
-		Version:        version,
-		InitCode:       initCode,
-		Web:            webui.Handler(),
-		DataDir:        cfg.DataDir,
-		Blobs:          s3Blobs,
-		Runtime:        cfg.Runtime,
-		PublicURL:      cfg.PublicURL,
-		TrustedProxies: cfg.TrustedProxies,
-		CORSOrigins:    cfg.CORSOrigins,
-		Addr:           cfg.Addr,
-		InstanceID:     instanceID(cfg.Addr),
-		AdminModeUnit:  cfg.AdminModeUnit,
+		CookieSecure:      cfg.CookieSecure,
+		SessionTTL:        cfg.SessionTTL,
+		Version:           version,
+		InitCode:          initCode,
+		Web:               webui.Handler(),
+		DataDir:           cfg.DataDir,
+		Blobs:             s3Blobs,
+		Runtime:           cfg.Runtime,
+		Workflow:          cfg.Workflow,
+		WorkflowHTTPHosts: cfg.WorkflowHTTPHosts,
+		PublicURL:         cfg.PublicURL,
+		TrustedProxies:    cfg.TrustedProxies,
+		CORSOrigins:       cfg.CORSOrigins,
+		Addr:              cfg.Addr,
+		InstanceID:        instanceID(cfg.Addr),
+		AdminModeUnit:     cfg.AdminModeUnit,
 		// 旧令牌 scope 收敛（DSH_EE_RESTRICT_LEGACY_TOKEN_SCOPES）；默认关闭，不破坏现有客户端
 		RestrictLegacyTokenScopes: cfg.RestrictLegacyTokenScopes,
 		// 刷新令牌（DSH_EE_REFRESH_TOKENS，docs/token-lifecycle.md §3）；默认关闭
@@ -337,7 +339,9 @@ func run(log *slog.Logger) error {
 		log.Info("正在关闭")
 		shutdownCtx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		return httpSrv.Shutdown(shutdownCtx)
+		err := httpSrv.Shutdown(shutdownCtx)
+		srv.WaitWorkflows(shutdownCtx)
+		return err
 	}
 	return nil
 }

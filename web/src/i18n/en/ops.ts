@@ -193,6 +193,7 @@ export default {
       counts: "{{people}} people · {{kbases}} knowledge bases · {{assets}} capabilities",
       names: {
         xinghe: { title: "Xinghe Tech", summary: "Software company: department knowledge, business systems and employee apps." },
+        factory: { title: "Henggong Precision", summary: "A 10-person parts factory: quotes, scheduling, shop-floor reports, quality and stock." },
         novel: { title: "Shanhai Studio", summary: "Writing team: story references, chapter collaboration and expert review." },
       },
     },

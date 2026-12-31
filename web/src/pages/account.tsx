@@ -20,7 +20,7 @@ function Shortcuts() {
   const { t } = useTranslation();
   const { hasPage } = useMenus();
   const { settings } = useStore();
-  const linkCls = "rounded-md border border-neutral-200 px-2.5 py-1 text-sm text-neutral-700 transition-colors hover:border-neutral-300 hover:bg-neutral-50 hover:text-neutral-900 dark:border-white/10";
+  const linkCls = "rounded-md border border-neutral-200 px-2.5 py-1 text-sm text-neutral-700 transition-colors hover:border-neutral-300 hover:bg-neutral-50 hover:text-neutral-900";
   const pages = (keys: PageKey[]) => keys.filter((k) => hasPage(k) && (k !== "dsh-download" || settings.distribution.enabled));
   const connect = pages(["setup", "dsh-download", "my-keys"]);
   const develop = pages(["dev-docs", "dev-examples"]);
@@ -96,7 +96,7 @@ function IdentityBindings({ onUnlinkSuccess }: { onUnlinkSuccess: (provider: str
             <span className="w-20 shrink-0 font-medium text-neutral-900">{it.name}</span>
             <span className="min-w-0 flex-1 text-neutral-600">{t(it.bound ? `oidcAdmin.identity.via.${it.via ?? "explicit"}` : "oidcAdmin.identity.unbound")}</span>
             {it.canBind && (
-              <a href={`/api/auth/oidc/start?provider=${it.provider}&bind=1`} className="rounded-md border border-neutral-200 px-2.5 py-1 text-sm text-neutral-700 transition-colors hover:border-neutral-300 hover:bg-neutral-50 hover:text-neutral-900 dark:border-white/10">
+              <a href={`/api/auth/oidc/start?provider=${it.provider}&bind=1`} className="rounded-md border border-neutral-200 px-2.5 py-1 text-sm text-neutral-700 transition-colors hover:border-neutral-300 hover:bg-neutral-50 hover:text-neutral-900">
                 {t("oidcAdmin.identity.bind", { name: it.name })}
               </a>
             )}
@@ -191,7 +191,7 @@ function MFASettings() {
         <div className="mt-4">
           <Button
             type="button"
-            variant={enabled ? "secondary" : "primary"}
+            variant="secondary"
             size="sm"
             onClick={() => {
               setMode(enabled ? "disable" : "setup");
@@ -211,7 +211,7 @@ function MFASettings() {
             <PasswordInput label={t("account.currentPassword")} className={inputCls} autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />
           </Field>
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" size="sm" disabled={busy || !password}>{busy ? t("common.submitting") : t("account.mfaStart")}</Button>
+            <Button variant="secondary" type="submit" size="sm" disabled={busy || !password}>{busy ? t("common.submitting") : t("account.mfaStart")}</Button>
             <Button type="button" size="sm" variant="secondary" onClick={reset}>{t("common.cancel")}</Button>
           </div>
         </form>
@@ -240,7 +240,7 @@ function MFASettings() {
             />
           </Field>
           <div className="flex flex-wrap gap-2">
-            <Button type="submit" size="sm" disabled={busy || code.length !== 6}>{busy ? t("common.submitting") : t("account.mfaConfirmEnable")}</Button>
+            <Button variant="secondary" type="submit" size="sm" disabled={busy || code.length !== 6}>{busy ? t("common.submitting") : t("account.mfaConfirmEnable")}</Button>
             <Button type="button" size="sm" variant="secondary" onClick={reset}>{t("common.cancel")}</Button>
           </div>
         </form>

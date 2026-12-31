@@ -39,6 +39,7 @@ export default {
       audit: "审计",
       access_review: "访问评审",
       scim: "SCIM",
+      workflow: "工作流",
     },
     colTime: "时间",
     colActor: "操作人",
@@ -57,6 +58,13 @@ export default {
     exportJsonl: "导出 JSONL",
     empty: "没有符合条件的记录。",
     actions: {
+      workflow: {
+        create: "新建工作流", import: "导入工作流", delete: "删除工作流", publish: "发布工作流", assist: "AI 修改工作流", suspend: "停用或恢复工作流",
+        run: { create: "运行工作流", cancel: "停止运行" }, trigger: { save: "设置触发器", delete: "删除触发器" }, secret: { save: "保存工作流密钥", delete: "删除工作流密钥" },
+        key: { create: "新建 API 密钥", delete: "删除 API 密钥" }, share: { request: "申请共享工作流", resolve: "审批工作流共享", stop: "停止共享工作流" },
+        site: { request: "申请开放网页", resolve: "审批工作流网页", close: "关闭工作流网页" }, transfer: { offer: "提出转让工作流", resolve: "处理工作流转让", cancel: "取消转让工作流" },
+        collaborator: { add: "添加协作者", remove: "移除协作者" }, node: { resolve: "处理中断的步骤", respond: "填写人工节点" }, tool: { run: "把工作流当工具运行" }, policy: { save: "修改工作流规则" }, admin: { view: "查看员工的工作流" },
+      },
       auth: { login: "登录", login_failed: "登录失败", password_change: "修改密码", mfa_enable: "启用多因素认证", mfa_disable: "关闭多因素认证", mfa_reset: "重置多因素认证" },
       user: { create: "新建用户", update: "修改用户", roles: "分配角色", quota: "调整额度", create_bot: "新建机器人", roles_mapping_dropped: "组映射跳过互斥角色" },
       role: { create: "新建角色", update: "修改角色", delete: "删除角色" },

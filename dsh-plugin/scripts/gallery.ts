@@ -11,8 +11,8 @@ import type { Board, WorkbenchPane, WorkbenchWidget } from "../src/workbench.js"
 const voidTags = new Set(["input", "br", "img"]);
 const escape = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 const kebab = (s: string) => s.replace(/[A-Z]/g, (c) => `-${c.toLowerCase()}`);
-const unitless = new Set(["opacity", "fontWeight", "flex", "zIndex", "lineHeight", "fillOpacity", "strokeOpacity"]);
-const attrNames: Record<string, string> = { className: "class", colSpan: "colspan", htmlFor: "for", viewBox: "viewBox" };
+const unitless = new Set(["opacity", "fontWeight", "flex", "zIndex", "lineHeight", "fillOpacity", "strokeOpacity", "strokeWidth"]);
+const attrNames: Record<string, string> = { className: "class", colSpan: "colspan", htmlFor: "for", viewBox: "viewBox", preserveAspectRatio: "preserveAspectRatio" };
 
 function css(style: Record<string, any>): string {
   return Object.entries(style)
@@ -104,7 +104,7 @@ const cases: [string, WorkbenchWidget, string, WidgetState | undefined, Partial<
 ];
 
 function render(theme: "light" | "dark"): string {
-  const colors = theme === "dark" ? { bg: "#1b1c1f", fg: "#e6e7ea", card: "#232428", border: "#34363b" } : { bg: "#f6f7f9", fg: "#1f2328", card: "#ffffff", border: "#e3e5e8" };
+  const colors = theme === "dark" ? { bg: "#17181c", fg: "#f2f3f5", card: "#17181c", border: "#2b2c31" } : { bg: "#ffffff", fg: "#1a1c21", card: "#ffffff", border: "#e8e9eb" };
   const cells = cases.map(([name, widget, stateName, state, extra]) => {
     const pane: WorkbenchPane = { id: "main", type: "panel", title: name, widgets: [widget] };
     const handlers: PanelHandlers = {
@@ -116,7 +116,7 @@ function render(theme: "light" | "dark"): string {
     return `<figure><figcaption>${escape(name)} · <b>${escape(stateName)}</b></figcaption><div class="pane">${view}</div></figure>`;
   });
   return `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><title>工作台组件图鉴（${theme}）</title><style>
-body{margin:0;padding:24px;background:${colors.bg};color:${colors.fg};font:13px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;--background:${colors.card}}
+body{color-scheme:${theme};margin:0;padding:24px;background:${colors.bg};color:${colors.fg};font:13px/1.5 -apple-system,BlinkMacSystemFont,"PingFang SC","Noto Sans CJK SC","Microsoft YaHei",sans-serif;--background:${colors.card};--ee-ring-bg:${colors.card}}
 h1{font-size:16px;margin:0 0 16px}
 main{display:grid;grid-template-columns:repeat(3,360px);gap:16px;align-items:start}
 figure{margin:0;background:${colors.card};border:1px solid ${colors.border};border-radius:12px;overflow:hidden}

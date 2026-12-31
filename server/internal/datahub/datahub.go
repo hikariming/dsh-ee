@@ -89,11 +89,19 @@ func Open(ctx context.Context, dsn, readDSN string, readerPassword func(ctx cont
 		return h, nil
 	}
 	rc := cfg.Clone()
-	rc.User, rc.Passwd = user, pw
+	rc.User, rc.Passwd = sameTenant(cfg.User, user), pw
 	if h.ro, err = openDB(ctx, rc); err != nil {
 		h.ReadErr = "连不上自动创建的只读账号：" + err.Error()
 	}
 	return h, nil
+}
+
+// sameTenant 给只读账号补上租户：OceanBase 登录名写成「用户@租户」，建账号时不带，连接时要带。
+func sameTenant(login, user string) string {
+	if i := strings.IndexByte(login, '@'); i >= 0 {
+		return user + login[i:]
+	}
+	return user
 }
 
 // ReaderUser 是自动创建的只读账号名（MySQL 用户名最长 32 个字符）。

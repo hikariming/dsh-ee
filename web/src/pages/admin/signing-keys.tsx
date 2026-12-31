@@ -10,7 +10,7 @@ import { Badge, Button, Card, CardHeader, cx, Empty, Field, inputCls, Notice, Pa
 
 /** 与安装扩展页的 PEM 输入保持一致：等宽、可换行。 */
 const textareaCls =
-  "w-full rounded-md border border-neutral-300 bg-card px-3 py-2 font-mono text-xs outline-none placeholder:text-neutral-500 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 dark:border-white/15 dark:bg-transparent";
+  "w-full rounded-md border border-neutral-300 bg-card px-3 py-2 font-mono text-xs outline-none placeholder:text-neutral-500 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 dark:bg-transparent";
 
 /**
  * 扩展签名的信任根（docs/plugin-signing.md §7、docs/plugins.md §9.3）：
@@ -123,7 +123,7 @@ function KeysTable({ list, onChanged }: { list: SigningKeysResp; onChanged: () =
         </div>
       )}
       {list.env_keys.length > 0 && (
-        <div className="mt-5 rounded-md border border-neutral-200 bg-neutral-50/60 p-4 dark:border-white/10 dark:bg-white/[0.03]" data-testid="signing-key-env-keys">
+        <div className="mt-5 rounded-md border border-neutral-200 bg-neutral-50/60 p-4 dark:bg-white/[0.03]" data-testid="signing-key-env-keys">
           <div className="flex flex-wrap items-center gap-2">
             <Badge>{t("signingKeys.sourceEnv")}</Badge>
             <span className="font-medium text-neutral-800">{t("signingKeys.envTitle")}</span>

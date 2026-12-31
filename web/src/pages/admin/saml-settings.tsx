@@ -81,7 +81,7 @@ export default function SamlSettings() {
 
       <ToggleRow label={t("samlAdmin.autoCreate")} desc={t("samlAdmin.autoCreateDesc")} checked={form.autoCreate} onChange={(v) => set({ autoCreate: v })} />
       <div className="flex items-center gap-3">
-        <Button disabled={save.busy} onClick={onSave} data-saml-save="">
+        <Button variant="secondary" disabled={save.busy} onClick={onSave} data-saml-save="">
           {t("samlAdmin.save")}
         </Button>
         {form.enabled && !saved.spKeySet && <span className="text-xs text-amber-700">{t("samlAdmin.noKey")}</span>}

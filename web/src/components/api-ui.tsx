@@ -37,8 +37,8 @@ export function LoadState({ loading, error, onRetry, children }: { loading: bool
 export function ErrorNote({ children }: { children: ReactNode }) {
   if (!children) return null;
   return (
-    <p role="alert" className="flex gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm leading-6 text-red-800 dark:border-red-400/25 dark:bg-red-500/10 dark:text-red-300">
-      <CircleAlert size={16} aria-hidden className="mt-1 shrink-0 text-red-600 dark:text-red-300" />
+    <p role="alert" className="flex gap-2 rounded-md border border-red-500 bg-card px-3 py-2 text-[13px] leading-5 text-neutral-900">
+      <CircleAlert size={16} aria-hidden className="mt-0.5 shrink-0 text-red-600" />
       <span className="min-w-0 flex-1 break-words">{children}</span>
     </p>
   );

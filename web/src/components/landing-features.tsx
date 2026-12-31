@@ -81,7 +81,7 @@ function HubMock() {
         </ul>
       </div>
       <div className={cx(panel, "absolute -right-2 -bottom-5 flex items-center gap-2 px-3 py-2 text-xs font-medium text-lp-ink sm:-right-5")}>
-        <span className="flex h-4 w-4 items-center justify-center rounded-full bg-[#10b981] text-white">
+        <span className="flex h-4 w-4 items-center justify-center rounded-full bg-(--s3) text-white">
           <Check size={10} strokeWidth={3.5} />
         </span>
         {t("landing.features.hub.ui.synced")}
@@ -102,14 +102,14 @@ function ReviewMock() {
       <ul className="mt-3 space-y-2">
         {checks.map((c) => (
           <li key={c} className="flex items-center gap-2 text-xs text-lp-body">
-            <ShieldCheck size={14} className="shrink-0 text-[#10b981]" />
+            <ShieldCheck size={14} className="shrink-0 text-(--s3)" />
             {c}
           </li>
         ))}
       </ul>
       <div className="mt-4 flex justify-end gap-2 text-xs font-semibold">
         <span className="rounded-full px-3 py-1.5 text-lp-muted ring-1 ring-lp-line">{t("landing.features.review.ui.reject")}</span>
-        <span className="rounded-full bg-lp-accent px-3 py-1.5 text-white dark:text-[#0a2540]">{t("landing.features.review.ui.approve")}</span>
+        <span className="rounded-full bg-lp-accent px-3 py-1.5 text-(--accent-fg) ">{t("landing.features.review.ui.approve")}</span>
       </div>
     </div>
   );
@@ -119,7 +119,7 @@ function ConnectMock() {
   const { t } = useTranslation();
   return (
     <div className="relative">
-      <div className="overflow-hidden rounded-lg bg-[#0a2540] font-mono text-[11px] leading-relaxed text-[#c4d3e3] shadow-lp-sm dark:bg-[#132c4d]">
+      <div className="overflow-hidden rounded-lg bg-(--sh-bg) font-mono text-[11px] leading-relaxed text-(--sh-fg) shadow-lp-sm ">
         <div className="flex gap-1 border-b border-white/10 px-3 py-2" aria-hidden>
           <span className="h-2 w-2 rounded-full bg-white/20" />
           <span className="h-2 w-2 rounded-full bg-white/20" />
@@ -127,14 +127,14 @@ function ConnectMock() {
         </div>
         <div className="px-3 py-3">
           <div className="truncate">
-            <span className="text-[#80e9ff]">$</span> curl -fsSL https://dsh.acme.internal/setup.sh | sh
+            <span className="text-(--dark-accent)">$</span> curl -fsSL https://dsh.acme.internal/setup.sh | sh
           </div>
-          <div className="mt-1 text-[#8193a8]">{t("landing.features.connect.ui.confirm")}</div>
+          <div className="mt-1 text-(--sh-muted)">{t("landing.features.connect.ui.confirm")}</div>
           <div className="mt-1 text-base font-semibold tracking-[0.2em] text-white">KQ7D-M2XP</div>
         </div>
       </div>
       <div className={cx(panel, "relative -mt-3 ml-6 flex items-center gap-2 px-3 py-2 text-xs font-medium text-lp-ink")}>
-        <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-[#10b981] text-white">
+        <span className="flex h-4 w-4 shrink-0 items-center justify-center rounded-full bg-(--s3) text-white">
           <Check size={10} strokeWidth={3.5} />
         </span>
         <span className="truncate">{t("landing.features.connect.ui.done")}</span>
@@ -147,7 +147,7 @@ function KnowledgeMock() {
   const { t } = useTranslation();
   return (
     <div className={cx(panel, "space-y-3 p-4 text-xs")}>
-      <p className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-md bg-lp-accent px-3 py-2 text-white dark:text-[#0a2540]">
+      <p className="ml-auto w-fit max-w-[85%] rounded-2xl rounded-br-md bg-lp-accent px-3 py-2 text-(--accent-fg) ">
         {t("landing.features.knowledge.ui.ask")}
       </p>
       <div className="flex items-center gap-1.5 text-[11px] text-lp-muted">
@@ -172,7 +172,7 @@ function SystemsMock() {
   return (
     <div className={cx(panel, "p-4 text-xs")}>
       <div className="flex items-center gap-2">
-        <span className="flex h-6 w-6 items-center justify-center rounded-md bg-[#0ea5e9] text-white">
+        <span className="flex h-6 w-6 items-center justify-center rounded-md bg-(--s2) text-white">
           <Database size={13} />
         </span>
         <span className="font-semibold text-lp-ink">{t("landing.features.systems.ui.conn")}</span>
@@ -211,7 +211,7 @@ function ModelsMock() {
         <div className="mt-0.5 text-lg font-bold text-lp-ink tabular-nums">1,943,602,577</div>
         <div className="mt-3 flex h-24 items-end gap-[3px]" aria-hidden>
           {BARS.map((h, i) => (
-            <span key={i} className="flex-1 rounded-t-sm bg-[linear-gradient(to_top,#6d5dfc,#4d6bfe)] opacity-90" style={{ height: `${h}%` }} />
+            <span key={i} className="flex-1 rounded-t-sm bg-(--s1) opacity-90" style={{ height: `${h}%` }} />
           ))}
         </div>
       </div>
@@ -219,14 +219,14 @@ function ModelsMock() {
         <div className={cx(panel, "p-4")}>
           <div className="text-[11px] text-lp-muted">{t("landing.features.models.ui.quota")}</div>
           <div className="mt-2 h-2 overflow-hidden rounded-full bg-lp-bg-alt">
-            <div className="h-full w-[68%] rounded-full bg-[linear-gradient(90deg,#4d6bfe,#8b5cf6,#ffb088)]" />
+            <div className="h-full w-[68%] rounded-full bg-(--s1)" />
           </div>
           <div className="mt-1.5 text-right text-[11px] text-lp-body tabular-nums">68%</div>
         </div>
         <div className={cx(panel, "space-y-2 p-4 text-xs")}>
           {ups.map((u, i) => (
             <div key={u} className="flex items-center gap-2">
-              <span className={cx("h-1.5 w-1.5 shrink-0 rounded-full", i === 0 ? "bg-[#10b981]" : "bg-lp-muted")} />
+              <span className={cx("h-1.5 w-1.5 shrink-0 rounded-full", i === 0 ? "bg-(--s3)" : "bg-lp-muted")} />
               <span className="min-w-0 flex-1 truncate text-lp-ink">{u}</span>
               <span className="shrink-0 text-[11px] text-lp-muted">{status[i]}</span>
             </div>
@@ -256,7 +256,7 @@ function Card({ f, onOpen }: { f: (typeof FEATURES)[number]; onOpen: () => void 
     <div
       data-reveal
       className={cx(
-        "group relative flex min-h-[370px] cursor-pointer flex-col overflow-hidden rounded-xl bg-lp-card ring-1 ring-lp-line transition-[box-shadow,transform] duration-300 hover:-translate-y-0.5 hover:shadow-lp",
+        "group relative flex min-h-[370px] cursor-pointer flex-col overflow-hidden rounded-xl bg-lp-card ring-1 ring-lp-line transition-[box-shadow,transform] duration-300 hover:shadow-lp",
         f.wide && "lg:col-span-2",
       )}
       onClick={onOpen}
@@ -271,7 +271,7 @@ function Card({ f, onOpen }: { f: (typeof FEATURES)[number]; onOpen: () => void 
             e.stopPropagation();
             onOpen();
           }}
-          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-lp-accent-soft text-lp-accent transition-colors group-hover:bg-lp-accent group-hover:text-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lp-accent dark:group-hover:text-[#0a2540]"
+          className="flex h-9 w-9 shrink-0 items-center justify-center rounded-md bg-lp-accent-soft text-lp-accent transition-colors group-hover:bg-lp-accent group-hover:text-(--accent-fg) focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-lp-accent "
         >
           <Maximize2 size={16} />
         </button>
@@ -294,7 +294,7 @@ function Detail({ f, open, onClose }: { f: (typeof FEATURES)[number]; open: bool
   return (
     <Dialog.Root open={open} onOpenChange={(o) => !o && onClose()}>
       <Dialog.Portal>
-        <Dialog.Overlay className="fixed inset-0 z-50 bg-[#0a2540]/45 backdrop-blur-sm data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0" />
+        <Dialog.Overlay className="fixed inset-0 z-50 bg-(--sh-bg)/45 backdrop-blur-sm data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=open]:animate-in data-[state=open]:fade-in-0" />
         <Dialog.Content
           className="lp fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-2rem)] w-[calc(100vw-2rem)] max-w-[1080px] -translate-x-1/2 -translate-y-1/2 overflow-y-auto rounded-2xl shadow-lp outline-none data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95 data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-95 lg:grid-cols-[1fr_1.1fr] lg:overflow-hidden"
         >
@@ -321,7 +321,7 @@ function Detail({ f, open, onClose }: { f: (typeof FEATURES)[number]; open: bool
             <ol className="mt-3 space-y-3">
               {steps.map((s, i) => (
                 <li key={s} className="flex gap-3 text-[15px] leading-relaxed text-lp-body">
-                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#0a2540] text-xs font-semibold text-white tabular-nums dark:bg-lp-accent dark:text-[#0a2540]">
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-(--sh-bg) text-xs font-semibold text-white tabular-nums dark:bg-lp-accent ">
                     {i + 1}
                   </span>
                   {s}
@@ -331,7 +331,7 @@ function Detail({ f, open, onClose }: { f: (typeof FEATURES)[number]; open: bool
 
             <PageLink
               page={f.page}
-              className="mt-9 inline-flex items-center rounded-full bg-lp-accent px-4 py-2 text-[15px] font-semibold text-white transition-colors hover:bg-lp-accent-hover dark:text-[#0a2540]"
+              className="mt-9 inline-flex items-center rounded-full bg-lp-accent px-4 py-2 text-[15px] font-semibold text-(--accent-fg) transition-colors hover:bg-lp-accent-hover "
             >
               {t(`landing.features.${key}.cta`)}
               <svg className="lp-arrow" width="10" height="10" viewBox="0 0 10 10" aria-hidden>

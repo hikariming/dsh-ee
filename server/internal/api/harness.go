@@ -575,7 +575,11 @@ func (s *Server) harnessToolCount(ctx context.Context, v viewer, p *Principal, c
 	if len(sets) > 0 {
 		n += len(dataToolDefs(sets))
 	}
-	n += len(s.agentToolList(ctx, p))
+	flows, err := s.flowToolDefs(ctx, v)
+	if err != nil {
+		return 0, err
+	}
+	n += len(flows) + len(s.agentToolList(ctx, p))
 	return n, nil
 }
 

@@ -14,7 +14,7 @@ import { pickLocalized } from "../lib/dev-docs-i18n";
 import { isZh } from "../i18n";
 import { Card, CardHeader } from "./ui";
 
-const rowCls = "group flex items-center gap-3 border-t border-neutral-100 py-2.5 first:border-t-0 first:pt-1 dark:border-white/[0.07]";
+const rowCls = "group flex items-center gap-3 border-t border-neutral-100 py-2.5 first:border-t-0 first:pt-1";
 
 export function DevCards({ className }: { className?: string }) {
   const { t, i18n } = useTranslation();

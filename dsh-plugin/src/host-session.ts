@@ -1,6 +1,24 @@
 import { t } from "./i18n/index.js";
 
 // 来源：dsh-worktable v0.5.1（f98246e，MIT）；仅保留本计划用到的宿主会话兼容写法。
+/**
+ * 读宿主的子服务，取不到返回 undefined。DSH 0.4 起子服务是单独的 cordis 服务「父:子」，
+ * 直接读 ctx.父.子 在没声明依赖时会抛错；更早的版本就是父服务上的一个字段。
+ */
+export function subService(ctx: any, parent: string, child: string): any {
+  const get = (name: string) => {
+    try { return typeof ctx?.get === "function" ? ctx.get(name) : undefined; } catch { return undefined; }
+  };
+  const own = get(`${parent}:${child}`);
+  if (own !== undefined) return own;
+  try { return (get(parent) ?? ctx?.[parent])?.[child]; } catch { return undefined; }
+}
+
+/** 当前 DSH 里 dshEE 远程服务的名字。 */
+export function remoteServiceKey(ctx: any): string {
+  return ctx.get("remote:dshEE") !== undefined ? "remote:dshEE" : "remote.dshEE";
+}
+
 export function currentSessionOf(snapshot: any): string {
   if (typeof snapshot?.current === "string") return snapshot.current;
   const rows = Object.values(snapshot?.byId ?? {}) as any[];
@@ -97,7 +115,7 @@ export async function sendToSession(ctx: any, id: string, text: string): Promise
 
 export function fillInput(ctx: any, text: string): boolean {
   try {
-    const resolver = ctx?.conversation?.input;
+    const resolver = subService(ctx, "conversation", "input");
     if (typeof resolver?.for !== "function") return false;
     const snapshot = ctx.sessions?.list?.getSnapshot?.();
     const id = currentSessionOf(snapshot);

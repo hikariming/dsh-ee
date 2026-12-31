@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { toast } from "sonner";
+import { useKouToast } from "@kou-ui/react";
 import { api, toPlugin } from "./api";
 import { useAuth } from "./auth";
 import type { Plugin, Settings } from "./types";
@@ -92,6 +92,7 @@ const Ctx = createContext<Store | null>(null);
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const { user, can } = useAuth();
+  const toast = useKouToast();
   const [settings, setSettings] = useState<Settings>(defaultSettings);
   const [plugins, setPlugins] = useState<Plugin[]>([]);
   const [pluginsLoading, setPluginsLoading] = useState(true);
@@ -145,10 +146,10 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           // 期间又改了别的就不覆盖，等下一次保存
           if (latest.current === next) setSettings(saved);
         },
-        (e: Error) => toast(i18n.t("registry.settingsSaveFailed", { msg: e.message })),
+        (e: Error) => toast({ title: i18n.t("registry.settingsSaveFailed", { msg: e.message }), tone: "error" }),
       );
     }, 600);
-  }, []);
+  }, [toast]);
 
   const store: Store = {
     settings,
@@ -185,7 +186,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     pendingCount,
     reloadPending,
     baseUrl: (settings.baseUrl || window.location.origin).replace(/\/$/, ""),
-    notify: (msg) => void toast(msg),
+    notify: toast,
   };
 
   return <Ctx.Provider value={store}>{children}</Ctx.Provider>;

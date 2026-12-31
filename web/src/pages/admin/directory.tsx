@@ -23,7 +23,7 @@ import { Badge, Button, Card, CardHeader, Empty, Field, Notice, PageHeader, Pass
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/shadcn/dialog";
 
 const textareaCls =
-  "w-full rounded-md border border-neutral-300 bg-card px-3 py-2 font-mono text-xs outline-none placeholder:text-neutral-500 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 dark:border-white/15 dark:bg-transparent";
+  "w-full rounded-md border border-neutral-300 bg-card px-3 py-2 font-mono text-xs outline-none placeholder:text-neutral-500 focus:border-brand-500 focus:ring-2 focus:ring-brand-100 dark:bg-transparent";
 
 /** 目录条目安装 / 升级需要的权限点：扩展管连接，插件管插件（服务端也按类型再校验一次）。 */
 function kindPerm(kind: DirectoryEntry["kind"]) {
@@ -222,7 +222,7 @@ function ImportCard({ onApplied }: { onApplied: () => void }) {
       <div className="space-y-4 px-5 pb-5">
         <p className="text-sm text-neutral-600">{t("directory.importDesc")}</p>
         <div className="flex flex-wrap items-center gap-2">
-          <label className={cx("inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-neutral-300 bg-card px-3 py-1.5 text-sm font-medium text-neutral-800 hover:bg-neutral-50 dark:border-white/15 dark:text-neutral-200 dark:hover:bg-white/5")}>
+          <label className={cx("inline-flex cursor-pointer items-center gap-1.5 rounded-md border border-neutral-300 bg-card px-3 py-1.5 text-sm font-medium text-neutral-800 hover:bg-neutral-50 dark:hover:bg-white/5")}>
             <FileUp size={14} /> {t("directory.importFile")}
             <input
               type="file"
@@ -294,7 +294,7 @@ function PlanView({ plan, sensitive }: { plan: DirectoryPlan; sensitive: string[
   const { t } = useTranslation();
   const issues = plan.issues;
   return (
-    <div className="space-y-4 rounded-md border border-neutral-200/80 p-4 dark:border-white/10" data-testid="directory-plan">
+    <div className="space-y-4 rounded-md border border-neutral-200/80 p-4" data-testid="directory-plan">
       <div className="flex flex-wrap items-center gap-2 text-sm">
         <Badge tone={plan.ok ? "green" : "red"}>{plan.ok ? t("directory.planOK") : t("directory.planFailed")}</Badge>
         <span className="text-neutral-700" data-testid="directory-plan-id">
@@ -769,7 +769,7 @@ function PluginPlanBody({ plan }: { plan: DirectoryPluginPlan }) {
         {plan.existing_version && <span className="text-xs text-neutral-500">{t("directory.pluginExisting", { version: plan.existing_version })}</span>}
       </div>
       <p className="break-all text-xs leading-5 text-neutral-500">{t("directory.digest")}：{plan.digest}</p>
-      {plan.message && <p className="text-sm text-neutral-700 dark:text-neutral-300">{plan.message}</p>}
+      {plan.message && <p className="text-sm text-neutral-700">{plan.message}</p>}
       <Notice tone="info">{t("directory.pluginReviewHint")}</Notice>
     </div>
   );

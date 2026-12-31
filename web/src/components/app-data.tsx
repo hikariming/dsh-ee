@@ -161,7 +161,7 @@ function TableData({ slug, table, admin, embed, onChanged }: { slug: string; tab
                     {fields.map((f) => <th key={f.name} className="px-2 py-1.5 whitespace-nowrap">{f.title}</th>)}
                     {ownerColumn && <th className="px-2 py-1.5 whitespace-nowrap">{t("appData.owner")}</th>}
                     <th className="px-2 py-1.5 whitespace-nowrap">{t("appData.createdAt")}</th>
-                    <th />
+                    <th className="sticky right-0 bg-card" />
                   </tr>
                 </thead>
                 <tbody>
@@ -174,10 +174,10 @@ function TableData({ slug, table, admin, embed, onChanged }: { slug: string; tab
                         </td>
                       ))}
                       {ownerColumn ? (
-                        <td className="px-2 py-1.5 text-neutral-600">{r.owner}{r.mine && <Badge tone="brand">{t("appData.mine")}</Badge>}</td>
+                        <td className="px-2 py-1.5 whitespace-nowrap text-neutral-600">{r.owner}{r.mine && <Badge tone="brand">{t("appData.mine")}</Badge>}</td>
                       ) : null}
                       <td className="px-2 py-1.5 whitespace-nowrap text-neutral-500">{formatTime(r.created_at)}</td>
-                      <td className="px-2 py-1.5 text-right">
+                      <td className="sticky right-0 bg-card px-2 py-1.5 text-right">
                         {canDelete(r) && (
                           <span className="inline-flex gap-2">
                             {editable.length > 0 && (
@@ -200,9 +200,9 @@ function TableData({ slug, table, admin, embed, onChanged }: { slug: string; tab
           ))}
         </LoadState>
         {(table.can_insert || editing) && editable.length > 0 && (
-          <form onSubmit={add} className={cx("grid gap-3 rounded-md border border-dashed p-3 sm:grid-cols-2", editing ? "border-brand-300 bg-brand-50/40" : "border-neutral-300")}>
+          <form onSubmit={add} className={cx("grid gap-3 border-t pt-4 sm:grid-cols-2", editing ? "border-brand-500" : "border-(--rule-strong)")}>
             {editing && <p className="text-sm font-medium text-neutral-800 sm:col-span-2">{t("appData.editing", { id: editing.id })}</p>}
-            {editable.map((f) => (
+            {editable.map((f) => (editing || !f.default ? f : { ...f, required: false })).map((f) => (
               <label key={f.name} className="block text-sm">
                 <span className="mb-1 block text-neutral-700">{f.title}{f.required && " *"}</span>
                 {inputFor(f, draft[f.name] ?? "", (v) => setDraft((d) => ({ ...d, [f.name]: v })))}

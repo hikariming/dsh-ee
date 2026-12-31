@@ -319,3 +319,11 @@ func TestParseExcelizeGeneratedXLSX(t *testing.T) {
 		t.Fatalf("解析 excelize 生成的文件：%v %v", s.Header, s.Rows)
 	}
 }
+
+func TestSameTenant(t *testing.T) {
+	for login, want := range map[string]string{"root": "r", "root@test": "r@test", "root@test#c1": "r@test#c1"} {
+		if got := sameTenant(login, "r"); got != want {
+			t.Errorf("sameTenant(%q) = %q，期望 %q", login, got, want)
+		}
+	}
+}

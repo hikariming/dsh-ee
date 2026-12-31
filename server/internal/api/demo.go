@@ -449,7 +449,7 @@ func (s *Server) demoImportKBase(ctx context.Context, d demoKBase, by int64) (de
 	} else if !errors.Is(err, store.ErrNotFound) {
 		return it, err
 	}
-	b := &store.KBase{Slug: d.Slug, Title: d.Title, Description: d.Description, Scope: store.Scope{All: true}}
+	b := &store.KBase{Slug: d.Slug, Title: d.Title, Description: d.Description, Scope: store.Scope{All: len(d.Departments) == 0, Departments: d.Departments}}
 	if err := s.store.CreateKBase(ctx, b, by); err != nil {
 		if errors.Is(err, store.ErrDuplicate) {
 			return it, nil

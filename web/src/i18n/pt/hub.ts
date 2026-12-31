@@ -189,6 +189,8 @@ export default {
     sampleSql: "SELECT customer AS name, annual_contract AS arr\nFROM customers\nWHERE owner = :me_name\nORDER BY arr DESC",
   },
   appWeb: {
+    unavailable: "Este aplicativo não está disponível",
+    unavailableHint: "Se precisar dele, fale com o responsável ou um administrador.",
     dataTab: "Dados",
     back: "Voltar aos aplicativos",
     manage: "Gerenciar",
@@ -396,6 +398,7 @@ export default {
     type: "Forma de conexão",
     typeMcp: "Servidor MCP",
     typeOpenapi: "API HTTP (OpenAPI)",
+    typeScript: "Conector escrito por IA",
     url: "URL do MCP",
     urlHint: "Endpoint Streamable HTTP, por exemplo https://crm.acme.internal/mcp",
     apiBase: "URL raiz da API (opcional)",

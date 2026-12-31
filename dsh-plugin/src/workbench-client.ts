@@ -1,8 +1,9 @@
 // 业务工作台的前端：在官方右侧栏注册标签页类型，打开应用时按配置打开窗格。
 import { createElement, useEffect, useRef, useState } from "react";
 import { sendUnknownNotice } from "./app-launcher.js";
-import { currentSessionOf, sendToSession } from "./host-session.js";
+import { currentSessionOf, sendToSession, subService } from "./host-session.js";
 import { t } from "./i18n/index.js";
+import { onSessionIdle } from "./session-status.js";
 import type { CatalogApp } from "./skills.js";
 import { checklistKey, docWindow, fillPrompt, kbDocUrl, parseWorkbenchAddress, rowWriteOf, scopeText, workbenchAddress, workbenchScheme, type Board, type Citation, type KBaseItem, type WorkbenchAction, type WorkbenchPane } from "./workbench.js";
 import { openWorkbench } from "./workbench-open.js";
@@ -117,14 +118,20 @@ export function registerWorkbench(ctx: any, deps: WorkbenchDeps) {
     const sessionRef = useRef("");
     if (!sessionRef.current) sessionRef.current = onScreenSession(ctx);
 
-    const load = async (index: number) => {
-      setData((current) => ({ ...current, [index]: { status: "loading" } }));
+    // 每个组件最近一次读取的序号：先发后到的旧响应不能盖掉新数据
+    const loads = useRef<Record<number, number>>({});
+    // quiet：已有数据时先不变成「正在读取」，读失败也保留原来的
+    const load = async (index: number, quiet = false) => {
+      const turn = (loads.current[index] = (loads.current[index] ?? 0) + 1);
+      if (!quiet) setData((current) => ({ ...current, [index]: { status: "loading" } }));
       try {
         const result = unwrapRemote(await remote.workbenchData({ app: app.name, pane: pane.id, widget: index }));
+        if (loads.current[index] !== turn) return;
         const state: WidgetState = result?.forbidden ? { status: "forbidden" } : result?.error ? { status: "error", error: String(result.error) } : { status: "ready", value: result?.value };
-        setData((current) => ({ ...current, [index]: state }));
+        setData((current) => (quiet && state.status !== "ready" && current[index]?.status === "ready" ? current : { ...current, [index]: state }));
       } catch (error) {
-        setData((current) => ({ ...current, [index]: { status: "error", error: error instanceof Error ? error.message : t("workbenchClient.networkError") } }));
+        if (loads.current[index] !== turn) return;
+        setData((current) => (quiet && current[index]?.status === "ready" ? current : { ...current, [index]: { status: "error", error: error instanceof Error ? error.message : t("workbenchClient.networkError") } }));
       }
     };
     const loadAll = () => (pane.widgets ?? []).forEach((widget, index) => { if (widget.source) void load(index); });
@@ -160,8 +167,10 @@ export function registerWorkbench(ctx: any, deps: WorkbenchDeps) {
         .catch(() => setNotice(t("workbenchClient.checkNotSaved")));
     };
 
-    // 打开标签页或配置变化时取一次数；不做定时刷新，组件上有刷新按钮
+    // 打开标签页或配置变化时取一次数；AI 干完一轮活再取一次（它可能写了表）；不做定时刷新，组件上有刷新按钮
     useEffect(loadAll, [app.name, app.version, pane.id]);
+    useEffect(() => onSessionIdle(ctx.sessions?.list, subService(ctx, "uiSession", "sessionStatus"), () => onScreenSession(ctx),
+      () => (pane.widgets ?? []).forEach((widget, index) => { if (widget.source?.table) void load(index, true); })), [app.name, app.version, pane.id]);
     useEffect(() => { void loadDocBase(); }, [app.name]);
     // 看板与清单：标签页可见时每 3 秒读一次本机文件（AI 会更新它们），不可见时停止
     useEffect(() => {
@@ -213,13 +222,16 @@ export function registerWorkbench(ctx: any, deps: WorkbenchDeps) {
         }));
     };
     const setFormError = (index: number, error: string) => setFormErrors((current) => ({ ...current, [index]: error }));
+    // 待确认的删除认准这一行的 id：后台刷新可能把别的行换到同一个位置
+    const armKey = (key: string, row: any) => `${key}#${row?.id}`;
     // 表格的行按钮写表：改状态或删除这一行（删除要点两次），完了刷新读这张表的组件
     const writeRow = (key: string, action: WorkbenchAction, row: any) => {
       const write = rowWriteOf(action);
       if (writing.has(key)) return;
-      if (write === "delete" && armed !== key) {
-        setArmed(key);
-        setTimeout(() => setArmed((current) => (current === key ? "" : current)), 4000);
+      const target = armKey(key, row);
+      if (write === "delete" && armed !== target) {
+        setArmed(target);
+        setTimeout(() => setArmed((current) => (current === target ? "" : current)), 4000);
         return;
       }
       setArmed("");
@@ -248,7 +260,7 @@ export function registerWorkbench(ctx: any, deps: WorkbenchDeps) {
     const docPane = app.workbench?.panes.find((item) => item.type === "kb_doc");
     const handlers: PanelHandlers = {
       sending: writing.size ? new Set([...sending, ...writing]) : sending,
-      armed: (key) => armed === key,
+      armed: (key, row) => armed === armKey(key, row),
       send,
       refresh: (index) => void load(index),
       formValues: (index) => forms[index] ?? {},

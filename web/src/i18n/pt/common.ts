@@ -133,6 +133,7 @@ export default {
       title: "Rotacionar chave?",
       action: "Rotacionar",
     },
+    run: { title: "Executar de verdade?", action: "Executar" },
     removeRole: {
       title: "Remover função?",
       action: "Remover",
@@ -149,6 +150,7 @@ export default {
     market: "Central de capacidades",
     "app-new": "Novo aplicativo",
     build: "Meus aplicativos",
+    workflows: "Fluxos de trabalho",
     templates: "Copiar de modelo",
     materials: "Insumos",
     "dsh-download": "Baixar o DSH",
@@ -188,6 +190,7 @@ export default {
     market: "Entrada antiga da central de capacidades; redireciona para aplicativos da empresa ou insumos",
     "app-new": "Crie um aplicativo e use-o você mesmo primeiro",
     build: "Aplicativos que criei: uso próprio, compartilhamento e status de revisão",
+    workflows: "Combine modelos, conhecimento, ferramentas internas e etapas humanas; execute por agenda ou a partir de outros sistemas",
     templates: "Copie um modelo ou um aplicativo já publicado e adapte",
     materials: "Bases de conhecimento, conexões da empresa, skills e prompts para criar aplicativos",
     "dsh-download": "Download do DSH core e da versão desktop",

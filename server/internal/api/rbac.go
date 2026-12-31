@@ -470,7 +470,12 @@ func (s *Server) handleMyMenus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	a := currentAccess(r)
-	allowed := func(m *store.Menu) bool { return m.Permission == "" || a.Has(m.Permission) }
+	allowed := func(m *store.Menu) bool {
+		if m.PageKey == "workflows" && !s.workflowEnabled() {
+			return false
+		}
+		return m.Permission == "" || a.Has(m.Permission)
+	}
 	groups := map[int64]*store.Menu{}
 	for _, m := range all {
 		if m.Kind == "group" {

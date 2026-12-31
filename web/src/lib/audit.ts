@@ -36,6 +36,7 @@ export const AUDIT_CATEGORIES = [
   "audit",
   "access_review",
   "scim",
+  "workflow",
 ] as const;
 
 /** 动作名；没有翻译的新动作原样显示。 */

@@ -429,6 +429,21 @@ var demoQuestions = []struct {
 	{"交稿要提前多久", "novel-style", false},
 	{"存稿至少留几章", "novel-style", false},
 	{"番外什么时候更新", "novel-style", true},
+	// 恒工精密
+	{"6061 铝板多少钱一公斤？", "hg-quote", false},
+	{"200 件的批量系数是多少？", "hg-quote", false},
+	{"新客户怎么付款？", "hg-quote", false},
+	{"黑色阳极一件多少钱？", "hg-quote", false},
+	{"报价可以用美元吗？", "hg-quote", true},
+	{"M2 报 AL-1040 怎么办？", "hg-shop", false},
+	{"6061 精铣转速", "hg-shop", false},
+	{"T1 卡盘压力低还能开吗", "hg-shop", false},
+	{"开机前点检做哪几项", "hg-shop", false},
+	{"钛合金用什么刀", "hg-shop", true},
+	{"孔大了 0.03 能不能让步接收", "hg-quality", false},
+	{"200 件终检抽几件", "hg-quality", false},
+	{"什么时候要写 8D", "hg-quality", false},
+	{"报废 800 块谁批", "hg-quality", false},
 }
 
 // demoPersona 决定一个演示员工每天大概做什么：用哪些应用、调哪些工具、问哪些库。
@@ -456,6 +471,37 @@ var demoPersonas = map[string]demoPersona{
 	"demo.gu.qing":      {0.85, []string{"chapter-board", "line-editor", "continuity-editor"}, nil, []string{"novel-style", "novel-bible"}, 12},
 	"demo.ning.yuan":    {0.8, []string{"story-bible", "continuity-editor", "chapter-board"}, nil, []string{"novel-bible"}, 9},
 	"demo.tang.xiaoman": {0.6, []string{"chapter-board"}, nil, []string{"novel-style"}, 4},
+	// 恒工精密
+	"demo.luo.jianguo": {0.75, []string{demoFactoryBoard, demoFactoryQuotes}, nil, []string{"hg-quote"}, 7},
+	"demo.jiang.wen":   {0.95, []string{demoFactoryQuotes, demoFactoryBoard}, nil, []string{"hg-quote"}, 15},
+	"demo.fang.ke":     {0.95, []string{demoFactoryBoard, "hg-shop-qa"}, nil, []string{"hg-shop", "hg-quality"}, 13},
+	"demo.qin.yong":    {0.85, []string{demoFactoryBoard, "hg-shop-qa"}, nil, []string{"hg-shop"}, 5},
+	"demo.he.tao":      {0.8, []string{demoFactoryBoard, "hg-shop-qa"}, nil, []string{"hg-shop"}, 5},
+	"demo.shi.lei":     {0.7, []string{demoFactoryBoard, "hg-shop-qa"}, nil, []string{"hg-shop"}, 3},
+	"demo.xie.fang":    {0.9, []string{demoFactoryBoard, "hg-quality-expert"}, nil, []string{"hg-quality"}, 10},
+	"demo.tian.hao":    {0.75, []string{demoFactoryBoard, "hg-shop-qa"}, nil, []string{"hg-shop"}, 6},
+	"demo.lu.min":      {0.85, []string{demoFactoryBoard}, nil, []string{"hg-quote"}, 8},
+	"demo.cao.li":      {0.6, []string{demoFactoryQuotes}, nil, []string{"hg-quote"}, 5},
+}
+
+// demoCapMonthUsage 让每个人本月的模拟用量最多占额度的四成。不然月底导入时，演示员工的额度一开始就是用完的，点什么都报错。
+func demoCapMonthUsage(logs []store.UsageLogRow, now time.Time) {
+	const most = demoMonthlyTokens * 4 / 10
+	thisMonth := func(at time.Time) bool {
+		a, n := at.In(time.Local), now.In(time.Local)
+		return a.Year() == n.Year() && a.Month() == n.Month()
+	}
+	used := map[int64]int{}
+	for _, l := range logs {
+		if thisMonth(l.At) {
+			used[l.UserID] += l.Tokens
+		}
+	}
+	for i, l := range logs {
+		if sum := used[l.UserID]; sum > most && thisMonth(l.At) {
+			logs[i].Tokens = max(1, int(int64(l.Tokens)*int64(most)/int64(sum)))
+		}
+	}
 }
 
 // demoSimulateUsage 写入近 30 天的模型调用、应用打开、企业系统调用、知识库检索与启用记录，
@@ -568,6 +614,7 @@ func (s *Server) demoSimulateUsage(ctx context.Context, now time.Time, staff []d
 			}
 		}
 	}
+	demoCapMonthUsage(logs, now)
 	if err := s.store.InsertUsageLogs(ctx, logs); err != nil {
 		return 0, err
 	}
