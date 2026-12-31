@@ -26,7 +26,7 @@ export function FileBadge({ doc }: { doc: KDoc }) {
   const ext = doc.convert_info?.format || doc.source_name.split(".").pop()?.toLowerCase() || "md";
   const k = fileKinds[ext] ?? fileKinds.md;
   return (
-    <span aria-hidden className={cx("mt-0.5 inline-flex h-6 w-7 shrink-0 items-center justify-center rounded text-[10px] font-bold tracking-tight", k.cls)}>
+    <span aria-hidden className={cx("mt-0.5 inline-flex h-6 w-7 shrink-0 items-center justify-center rounded text-[10px] font-semibold tracking-tight", k.cls)}>
       {k.label}
     </span>
   );

@@ -161,7 +161,7 @@ export function DataTable<T extends RowData>({
                               type="button"
                               onClick={h.column.getToggleSortingHandler()}
                               className={cx(
-                                "inline-flex items-center gap-1 rounded font-semibold transition-colors hover:text-neutral-900",
+                                "inline-flex items-center gap-1 rounded font-medium transition-colors hover:text-neutral-900",
                                 right(id) && "flex-row-reverse",
                                 sorted && "text-neutral-900",
                               )}
@@ -193,7 +193,7 @@ export function DataTable<T extends RowData>({
                         {row.getAllCells().map((cell) => (
                           <td
                             key={cell.id}
-                            className={cx("px-5 py-3", right(cell.column.id) && "text-right tabular-nums", mobileHidden(cell.column.id))}
+                            className={cx("px-5 py-3", right(cell.column.id) && "kou-tabular text-right", mobileHidden(cell.column.id))}
                           >
                             {flexRender(cell.column.columnDef.cell, cell.getContext())}
                           </td>
@@ -213,13 +213,13 @@ export function DataTable<T extends RowData>({
             </table>
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-neutral-200/80 px-5 py-2.5 text-[13px] text-neutral-600 dark:border-white/[0.07]">
-            <span className="tabular-nums">{t("table.range", { from, to, total })}</span>
+          <div className="flex flex-wrap items-center justify-between gap-3 border-t border-neutral-200 px-5 py-2.5 text-[13px] text-neutral-600">
+            <span className="kou-tabular">{t("table.range", { from, to, total })}</span>
             <div className="flex items-center gap-3">
               <label className="flex items-center gap-2">
                 {t("table.perPage")}
                 <select
-                  className={cx(inputBase, "h-8 w-20")}
+                  className={cx(inputBase, "h-7 w-[4.5rem]")}
                   value={pagination.pageSize}
                   onChange={(e) => setPagination({ pageIndex: 0, pageSize: Number(e.target.value) })}
                 >
@@ -237,11 +237,11 @@ export function DataTable<T extends RowData>({
                   title={t("table.prev")}
                   disabled={pageIndex === 0}
                   onClick={() => setPagination((p) => ({ ...p, pageIndex: Math.max(0, pageIndex - 1) }))}
-                  className="rounded-md p-1.5 transition-colors hover:bg-neutral-100 hover:text-neutral-900 disabled:opacity-30 disabled:hover:bg-transparent"
+                  className="kou-page"
                 >
                   <ChevronLeft size={16} />
                 </button>
-                <span className="tabular-nums">
+                <span className="kou-tabular">
                   {pageIndex + 1} / {pageCount}
                 </span>
                 <button
@@ -250,7 +250,7 @@ export function DataTable<T extends RowData>({
                   title={t("table.next")}
                   disabled={pageIndex >= pageCount - 1}
                   onClick={() => setPagination((p) => ({ ...p, pageIndex: Math.min(pageCount - 1, pageIndex + 1) }))}
-                  className="rounded-md p-1.5 transition-colors hover:bg-neutral-100 hover:text-neutral-900 disabled:opacity-30 disabled:hover:bg-transparent"
+                  className="kou-page"
                 >
                   <ChevronRight size={16} />
                 </button>

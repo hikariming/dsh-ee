@@ -72,7 +72,7 @@ export default function ScimSettings() {
             maxLength={128}
           />
         </label>
-        <Button type="submit" disabled={busy || !name.trim()}>
+        <Button variant="secondary" type="submit" disabled={busy || !name.trim()}>
           {busy ? t("common.submitting") : t("scimAdmin.create")}
         </Button>
       </form>

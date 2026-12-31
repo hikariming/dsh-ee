@@ -219,7 +219,7 @@ function AssetDetail() {
           {a.kind === "app" && a.spec.icon ? <span className="text-3xl">{a.spec.icon}</span> : <Icon size={28} strokeWidth={1.5} />}
         </span>
         <div className="min-w-0 flex-1 basis-60">
-          <h1 className="text-2xl text-neutral-900 leading-8 font-bold tracking-[-0.02em]">{a.spec.title}</h1>
+          <h1 className="text-2xl text-neutral-900 leading-8 font-semibold">{a.spec.title}</h1>
           <div className="font-mono text-sm text-neutral-500">{a.kind === "connection" ? a.slug : `/${a.slug}`}</div>
           <div className="mt-2 flex flex-wrap gap-1.5">
             <Badge tone={isExpert(a) ? "brand" : "slate"}>{isExpert(a) ? t("expertCenter.formExpert") : t(`assetKinds.${a.kind}`)}</Badge>

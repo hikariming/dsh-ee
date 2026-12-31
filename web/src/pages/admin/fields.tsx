@@ -88,7 +88,7 @@ function FieldsTab({ fields, reload }: { fields: FieldItem[]; reload: () => void
   return (
     <div className="space-y-5">
       <div className="flex justify-end">
-        <Button size="sm" onClick={() => setAdding((x) => !x)}>
+        <Button variant={adding ? "secondary" : "primary"} size="sm" onClick={() => setAdding((x) => !x)}>
           <Plus size={14} /> {t("fieldsAdmin.newField")}
         </Button>
       </div>
@@ -241,7 +241,7 @@ function FieldRow({ f, reload }: { f: FieldItem; reload: () => void }) {
             <ToggleRow label={t("fieldsAdmin.sensitive")} desc={t("fieldsAdmin.sensitiveHint")} checked={sensitive} onChange={setSensitive} />
           </div>
           <div className="flex gap-2 sm:col-span-2">
-            <Button size="sm" disabled={busy} onClick={() => void patch({ label: label.trim(), sensitive, ...(withOptions ? { options: lines(opts) } : {}) })}>
+            <Button variant="secondary" size="sm" disabled={busy} onClick={() => void patch({ label: label.trim(), sensitive, ...(withOptions ? { options: lines(opts) } : {}) })}>
               {t("common.save")}
             </Button>
             <Button size="sm" variant="secondary" onClick={() => setEditing(false)}>
@@ -264,7 +264,7 @@ function RulesTab({ fields, rules, builtins, docBuiltins, reload }: { fields: Fi
   return (
     <div className="space-y-4">
       <div className="flex justify-end">
-        <Button size="sm" onClick={() => setEditing({ ...emptyRule })}>
+        <Button variant="secondary" size="sm" onClick={() => setEditing({ ...emptyRule })}>
           <Plus size={14} /> {t("fieldsAdmin.newRule")}
         </Button>
       </div>
@@ -628,7 +628,7 @@ function ChangesTab({ onApplied }: { onApplied: () => void }) {
                       </Button>
                       {c.status === "pending" && (
                         <>
-                          <Button size="sm" disabled={busy} onClick={() => void decide(c, true)}>
+                          <Button variant="secondary" size="sm" disabled={busy} onClick={() => void decide(c, true)}>
                             <Check size={14} /> {t("changesAdmin.approve")}
                           </Button>
                           <Button size="sm" variant="secondary" disabled={busy} onClick={() => void decide(c, false)}>

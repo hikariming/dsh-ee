@@ -587,7 +587,7 @@ function AssetEditor({ forceKind, tabs }: { forceKind?: AssetKind; tabs?: ReactN
                     key={tpl.id}
                     type="button"
                     onClick={() => set({ ...emptySpec("connection"), ...tpl.spec, title: spec.title, description: spec.description, instructions: t(`expertCenter.templates.items.${tpl.id}.instructions`) })}
-                    className="rounded-md border border-neutral-200 px-3 py-2 text-left text-sm transition-colors hover:border-brand-400 hover:bg-brand-50/50 dark:border-white/10 dark:hover:bg-brand-400/10"
+                    className="rounded-md border border-neutral-200 px-3 py-2 text-left text-sm transition-colors hover:border-brand-400 hover:bg-brand-50/50 dark:hover:bg-brand-400/10"
                   >
                     <div className="font-medium text-neutral-900">{t(`expertCenter.templates.items.${tpl.id}.title`)}</div>
                     <div className="mt-0.5 text-xs text-neutral-600">{t(`expertCenter.templates.items.${tpl.id}.desc`)}</div>

@@ -183,6 +183,8 @@ export default async function (t) {
   await block.waitFor();
   assertEq(await block.locator('[data-dev-card="docs"] a[data-dev-doc]').count(), 3, "文档卡条数");
   assertEq(await block.locator('[data-dev-card="examples"] a[data-dev-example]').count(), 3, "样例卡条数");
+  // 权限申请卡加载时先占位，没有申请就收起：等请求结束再量位置
+  await page.waitForLoadState("networkidle");
   const blockBox = await block.boundingBox();
   const reqCard = page.locator("[data-access-requests]");
   if (await reqCard.count()) {

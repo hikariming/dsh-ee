@@ -103,7 +103,7 @@ export function ObjectFields({ object, id, compact, showEmpty }: { object: Field
       })}
       {fields.some((f) => f.editable) && (
         <div className={cx("flex justify-end", !compact && "sm:col-span-2")}>
-          <Button size="sm" disabled={busy || dirty.length === 0} onClick={() => void save()}>
+          <Button variant="secondary" size="sm" disabled={busy || dirty.length === 0} onClick={() => void save()}>
             {t("objectFields.save")}
           </Button>
         </div>

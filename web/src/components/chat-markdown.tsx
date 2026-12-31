@@ -23,25 +23,25 @@ const components: Components = {
   ol: ({ children }) => <ol className="my-2 list-decimal space-y-1 pl-5 first:mt-0 last:mb-0">{children}</ol>,
   li: ({ children }) => <li className="pl-0.5 marker:text-neutral-400">{children}</li>,
   blockquote: ({ children }) => (
-    <blockquote className="my-3 border-l-2 border-neutral-300 pl-3 text-neutral-600 dark:border-white/20">{children}</blockquote>
+    <blockquote className="my-3 border-l-2 border-neutral-300 pl-3 text-neutral-600">{children}</blockquote>
   ),
-  hr: () => <hr className="my-4 border-neutral-200 dark:border-white/10" />,
+  hr: () => <hr className="my-4 border-neutral-200" />,
   table: ({ children }) => (
-    <div className="my-3 max-w-full overflow-x-auto rounded-lg border border-neutral-200 dark:border-white/10">
+    <div className="my-3 max-w-full overflow-x-auto rounded-lg border border-neutral-200">
       <table className="tbl">{children}</table>
     </div>
   ),
   th: ({ children }) => <th className="px-3 py-2">{children}</th>,
   td: ({ children }) => <td className="px-3 py-2 align-top">{children}</td>,
   pre: ({ children }) => (
-    <pre className="my-3 max-w-full overflow-x-auto rounded-lg bg-neutral-900 px-3.5 py-3 font-mono text-[13px] leading-6 text-neutral-100 ring-1 ring-white/5 ring-inset">
+    <pre className="my-3 max-w-full overflow-x-auto rounded-lg on-dark [&_code]:bg-transparent! [&_code]:p-0! [&_code]:text-inherit! bg-neutral-900 px-3.5 py-3 font-mono text-[13px] leading-6 text-neutral-100 ring-1 ring-white/5 ring-inset">
       {children}
     </pre>
   ),
   code: ({ className, children }) => {
     if (className?.includes("language-")) return <code className={cx("font-mono", className)}>{children}</code>;
     return (
-      <code className="rounded bg-neutral-100 px-1 py-0.5 font-mono text-[0.85em] break-words text-neutral-800 dark:bg-white/10 dark:text-neutral-200">
+      <code className="rounded bg-neutral-100 px-1 py-0.5 font-mono text-[0.85em] break-words text-neutral-800 dark:bg-white/10">
         {children}
       </code>
     );

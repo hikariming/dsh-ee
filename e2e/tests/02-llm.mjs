@@ -32,7 +32,7 @@ export default async function (t) {
     await page.getByLabel("Base URL").fill(`http://127.0.0.1:${port}/v1`);
     await page.getByLabel("企业 API key").fill("sk-fake-vendor-7788");
     await page.locator("form").getByRole("button", { name: "添加上游" }).click();
-    const card = page.locator("div.rounded-lg").filter({ has: page.getByRole("heading", { name: `测试厂商${tag}` }) });
+    const card = page.locator("div.kou-card").filter({ has: page.getByRole("heading", { name: `测试厂商${tag}` }) });
     await card.waitFor();
     assert(!(await page.content()).includes("sk-fake-vendor-7788"), "页面出现了企业 key 明文");
     step("添加上游，页面不显示企业 key 明文");

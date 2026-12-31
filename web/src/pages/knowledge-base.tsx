@@ -215,7 +215,7 @@ function SearchTab({ kb }: { kb: KBase }) {
           onKeyDown={(e) => e.key === "Enter" && void search()}
         />
         <Segmented value={mode} onChange={setMode} options={(["any", "all", "phrase", "regex"] as Mode[]).map((m) => ({ value: m, label: t(`kbase.modes.${m}`) }))} />
-        <Button disabled={busy || !query.trim()} onClick={() => void search()}>
+        <Button variant="secondary" disabled={busy || !query.trim()} onClick={() => void search()}>
           {t("kbase.searchSubmit")}
         </Button>
       </div>
@@ -285,7 +285,7 @@ function QueriesTab({ kb, onUpload, onChanged }: { kb: KBase; onUpload: () => vo
                   </div>
                   {kb.can_edit && (
                     <div className="flex gap-2">
-                      <Button size="sm" onClick={onUpload}>
+                      <Button variant="secondary" size="sm" onClick={onUpload}>
                         <Upload size={14} /> {t("kbase.gapUpload")}
                       </Button>
                       <Button
@@ -387,7 +387,7 @@ export default function KnowledgeBase() {
             <div className="mb-6 flex flex-wrap items-start justify-between gap-4">
               <div>
                 <div className="flex flex-wrap items-center gap-2">
-                  <h1 className="text-2xl text-neutral-900 leading-8 font-bold tracking-[-0.02em]">{kb.title}</h1>
+                  <h1 className="text-2xl text-neutral-900 leading-8 font-semibold">{kb.title}</h1>
                   <span className="font-mono text-sm text-neutral-500">{kb.slug}</span>
                   {!kb.readable && <Badge tone="amber">{t("knowledge.notReadable")}</Badge>}
                 </div>
@@ -461,7 +461,7 @@ export default function KnowledgeBase() {
                   <div className="text-sm font-medium text-neutral-900">{t("kbase.noAppTitle")}</div>
                   <p className="text-sm text-neutral-600">{t("kbase.noAppHint")}</p>
                 </div>
-                <Button size="sm" onClick={() => navigate(`${pathOf("app-new")}?knowledge=${encodeURIComponent(kb.slug)}`)}>
+                <Button variant="secondary" size="sm" onClick={() => navigate(`${pathOf("app-new")}?knowledge=${encodeURIComponent(kb.slug)}`)}>
                   <Sparkles size={14} /> {t("studio.makeAppFromKB")}
                 </Button>
               </div>

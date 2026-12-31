@@ -49,7 +49,7 @@ export default async function (t) {
   let cat = await dsh(token, "GET", "/api/dsh/catalog");
   assert(!cat.data.skills.some((s) => s.name === skill), "没启用的技能不应下发");
   await page.goto(`${BASE}/hub?tab=skill`);
-  const card = page.locator("div.rounded-lg", { hasText: `E2E 报销制度 ${tag}` }).last();
+  const card = page.locator("div.kou-card", { hasText: `E2E 报销制度 ${tag}` }).last();
   await card.getByRole("button", { name: "启用" }).click();
   await card.getByText("已在 DSH 生效").waitFor();
   cat = await dsh(token, "GET", "/api/dsh/catalog");
@@ -102,7 +102,7 @@ export default async function (t) {
   assert(legacyApp?.title === catalogApp.title && legacyApp.kind === "app" && legacyApp.user_invocable && !legacyApp.model_invocable, "旧 skills 条目保持兼容");
   step("微应用能保存图标与打开方式，详情页显示图标，DSH 目录单独列出且保留旧 skills 条目");
   await admin.goto(`${BASE}/apps`);
-  const appRow = admin.locator("div.rounded-lg", { hasText: `E2E 报销助手 ${tag}` }).last();
+  const appRow = admin.locator("div.kou-card", { hasText: `E2E 报销助手 ${tag}` }).last();
   await appRow.getByText("🧾", { exact: true }).waitFor();
   await shot(admin, "hub-app-icon");
 

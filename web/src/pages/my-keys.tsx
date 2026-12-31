@@ -103,7 +103,7 @@ export default function MyTokens() {
       <PageHeader
         title={t("tokens.myTitle")}
         desc={t("tokens.myDesc")}
-        actions={settings.connect.allowManualTokens && <Button size="sm" onClick={() => setCreating((v) => !v)}>{creating ? t("common.close") : t("tokens.create")}</Button>}
+        actions={settings.connect.allowManualTokens && <Button variant={creating ? "secondary" : "primary"} size="sm" onClick={() => setCreating((v) => !v)}>{creating ? t("common.close") : t("tokens.create")}</Button>}
       />
       {issued && <Card className="mb-4 p-5"><h2 className="mb-2 text-[15px] leading-6 font-semibold text-neutral-900">{t("tokens.issuedTitle")}</h2><p className="mb-3 text-sm text-neutral-600">{t("tokens.issuedHint")}</p><CopyBox text={issued} /></Card>}
       {creating && (

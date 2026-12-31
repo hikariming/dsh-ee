@@ -250,7 +250,7 @@ export default function RuntimeSettings() {
             <p id="runtime-share-hint" className="mt-1 text-xs leading-5 text-neutral-500">{t("runtime.shareHint")}</p>
           </div>
         )}
-        <fieldset className="space-y-2 rounded-lg border border-neutral-200 p-3 dark:border-white/10">
+        <fieldset className="space-y-2 rounded-lg border border-neutral-200 p-3">
           <legend className="px-1 text-sm font-medium">{t("approval.admin.mode")}</legend>
           <select
             className={inputCls}

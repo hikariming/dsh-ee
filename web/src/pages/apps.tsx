@@ -111,7 +111,7 @@ function AppCard({ a, bySlug, busy, onToggle }: { a: HubAsset; bySlug: Map<strin
             <Link to={`/a/${a.slug}`} className="font-medium text-brand-600 dark:text-brand-300 hover:underline">{t("appWeb.short")}</Link>
           )}
           {a.available && a.delivery === "optional" && (
-            <Button size="sm" variant={a.subscribed ? "secondary" : "primary"} disabled={busy} onClick={() => onToggle(a)}>
+            <Button size="sm" variant={a.subscribed ? "ghost" : "secondary"} disabled={busy} onClick={() => onToggle(a)}>
               {a.subscribed ? t("hub.disable") : t("hub.enable")}
             </Button>
           )}

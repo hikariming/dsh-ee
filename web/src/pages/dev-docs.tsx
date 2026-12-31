@@ -62,7 +62,7 @@ export default function DevDocs() {
             onChange={(e) => setQuery(e.target.value)}
             placeholder={t("devdocs.searchPlaceholder")}
             aria-label={t("devdocs.searchPlaceholder")}
-            className="h-9 w-full rounded-md border border-neutral-300 bg-card pr-9 pl-8 text-sm text-neutral-900 shadow-control outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-neutral-400 hover:border-neutral-400/70 focus:border-brand-500 focus:ring-[3px] focus:ring-brand-500/20 dark:border-white/15 dark:placeholder:text-neutral-500"
+            className="h-9 w-full rounded-md border border-neutral-300 bg-card pr-9 pl-8 text-sm text-neutral-900 shadow-control outline-none transition-[border-color,box-shadow] duration-150 placeholder:text-neutral-400 hover:border-neutral-400/70 focus:border-brand-500 focus:ring-[3px] focus:ring-brand-500/20"
           />
           {query && (
             <button

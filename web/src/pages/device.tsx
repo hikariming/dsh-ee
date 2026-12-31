@@ -54,7 +54,7 @@ export default function DevicePage() {
               {data && (
                 <div className="space-y-5">
                   <div><h2 className="text-lg font-semibold text-neutral-900">{t("device.authorizeTitle")}</h2><p className="mt-1 text-sm text-neutral-600">{t("device.authorizeDesc")}</p></div>
-                  <dl className="grid gap-4 rounded-lg border border-neutral-200/80 bg-neutral-50/60 p-4 text-sm sm:grid-cols-2 dark:border-white/[0.07]">
+                  <dl className="grid gap-4 rounded-lg border border-neutral-200/80 bg-neutral-50/60 p-4 text-sm sm:grid-cols-2">
                     <div><dt className="text-neutral-500">{t("device.code")}</dt><dd className="mt-1 font-mono text-lg font-semibold tracking-wider text-neutral-900">{data.user_code}</dd></div>
                     <div><dt className="text-neutral-500">{t("device.expires")}</dt><dd className="mt-1">{formatTime(data.expires_at)}</dd></div>
                     <div><dt className="text-neutral-500">{t("device.name")}</dt><dd className="mt-1">{data.client_name || "—"}</dd></div>

@@ -354,7 +354,7 @@ export default function BrandSettings() {
                 onClick={() => set({ theme: { ...brand.theme, preset: p.id, colors: structuredClone(p.colors) } })}
                 className={cx(
                   "flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm transition",
-                  active ? "border-neutral-900 bg-neutral-900 text-white" : "border-neutral-200 text-neutral-700 hover:border-neutral-400",
+                  active ? "border-neutral-900 bg-neutral-900 text-neutral-50" : "border-neutral-200 text-neutral-700 hover:border-neutral-400",
                 )}
               >
                 <span className="h-3.5 w-3.5 rounded-full ring-1 ring-black/10" style={{ background: colorOf(p.colors, "accent", "light") }} />

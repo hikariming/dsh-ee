@@ -253,7 +253,7 @@ function ScriptExplain({ index }: { index: string }) {
 function Step({ n, title, children }: { n: number; title: string; children: React.ReactNode }) {
   return (
     <div className="flex gap-4">
-      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-500 text-sm font-medium text-white">{n}</span>
+      <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-brand-500 text-sm font-medium text-(--accent-fg)">{n}</span>
       <div className="min-w-0 flex-1">
         <div className="mb-2 font-medium text-neutral-800">{title}</div>
         {children}

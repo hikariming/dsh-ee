@@ -23,7 +23,7 @@ interface TocItem {
   level: 2 | 3;
 }
 
-const anchorCls = "ml-1 inline-flex shrink-0 items-center rounded p-0.5 text-neutral-300 no-underline opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100 hover:text-brand-600 dark:text-neutral-600 dark:hover:text-brand-300";
+const anchorCls = "ml-1 inline-flex shrink-0 items-center rounded p-0.5 text-neutral-300 no-underline opacity-0 transition-opacity group-hover:opacity-100 focus:opacity-100 hover:text-brand-600 dark:hover:text-brand-300";
 
 function Heading({
   level,
@@ -37,7 +37,7 @@ function Heading({
   const { t } = useTranslation();
   const text = typeof children === "string" ? children : undefined;
   const sizes = {
-    1: "mt-8 mb-3 text-xl font-bold text-neutral-900",
+    1: "mt-8 mb-3 text-xl font-semibold text-neutral-900",
     2: "mt-8 mb-3 text-lg font-semibold text-neutral-900",
     3: "mt-6 mb-2 text-base font-semibold text-neutral-900",
     4: "mt-5 mb-2 text-sm font-semibold text-neutral-800",
@@ -83,9 +83,9 @@ const components: Components = {
   blockquote: ({ children }) => (
     <blockquote className="my-4 border-l-2 border-brand-300 bg-neutral-50 px-4 py-1.5 text-neutral-600 dark:border-brand-400/40 dark:bg-white/5">{children}</blockquote>
   ),
-  hr: () => <hr className="my-8 border-neutral-200 dark:border-white/10" />,
+  hr: () => <hr className="my-8 border-neutral-200" />,
   table: ({ children }) => (
-    <div className="my-4 overflow-x-auto rounded-lg border border-neutral-200 dark:border-white/10">
+    <div className="my-4 overflow-x-auto rounded-lg border border-neutral-200">
       <table className="tbl">{children}</table>
     </div>
   ),
@@ -95,7 +95,7 @@ const components: Components = {
   th: ({ children }) => <th className="px-3.5 py-2.5">{children}</th>,
   td: ({ children }) => <td className="px-3.5 py-2.5 align-top">{children}</td>,
   pre: ({ children }) => (
-    <pre className="my-4 overflow-x-auto rounded-lg bg-neutral-900 px-4 py-3 font-mono text-[13px] leading-6 text-neutral-100 shadow-card ring-1 ring-white/5 ring-inset">
+    <pre className="my-4 overflow-x-auto rounded-lg on-dark [&_code]:bg-transparent! [&_code]:p-0! [&_code]:text-inherit! bg-neutral-900 px-4 py-3 font-mono text-[13px] leading-6 text-neutral-100 shadow-card ring-1 ring-white/5 ring-inset">
       {children}
     </pre>
   ),
@@ -103,7 +103,7 @@ const components: Components = {
     // 围栏代码块：react-markdown 会给 language-* 类；行内代码保持浅色底
     if (className?.includes("language-")) return <code className={cx("font-mono", className)}>{children}</code>;
     return (
-      <code className="rounded bg-neutral-100 px-1 py-0.5 font-mono text-[0.85em] text-neutral-800 dark:bg-white/10 dark:text-neutral-200">{children}</code>
+      <code className="rounded bg-neutral-100 px-1 py-0.5 font-mono text-[0.85em] text-neutral-800 dark:bg-white/10">{children}</code>
     );
   },
   a: ({ href, children }) => {
@@ -157,12 +157,12 @@ export function DocsMarkdown({ markdown, className }: { markdown: string; classN
       {items.length > 1 && (
         <nav aria-label={t("devdocs.toc")} className="sticky top-24 hidden max-h-[calc(100vh-8rem)] overflow-y-auto text-sm lg:block">
           <div className="mb-2 text-xs font-semibold tracking-wide text-neutral-500 uppercase">{t("devdocs.toc")}</div>
-          <ul className="space-y-1 border-l border-neutral-200 dark:border-white/10">
+          <ul className="space-y-1 border-l border-neutral-200">
             {items.map((it) => (
               <li key={it.id} className={it.level === 3 ? "pl-3" : ""}>
                 <a
                   href={`#${it.id}`}
-                  className="-ml-px block border-l border-transparent py-0.5 pl-3 text-neutral-600 transition-colors hover:border-brand-400 hover:text-brand-700 dark:text-neutral-400 dark:hover:text-brand-300"
+                  className="-ml-px block border-l border-transparent py-0.5 pl-3 text-neutral-600 transition-colors hover:border-brand-400 hover:text-brand-700 dark:hover:text-brand-300"
                 >
                   {it.text}
                 </a>

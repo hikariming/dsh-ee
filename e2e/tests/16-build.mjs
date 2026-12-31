@@ -99,7 +99,7 @@ export default async function (t) {
     // ---- 从样板复制 ----
     await nav(page, { name: "我的应用" });
     await page.locator("main").getByRole("button", { name: "从样板复制" }).click();
-    const card = page.locator("div.rounded-lg", { hasText: `E2E 样板 ${tag}` }).last();
+    const card = page.locator("div.kou-card", { hasText: `E2E 样板 ${tag}` }).last();
     await card.getByRole("button", { name: "复制为我的应用" }).click();
     await page.waitForURL(/\/build\/new\?from=\d+/);
     // 样板内容是进页面后异步加载再填进表单的；先等标识有值再断言，避免和加载抢跑。

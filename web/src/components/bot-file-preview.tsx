@@ -133,7 +133,7 @@ export function FilePreviewDialog({ file, onClose }: { file: PreviewFile | null;
             />
           </div>
         )}
-        <div className="min-h-40 min-w-0 flex-1 overflow-auto rounded-lg border border-neutral-200 bg-card dark:border-white/10">
+        <div className="min-h-40 min-w-0 flex-1 overflow-auto rounded-lg border border-neutral-200 bg-card">
           {state.status === "loading" && (
             <div role="status" className="flex h-40 items-center justify-center gap-2 text-[13px] text-neutral-500">
               <Spinner size={14} className="text-neutral-400" />

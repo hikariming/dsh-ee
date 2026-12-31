@@ -139,7 +139,7 @@ export function EmbedSettings() {
             <div className="flex flex-wrap items-center gap-1.5 text-xs">
               <span className="text-neutral-500">{t("settingsAdmin.embed.envOrigins")}</span>
               {env.allowedOrigins.map((origin) => (
-                <span key={origin} className="rounded border border-neutral-200 bg-neutral-50 px-1.5 py-0.5 font-mono text-neutral-600 dark:border-white/10 dark:bg-white/5 dark:text-neutral-300">
+                <span key={origin} className="rounded border border-neutral-200 bg-neutral-50 px-1.5 py-0.5 font-mono text-neutral-600 dark:bg-white/5">
                   {origin}
                 </span>
               ))}
@@ -186,8 +186,8 @@ export function EmbedSettings() {
 
       {info.error && <Notice tone="warn">{info.error}</Notice>}
       {effective && (
-        <div className="rounded-md border border-neutral-200/70 px-3 py-2 text-xs leading-5 text-neutral-500 dark:border-white/10">
-          <span className="font-medium text-neutral-700 dark:text-neutral-200">{t("settingsAdmin.embed.effective")}</span>
+        <div className="rounded-md border border-neutral-200/70 px-3 py-2 text-xs leading-5 text-neutral-500">
+          <span className="font-medium text-neutral-700">{t("settingsAdmin.embed.effective")}</span>
           {" · "}
           {effective.crossSite ? t("settingsAdmin.embed.on") : t("settingsAdmin.embed.off")}
           {" · "}

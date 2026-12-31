@@ -49,7 +49,7 @@ function ScenarioPicker({ scenarios, value, onChange, disabled }: { scenarios: D
             onClick={() => onChange(sc.id)}
             className={cx(
               "rounded-lg border bg-card p-3.5 text-left transition disabled:opacity-60",
-              value === sc.id ? "border-brand-500 ring-2 ring-brand-200 dark:ring-brand-400/30" : "border-neutral-200 hover:border-brand-300 dark:border-white/10",
+              value === sc.id ? "border-brand-500 ring-2 ring-brand-200 dark:ring-brand-400/30" : "border-neutral-200 hover:border-brand-300",
             )}
           >
             <span className="flex flex-wrap items-center gap-2">
@@ -154,7 +154,7 @@ export function DemoImportStep({ done, onImported }: { done: boolean; onImported
       {error && <p className="mt-3 text-red-600">{error}</p>}
       <div className="mt-3 flex flex-wrap gap-2">
         {canImport && !result && !asking && (
-          <Button onClick={() => setAsking(true)} disabled={!!busy}>
+          <Button variant="secondary" onClick={() => setAsking(true)} disabled={!!busy}>
             {busy === "import" ? t("demo.importing") : t(team ? "demo.importTeam" : "demo.import")}
           </Button>
         )}
@@ -182,7 +182,7 @@ export function DemoCompanyHero({ onImported }: { onImported: () => void }) {
   const { t } = useTranslation();
   return (
     <section className="onboarding-reveal mt-8 overflow-hidden rounded-2xl border border-brand-200 bg-gradient-to-br from-brand-50 via-card to-card p-6 shadow-card sm:p-7 dark:border-brand-400/30 dark:from-brand-500/15">
-      <h2 className="text-xl font-bold tracking-tight text-neutral-900">{t("demo.heroTitle")}</h2>
+      <h2 className="text-xl font-semibold tracking-tight text-neutral-900">{t("demo.heroTitle")}</h2>
       <p className="mt-2 max-w-3xl text-sm leading-6 text-neutral-600">{t("demo.heroDesc")}</p>
       <DemoImportStep done={false} onImported={onImported} />
     </section>

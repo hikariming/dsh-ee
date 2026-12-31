@@ -72,7 +72,7 @@ export function ImageCropDialog({ file, busy, onDone, onCancel }: {
           <DialogTitle>{t("brandAdmin.cropTitle")}</DialogTitle>
           <DialogDescription>{t("brandAdmin.cropHint")}</DialogDescription>
         </DialogHeader>
-        <div className="relative h-72 w-full overflow-hidden rounded-lg bg-neutral-900">
+        <div className="relative h-72 w-full overflow-hidden rounded-lg on-dark bg-neutral-900">
           {url && (
             <Cropper
               image={url}

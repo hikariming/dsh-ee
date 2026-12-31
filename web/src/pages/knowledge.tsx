@@ -114,6 +114,7 @@ function QASettings({ value, onSaved }: { value: KBQASettings; onSaved: () => vo
         </Field>
         <ErrorNote>{error}</ErrorNote>
         <Button
+          variant="secondary"
           disabled={busy}
           onClick={async () => {
             const r = await run(() => api.saveKBSettings({ ...s, qaStarters: starters.split("\n").map((x) => x.trim()).filter(Boolean) }));
@@ -310,7 +311,7 @@ function FirstRun({ onCreate }: { onCreate: () => void }) {
         ))}
       </ol>
       <div className="mt-5 flex flex-wrap gap-2">
-        <Button onClick={onCreate}>
+        <Button variant="secondary" onClick={onCreate}>
           <Plus size={15} /> {t("knowledge.create")}
         </Button>
         <Link to="/go?setup=1">
@@ -340,7 +341,7 @@ export default function Knowledge() {
         title={t("knowledge.title")}
         actions={
           manage && (
-            <Button onClick={() => setCreating(true)}>
+            <Button variant="secondary" onClick={() => setCreating(true)}>
               <Plus size={15} /> {t("knowledge.create")}
             </Button>
           )

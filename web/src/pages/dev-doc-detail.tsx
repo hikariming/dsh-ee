@@ -8,6 +8,7 @@
  * 按「请求语言 → en → zh」回退，标题旁显示正文语言徽标（不做机器翻译）。
  * 地址里的 #锚点 会在标题渲染出来后滚动定位；标题、摘要与正文都按界面语言取。
  */
+import { appScroller } from "../lib/scroll";
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -109,7 +110,7 @@ export default function DevDocDetail() {
           {body && <span className="text-xs text-neutral-500">{t("devdocs.readMinutes", { count: readMinutes(body.text, body.lang) })}</span>}
           {body && <DevDocBodyBadge doc={doc} lang={lang} bodyLang={body.lang} />}
         </div>
-        <h1 className="mt-2 text-2xl leading-8 font-bold tracking-[-0.02em] text-neutral-900 sm:text-[28px] sm:leading-9">
+        <h1 className="mt-2 text-2xl leading-8 font-semibold text-neutral-900 sm:text-2xl sm:leading-9">
           {pickLocalized(doc.title, lang)}
         </h1>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-neutral-600">{pickLocalized(doc.summary, lang)}</p>
@@ -148,7 +149,7 @@ export default function DevDocDetail() {
       <Card className="mt-8 p-5">
         <div className="text-sm leading-6 text-neutral-600">{t("devdocs.disclaimer")}</div>
         <div className="mt-3 flex flex-wrap items-center gap-2">
-          <Button variant="secondary" size="sm" onClick={() => window.scrollTo({ top: 0, behavior: "smooth" })}>
+          <Button variant="secondary" size="sm" onClick={() => appScroller()?.scrollTo({ top: 0, behavior: "smooth" })}>
             {t("devdocs.backToTop")}
           </Button>
           <Link

@@ -163,7 +163,7 @@ function AssetReview({ q }: { q: ReturnType<typeof useApi<AssetReviewItem[]>> })
               <div className="mt-6">
                 <textarea className={cx(inputCls, "h-20 py-2")} placeholder={t("review.commentPlaceholder")} value={reason} onChange={(e) => setReason(e.target.value)} />
                 <div className="mt-3 flex gap-2">
-                  <Button disabled={busy} onClick={() => decide(true)}>
+                  <Button variant="secondary" disabled={busy} onClick={() => decide(true)}>
                     {t("review.approve")}
                   </Button>
                   <Button variant="danger" disabled={busy || !reason.trim()} onClick={() => decide(false)}>
@@ -263,7 +263,7 @@ function ScopeReview({ q }: { q: ReturnType<typeof useApi<ScopeReviewItem[]>> })
                 <div className="mt-4">
                   <textarea className={cx(inputCls, "h-20 py-2")} placeholder={t("review.commentPlaceholder")} value={reason} onChange={(e) => setReason(e.target.value)} />
                   <div className="mt-3 flex gap-2">
-                    <Button disabled={busy} onClick={() => decide(true)}>
+                    <Button variant="secondary" disabled={busy} onClick={() => decide(true)}>
                       {t("review.approve")}
                     </Button>
                     <Button variant="danger" disabled={busy || !reason.trim()} onClick={() => decide(false)}>
@@ -394,7 +394,7 @@ function PluginReview({ q }: { q: ReturnType<typeof useApi<ReviewItem[]>> }) {
                     onChange={(e) => setReason(e.target.value)}
                   />
                   <div className="mt-3 flex gap-2">
-                    <Button disabled={busy} onClick={() => decide(true)}>
+                    <Button variant="secondary" disabled={busy} onClick={() => decide(true)}>
                       {t("review.approve")}
                     </Button>
                     <Button variant="danger" disabled={busy || !reason.trim()} onClick={() => decide(false)}>

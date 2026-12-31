@@ -194,7 +194,7 @@ export default function AdminDistribution() {
             </h2>
             <p className="mt-1 text-sm text-neutral-500">{t("distributionAdmin.pushDesc")}</p>
           </div>
-          <Button size="sm" disabled={savingPush} onClick={() => void savePush()}>
+          <Button variant="secondary" size="sm" disabled={savingPush} onClick={() => void savePush()}>
             {savingPush ? t("common.saving") : t("distributionAdmin.pushSave")}
           </Button>
         </div>

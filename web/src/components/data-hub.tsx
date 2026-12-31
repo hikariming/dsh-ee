@@ -253,7 +253,7 @@ export function DataHubPanel() {
           <Card>
             <CardHeader
               title={t("dataHub.datasets")}
-              aside={editing === null ? <Button size="sm" onClick={() => setEditing("new")}><Plus size={14} /> {t("dataHub.newDataset")}</Button> : undefined}
+              aside={editing === null ? <Button variant="secondary" size="sm" onClick={() => setEditing("new")}><Plus size={14} /> {t("dataHub.newDataset")}</Button> : undefined}
             />
             <div className="space-y-4 p-4">
               <p className="text-sm text-neutral-600">{t("dataHub.datasetsDesc")}</p>

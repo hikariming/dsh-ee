@@ -180,7 +180,7 @@ function MenuForm({
                   onClick={() => set({ icon: name })}
                   className={cx(
                     "flex h-8 w-8 items-center justify-center rounded-md",
-                    m.icon === name ? "bg-brand-500 text-white" : "text-neutral-600 hover:bg-neutral-100",
+                    m.icon === name ? "bg-brand-500 text-(--accent-fg)" : "text-neutral-600 hover:bg-neutral-100",
                   )}
                 >
                   <MenuIcon name={name} />
@@ -329,7 +329,7 @@ export default function AdminMenus() {
             <Button size="sm" variant="secondary" onClick={() => setEditing({ mode: "new", kind: "link" })}>
               {t("menusAdmin.newLink")}
             </Button>
-            <Button size="sm" onClick={() => setEditing({ mode: "new", kind: "page" })}>
+            <Button variant={editing ? "secondary" : "primary"} size="sm" onClick={() => setEditing({ mode: "new", kind: "page" })}>
               {t("menusAdmin.newPage")}
             </Button>
           </>

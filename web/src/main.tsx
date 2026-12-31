@@ -11,7 +11,7 @@ import { EmbedProvider } from "./lib/embed-provider";
 import { api, type SetupStatus } from "./lib/api";
 import { MenuProvider, useMenus } from "./lib/menus";
 import { AppLayout } from "./components/layout";
-import { Toaster } from "@/components/shadcn/sonner";
+import { KouRoot, KouThemeSync } from "./components/kou-root";
 import { TooltipProvider } from "@/components/shadcn/tooltip";
 import { ConfirmProvider } from "./lib/confirm";
 import { PAGE_COMPONENTS } from "./pages/registry";
@@ -44,10 +44,8 @@ import { Spinner } from "./components/ui";
 function Status({ title, children }: { title: string; children?: React.ReactNode }) {
   return (
     <div className="flex flex-col items-center px-6 py-24 text-center">
-      <span aria-hidden className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-neutral-100 text-neutral-400 ring-1 ring-neutral-200/70 ring-inset">
-        <Compass size={22} strokeWidth={1.6} />
-      </span>
-      <h1 className="text-2xl leading-8 font-bold tracking-[-0.02em] text-neutral-900">{title}</h1>
+      <Compass aria-hidden size={28} strokeWidth={1.3} className="mb-3 text-neutral-400" />
+      <h1 className="text-xl leading-7 font-semibold text-neutral-900">{title}</h1>
       {children && <p className="mt-2 max-w-md text-sm leading-6 text-neutral-600">{children}</p>}
     </div>
   );
@@ -237,8 +235,10 @@ if (!isEmbedSearch(window.location.search) || !window.location.pathname.startsWi
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
+    <KouRoot>
     <AuthProvider>
       <StoreProvider>
+        <KouThemeSync />
         <MenuProvider>
           <TooltipProvider delayDuration={300}>
             <ConfirmProvider>
@@ -247,11 +247,11 @@ createRoot(document.getElementById("root")!).render(
                   <AppRoutes />
                 </EmbedProvider>
               </BrowserRouter>
-              <Toaster position="bottom-center" />
             </ConfirmProvider>
           </TooltipProvider>
         </MenuProvider>
       </StoreProvider>
     </AuthProvider>
+    </KouRoot>
   </StrictMode>,
 );

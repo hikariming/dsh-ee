@@ -48,11 +48,11 @@ const bizSystems: SysKey[] = ["erp", "crm", "oa", "ticket"];
 const dataSystems: SysKey[] = ["dw", "bi"];
 
 const assets: { key: AssetKey | null; icon?: typeof Puzzle; bg?: string }[] = [
-  { key: "skill", icon: Puzzle, bg: "bg-[#4d6bfe]" },
-  { key: "kb", icon: BookOpen, bg: "bg-[#0ea5e9]" },
-  { key: "prompt", icon: MessageSquareText, bg: "bg-[#8b5cf6]" },
-  { key: "plugin", icon: Plug, bg: "bg-[#10b981]" },
-  { key: "policy", icon: FileText, bg: "bg-[#f97316]" },
+  { key: "skill", icon: Puzzle, bg: "bg-(--s1)" },
+  { key: "kb", icon: BookOpen, bg: "bg-(--s2)" },
+  { key: "prompt", icon: MessageSquareText, bg: "bg-(--s5)" },
+  { key: "plugin", icon: Plug, bg: "bg-(--s3)" },
+  { key: "policy", icon: FileText, bg: "bg-(--s4)" },
   { key: null },
 ];
 
@@ -66,10 +66,10 @@ type Case = {
   from: { sys: SysKey } | { asset: AssetKey };
 };
 const cases: Case[] = [
-  { app: "expense", q: "skill", pkg: "@acme/skill-expense-policy", icon: Receipt, bg: "bg-[#f97316]", from: { asset: "policy" } },
-  { app: "renewal", q: "system", pkg: "@acme/conn-crm", icon: Handshake, bg: "bg-[#0ea5e9]", from: { sys: "crm" } },
-  { app: "metrics", q: "data", pkg: "@acme/dataset-metrics", icon: ChartColumn, bg: "bg-[#8b5cf6]", from: { sys: "dw" } },
-  { app: "onboard", q: "context", pkg: "@acme/kb-handbook", icon: GraduationCap, bg: "bg-[#10b981]", from: { asset: "kb" } },
+  { app: "expense", q: "skill", pkg: "@acme/skill-expense-policy", icon: Receipt, bg: "bg-(--s4)", from: { asset: "policy" } },
+  { app: "renewal", q: "system", pkg: "@acme/conn-crm", icon: Handshake, bg: "bg-(--s2)", from: { sys: "crm" } },
+  { app: "metrics", q: "data", pkg: "@acme/dataset-metrics", icon: ChartColumn, bg: "bg-(--s5)", from: { sys: "dw" } },
+  { app: "onboard", q: "context", pkg: "@acme/kb-handbook", icon: GraduationCap, bg: "bg-(--s3)", from: { asset: "kb" } },
 ];
 
 /** 设计坐标里的几个固定位置。 */
@@ -230,7 +230,7 @@ function DshWindow({
   return (
     <div
       className={cx(
-        "flex flex-col overflow-hidden rounded-xl bg-[#0b1838] text-white shadow-[0_30px_60px_-20px_rgba(10,37,64,0.55)] ring-1 ring-white/10",
+        "flex flex-col overflow-hidden rounded-xl bg-(--sh-bg) text-white shadow-lp-sm ring-1 ring-white/10",
         className,
       )}
       style={style}
@@ -257,7 +257,7 @@ function DshWindow({
             {reserveAsk}
           </p>
           {typed > 0 && (
-            <p className="absolute top-0 right-0 max-w-[92%] rounded-2xl rounded-br-md bg-[#4d6bfe] px-3 py-1.5" aria-label={ask}>
+            <p className="absolute top-0 right-0 max-w-[92%] rounded-2xl rounded-br-md bg-(--s1) px-3 py-1.5" aria-label={ask}>
               {ask.slice(0, typed)}
               {typed < ask.length && <span aria-hidden className="caret ml-0.5 inline-block h-3.5 w-px translate-y-0.5 bg-white" />}
             </p>
@@ -267,21 +267,21 @@ function DshWindow({
           <span
             className={cx(
               "flex h-4 w-4 shrink-0 items-center justify-center rounded-full transition-colors",
-              call >= 2 ? "bg-[#10b981] text-white" : "bg-[#80e9ff]/15 text-[#80e9ff]",
+              call >= 2 ? "bg-(--s3) text-white" : "bg-(--dark-accent)/15 text-(--dark-accent)",
             )}
           >
             {call >= 2 ? <Check size={10} strokeWidth={3} /> : <Loader2 size={10} className="animate-spin" />}
           </span>
-          <span className="min-w-0 truncate font-mono text-[#80e9ff]/90">{t(call >= 2 ? "landing.hub.called" : "landing.hub.calling", { pkg: c.pkg })}</span>
+          <span className="min-w-0 truncate font-mono text-(--dark-accent)/90">{t(call >= 2 ? "landing.hub.called" : "landing.hub.calling", { pkg: c.pkg })}</span>
         </div>
         <div className="relative">
           <p aria-hidden className="invisible max-w-[96%] rounded-2xl px-3 py-1.5">
             {reserveAnswer}
           </p>
           {said > 0 && (
-            <p className="absolute top-0 left-0 max-w-[96%] rounded-2xl rounded-bl-md bg-white/[0.08] px-3 py-1.5 text-[#e6edf5]" aria-label={answer}>
+            <p className="absolute top-0 left-0 max-w-[96%] rounded-2xl rounded-bl-md bg-white/[0.08] px-3 py-1.5 text-(--sh-fg)" aria-label={answer}>
               {answer.slice(0, said)}
-              {said < answer.length && <span aria-hidden className="caret ml-0.5 inline-block h-3.5 w-px translate-y-0.5 bg-[#80e9ff]" />}
+              {said < answer.length && <span aria-hidden className="caret ml-0.5 inline-block h-3.5 w-px translate-y-0.5 bg-(--dark-accent)" />}
             </p>
           )}
         </div>
@@ -297,7 +297,7 @@ function Chip({ x, y, w, label, on, tone = "brand" }: { x: number; y: number; w:
       className={cx(
         "absolute flex items-center justify-center rounded-md text-[14px] font-medium whitespace-nowrap transition-[box-shadow,background-color,transform] duration-300",
         tone === "brand"
-          ? "bg-[#4d6bfe] text-white shadow-[0_6px_16px_-6px_rgba(77,107,254,0.6)]"
+          ? "bg-(--s1) text-white shadow-lp-sm"
           : cx("text-[var(--hub-chip-ink)]", on ? "bg-[var(--hub-chip-on)]" : "bg-[var(--hub-chip)]"),
         on && cx("-translate-y-px", HOT_RING),
       )}
@@ -517,8 +517,8 @@ export function LandingHeroScene() {
                 {/* dsh-ee */}
                 <div className="scene-card absolute" style={{ ...at(CENTER.x, CENTER.y, CENTER.w, CENTER.h), ...delay(350) }}>
                   {stage >= 1 && !reduce && <span key={active} aria-hidden className="hub-ping absolute inset-0 rounded-2xl ring-2 ring-[var(--hub-hot)]" />}
-                  <div className="hub-breathe relative flex h-full w-full flex-col items-center justify-center gap-2 rounded-2xl bg-[linear-gradient(150deg,#6f88ff_0%,#4d6bfe_45%,#2c3a9c_100%)] text-white ring-1 ring-white/20">
-                    <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-white text-[#3b5bdb]">
+                  <div className="hub-breathe relative flex h-full w-full flex-col items-center justify-center gap-2 rounded-2xl bg-(--sh-bg) text-white ring-1 ring-white/20">
+                    <span className="flex h-11 w-11 items-center justify-center rounded-xl bg-white text-neutral-900">
                       <WhaleMark size={30} />
                     </span>
                     <span className="text-[17px] font-bold tracking-tight">dsh-ee</span>

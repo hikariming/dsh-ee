@@ -318,7 +318,7 @@ export default function LdapSettings() {
 
       <ErrorNote>{saveError}</ErrorNote>
       <div className="flex flex-wrap items-center gap-3">
-        <Button onClick={onSave} disabled={save.busy || !dirty}>
+        <Button variant={dirty ? "primary" : "secondary"} onClick={onSave} disabled={save.busy || !dirty}>
           {save.busy ? t("common.submitting") : t("ldapAdmin.save")}
         </Button>
         {dirty && <span className="text-sm text-amber-700">{t("ldapAdmin.unsaved")}</span>}

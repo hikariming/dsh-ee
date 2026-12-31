@@ -234,7 +234,7 @@ export default function Onboarding({ status, reload }: { status: SetupStatus; re
             <span className="onboarding-status-dot h-1.5 w-1.5 rounded-full bg-brand-500" />
             {t("onboarding.kicker")}
           </div>
-          <h1 className="mt-5 max-w-xl text-4xl font-bold leading-[1.1] tracking-[-.03em] text-neutral-900 sm:text-5xl">
+          <h1 className="mt-5 max-w-xl text-4xl font-semibold leading-[1.1] tracking-[-.03em] text-neutral-900 sm:text-5xl">
             {t("onboarding.heroTitle")}
           </h1>
           <p className="mt-5 max-w-xl text-base leading-7 text-neutral-500">{t("onboarding.heroDesc")}</p>
@@ -245,10 +245,10 @@ export default function Onboarding({ status, reload }: { status: SetupStatus; re
               <div className="text-xs font-medium tracking-[.14em] text-neutral-400">{t("onboarding.requiredLabel")}</div>
               <div className="mt-2 text-sm text-neutral-600">{t("onboarding.progress", { done: completed, total: required.length })}</div>
             </div>
-            <div className="bg-gradient-to-r from-brand-500 via-[#6d5dfc] to-[#ff7eb3] bg-clip-text text-6xl font-bold leading-none tracking-[-.04em] text-transparent">{pct}<span className="ml-1 text-2xl">%</span></div>
+            <div className="kou-tabular text-5xl leading-none font-medium text-neutral-900">{pct}<span className="ml-1 text-2xl">%</span></div>
           </div>
           <div className="mt-6 h-1.5 overflow-hidden rounded-full bg-neutral-200" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100}>
-            <div className="lp-mesh h-full w-full origin-left rounded-full transition-transform duration-500" style={{ transform: `scaleX(${pct / 100})` }} />
+            <div className="h-full w-full origin-left bg-brand-500 rounded-full transition-transform duration-500" style={{ transform: `scaleX(${pct / 100})` }} />
           </div>
         </div>
       </section>
@@ -263,7 +263,7 @@ export default function Onboarding({ status, reload }: { status: SetupStatus; re
           return (
             <li key={step.id} className={`onboarding-step group relative grid gap-4 border-b border-neutral-200/90 py-6 sm:grid-cols-[2.5rem_1fr] ${current ? "bg-brand-50/60 dark:bg-brand-500/10" : ""}`} style={{ animationDelay: `${120 + index * 45}ms` }}>
               <div className="relative flex pt-1 sm:justify-center">
-                <span className={`relative z-10 flex h-7 w-7 items-center justify-center rounded-full border text-xs font-semibold ${step.done ? "border-brand-500 bg-brand-500 text-white" : current ? "border-brand-500 bg-card text-brand-600 dark:text-brand-300" : "border-neutral-300 bg-card text-neutral-400"}`}>
+                <span className={`relative z-10 flex h-7 w-7 items-center justify-center rounded-full border text-xs font-semibold ${step.done ? "border-brand-500 bg-brand-500 text-(--accent-fg)" : current ? "border-brand-500 bg-card text-brand-600 dark:text-brand-300" : "border-neutral-300 bg-card text-neutral-400"}`}>
                   {step.done ? <Check size={14} strokeWidth={2} /> : index + 1}
                 </span>
                 {index < status.steps.length - 1 && <span className="absolute bottom-[-1.75rem] top-7 hidden w-px bg-neutral-200 sm:block" aria-hidden="true" />}
@@ -283,9 +283,9 @@ export default function Onboarding({ status, reload }: { status: SetupStatus; re
                 <div className="md:pl-4">
                   {!step.done && step.id !== "demo" && (
                     step.id === "connect" ? (
-                      <Button size="sm" disabled={busy} onClick={publish}>{busy ? t("onboarding.publishing") : t("onboarding.publish")}</Button>
+                      <Button variant="secondary" size="sm" disabled={busy} onClick={publish}>{busy ? t("onboarding.publishing") : t("onboarding.publish")}</Button>
                     ) : step.optional ? (
-                      pageForStep[step.id] ? <PageLink page={pageForStep[step.id]} className="inline-flex h-8 items-center gap-2 rounded-md border border-neutral-200 bg-card px-3 font-semibold shadow-card text-sm text-neutral-600 transition hover:border-brand-300 hover:text-brand-600 dark:hover:text-brand-200 active:scale-[.98]">{t("onboarding.handle")} <ArrowRight size={13} /></PageLink> : null
+                      pageForStep[step.id] ? <PageLink page={pageForStep[step.id]} className="kou-btn kou-btn-secondary is-small inline-flex h-7 items-center gap-1.5 px-2.5 text-xs font-medium">{t("onboarding.handle")} <ArrowRight size={13} /></PageLink> : null
                     ) : (
                       <Button size="sm" variant="secondary" onClick={() => setEditing(step)}>{t("onboarding.handle")} <ArrowRight size={13} /></Button>
                     )
@@ -298,11 +298,10 @@ export default function Onboarding({ status, reload }: { status: SetupStatus; re
       </ol>
 
       {status.install_command && (
-        <section className="relative mt-12 grid min-w-0 max-w-full gap-6 overflow-hidden rounded-2xl bg-[#0a2540] p-7 text-[#adbdcc] shadow-card-lg sm:p-9 lg:grid-cols-[.75fr_1.25fr] lg:gap-12 dark:bg-[#050b16]">
-          <div aria-hidden className="lp-mesh pointer-events-none absolute -top-24 -right-24 h-64 w-96 rounded-full opacity-40 blur-3xl" />
+        <section className="relative mt-12 grid min-w-0 max-w-full gap-6 overflow-hidden rounded-2xl bg-(--sh-bg) p-7 text-(--sh-muted) shadow-card-lg sm:p-9 lg:grid-cols-[.75fr_1.25fr] lg:gap-12 ">
           <div className="relative min-w-0">
-            <CheckCircle2 className="text-[#80e9ff]" size={22} />
-            <h2 className="mt-4 text-xl font-bold tracking-[-0.01em] text-white">{t("onboarding.inviteTitle")}</h2>
+            <CheckCircle2 className="text-(--dark-accent)" size={22} />
+            <h2 className="mt-4 text-xl font-semibold text-(--sh-fg)">{t("onboarding.inviteTitle")}</h2>
             <p className="mt-3 text-sm leading-6">{t("onboarding.inviteDesc")}</p>
           </div>
           <div className="relative min-w-0">
@@ -345,7 +344,7 @@ function AgentSetup({ status, reload }: { status: SetupStatus; reload: () => voi
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div className="max-w-2xl">
           <div className="flex items-center gap-2 text-lg font-semibold tracking-tight text-neutral-900">
-            <span className="lp-mesh flex h-7 w-7 items-center justify-center rounded-md text-white"><Bot size={16} /></span>
+            <span className="flex h-7 w-7 items-center justify-center rounded-md bg-brand-50 text-brand-600"><Bot size={16} /></span>
             {t("onboarding.agentTitle")}
           </div>
           <p className="mt-2 text-sm leading-6 text-neutral-500">{t("onboarding.agentDesc")}</p>

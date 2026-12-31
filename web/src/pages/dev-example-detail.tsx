@@ -53,7 +53,7 @@ export default function DevExampleDetail() {
           <span className="text-xs text-neutral-500 tabular-nums">v{example.version}</span>
           <span className="text-xs text-neutral-500 tabular-nums">{t("devdocs.updated", { date: example.updatedAt })}</span>
         </div>
-        <h1 className="mt-2 text-2xl leading-8 font-bold tracking-[-0.02em] text-neutral-900 sm:text-[28px] sm:leading-9">
+        <h1 className="mt-2 text-2xl leading-8 font-semibold text-neutral-900 sm:text-2xl sm:leading-9">
           {zh ? example.title.zh : example.title.en}
         </h1>
         <p className="mt-2 max-w-3xl text-sm leading-6 text-neutral-600">{zh ? example.summary.zh : example.summary.en}</p>
@@ -136,7 +136,7 @@ export default function DevExampleDetail() {
           <dt className="text-neutral-500">{t("devdocs.attribution")}</dt>
           <dd className="text-neutral-700">{example.attribution}</dd>
         </dl>
-        <p className="mt-4 border-t border-neutral-100 pt-3 text-xs leading-5 text-neutral-500 dark:border-white/10">{t("devdocs.sourceDisclaimer")}</p>
+        <p className="mt-4 border-t border-neutral-100 pt-3 text-xs leading-5 text-neutral-500">{t("devdocs.sourceDisclaimer")}</p>
       </Card>
     </div>
   );

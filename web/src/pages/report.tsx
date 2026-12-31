@@ -277,7 +277,7 @@ export default function Report() {
           </Button>
         </div>
         <header className="mb-6 border-b border-neutral-200 pb-4">
-          <h1 className="text-2xl font-bold tracking-tight text-neutral-900">{t("report.title")}</h1>
+          <h1 className="text-2xl font-semibold tracking-tight text-neutral-900">{t("report.title")}</h1>
           <p className="mt-1 text-sm text-neutral-600">{t("report.subtitle", { org: d?.org_name || "dsh-ee", month })}</p>
           {d && <p className="mt-0.5 text-xs text-neutral-500">{t("report.generated", { time: formatTime(d.generated_at) })}</p>}
         </header>

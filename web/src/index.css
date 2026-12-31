@@ -1,38 +1,75 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
+/* kou_UI：令牌（--ink-* / --rule / --accent / --vp-* / --sh-*）与 kou-* 类。
+   <html> 上挂着 kou-root 与 data-kou-theme（index.html、lib/theme.ts、components/kou-root.tsx），
+   所以弹窗、浮层等 portal 到 body 的内容也读得到这组变量。 */
+@import "@kou-ui/tokens/styles.css";
+@source "../node_modules/@kou-ui/react/dist";
 
-/* shadcn/ui 组件的主题变量：映射到项目原有的中性灰与品牌蓝（见下方 :root） */
 @custom-variant dark (&:is(.dark *));
 
-/* 与 dshfind 同一套 DeepSeek 品牌色板 */
+/* 页面里原有的 neutral-* / brand-* / 语义色工具类全部映射到 kou 令牌。
+   kou 令牌本身随明暗切换，所以这里不需要再为深色单独翻转一套。 */
 @theme {
-  --color-brand-50: #eef3ff;
-  --color-brand-100: #e0e9ff;
-  --color-brand-200: #c7d5fe;
-  --color-brand-300: #a5b8fc;
-  --color-brand-400: #7e94fa;
-  --color-brand-500: #4d6bfe;
-  --color-brand-600: #3b5bdb;
-  --color-brand-700: #3549b8;
-  --color-brand-800: #2d3a8f;
-  --color-brand-900: #232e69;
-  --color-brand-950: #141a3d;
-  --font-mono: ui-monospace, "SFMono-Regular", "JetBrains Mono", Menlo, monospace;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
 
-  /* 中性色阶换成 Stripe 式的偏蓝灰：标题 #0a2540、正文 #425466、分隔线 #e3e8ee、浅底 #f6f9fc。
-     全站约 800 处 neutral-* 一起换过来，不用逐页改 class。 */
-  --color-neutral-50: #f6f9fc;
-  --color-neutral-100: #edf2f7;
-  --color-neutral-200: #e3e8ee;
-  --color-neutral-300: #c9d2dc;
-  --color-neutral-400: #9aa8b9;
-  --color-neutral-500: #6b7c93;
-  --color-neutral-600: #425466;
-  --color-neutral-700: #34465b;
-  --color-neutral-800: #1f3349;
-  --color-neutral-900: #0a2540;
-  --color-neutral-950: #061a2f;
+  --color-neutral-50: var(--vp-well);
+  --color-neutral-100: var(--vp-hover);
+  --color-neutral-200: color-mix(in srgb, var(--ink-1) 9%, var(--vp-bg));
+  --color-neutral-300: color-mix(in srgb, var(--ink-1) 18%, var(--vp-bg));
+  --color-neutral-400: color-mix(in srgb, var(--ink-3) 78%, var(--vp-bg));
+  --color-neutral-500: color-mix(in srgb, var(--ink-2) 50%, var(--ink-3));
+  --color-neutral-600: var(--ink-2);
+  --color-neutral-700: color-mix(in srgb, var(--ink-1) 55%, var(--ink-2));
+  --color-neutral-800: color-mix(in srgb, var(--ink-1) 88%, var(--ink-2));
+  --color-neutral-900: var(--ink-1);
+  --color-neutral-950: var(--ink-1);
+
+  --color-brand-50: var(--accent-soft);
+  --color-brand-100: color-mix(in srgb, var(--accent-ink) 16%, var(--vp-bg));
+  --color-brand-200: color-mix(in srgb, var(--accent-ink) 30%, var(--vp-bg));
+  --color-brand-300: color-mix(in srgb, var(--accent-ink) 50%, var(--vp-bg));
+  --color-brand-400: color-mix(in srgb, var(--accent-ink) 72%, var(--vp-bg));
+  --color-brand-500: var(--accent);
+  --color-brand-600: var(--accent-ink);
+  --color-brand-700: color-mix(in srgb, var(--accent-ink) 85%, var(--ink-1));
+  --color-brand-800: color-mix(in srgb, var(--accent-ink) 65%, var(--ink-1));
+  --color-brand-900: color-mix(in srgb, var(--accent-ink) 45%, var(--ink-1));
+  --color-brand-950: color-mix(in srgb, var(--accent-ink) 25%, var(--ink-1));
+
+  --color-red-50: color-mix(in srgb, var(--mark-alert) 7%, var(--vp-bg));
+  --color-red-100: color-mix(in srgb, var(--mark-alert) 14%, var(--vp-bg));
+  --color-red-200: color-mix(in srgb, var(--mark-alert) 32%, var(--vp-bg));
+  --color-red-300: color-mix(in srgb, var(--mark-alert) 50%, var(--vp-bg));
+  --color-red-400: color-mix(in srgb, var(--mark-alert) 80%, var(--vp-bg));
+  --color-red-500: var(--mark-alert);
+  --color-red-600: var(--mark-alert);
+  --color-red-700: color-mix(in srgb, var(--mark-alert) 90%, var(--ink-1));
+  --color-red-800: color-mix(in srgb, var(--mark-alert) 75%, var(--ink-1));
+  --color-red-900: color-mix(in srgb, var(--mark-alert) 60%, var(--ink-1));
+
+  --color-amber-50: color-mix(in srgb, var(--s4) 9%, var(--vp-bg));
+  --color-amber-100: color-mix(in srgb, var(--s4) 18%, var(--vp-bg));
+  --color-amber-200: color-mix(in srgb, var(--s4) 38%, var(--vp-bg));
+  --color-amber-300: color-mix(in srgb, var(--s4) 60%, var(--vp-bg));
+  --color-amber-400: var(--s4);
+  --color-amber-500: var(--s4);
+  --color-amber-600: color-mix(in srgb, var(--s4) 65%, var(--ink-1));
+  --color-amber-700: color-mix(in srgb, var(--s4) 55%, var(--ink-1));
+  --color-amber-800: color-mix(in srgb, var(--s4) 45%, var(--ink-1));
+  --color-amber-900: color-mix(in srgb, var(--s4) 35%, var(--ink-1));
+
+  --color-emerald-50: color-mix(in srgb, var(--s3) 8%, var(--vp-bg));
+  --color-emerald-100: color-mix(in srgb, var(--s3) 16%, var(--vp-bg));
+  --color-emerald-200: color-mix(in srgb, var(--s3) 34%, var(--vp-bg));
+  --color-emerald-300: color-mix(in srgb, var(--s3) 60%, var(--vp-bg));
+  --color-emerald-400: var(--s3);
+  --color-emerald-500: var(--s3);
+  --color-emerald-600: color-mix(in srgb, var(--s3) 85%, var(--ink-1));
+  --color-emerald-700: color-mix(in srgb, var(--s3) 70%, var(--ink-1));
+  --color-emerald-800: color-mix(in srgb, var(--s3) 58%, var(--ink-1));
+  --color-emerald-900: color-mix(in srgb, var(--s3) 45%, var(--ink-1));
 }
 
 /* 基础样式必须写在 @layer base 里：未分层的规则优先级高于 @layer 内的工具类，
@@ -42,7 +79,7 @@
     @apply bg-background text-foreground antialiased;
     /* 末尾补 Devanagari（印地语）fallback：不引外部字体文件（离线部署），
        系统没有 Noto Sans Devanagari / Nirmala UI 时浏览器仍会用自带字形兜底。 */
-    font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", "Noto Sans Devanagari", "Nirmala UI", sans-serif;
+    font-family: var(--font-sans);
   }
 }
 
@@ -97,49 +134,32 @@ svg .scene-fade { animation-name: scene-fade-in; }
 @keyframes caret { 50% { opacity: 0; } }
 .status-dot { animation: onboarding-pulse 2.4s ease-in-out infinite; }
 
-/* 落地页的 Stripe 式主题：白底与浅灰交替、深海军蓝标题、品牌蓝点缀、斜切色带与多层柔和阴影。
-   只作用在 .lp 里，不影响后台页面；页面里用 lp-* 工具类读这组变量。 */
+/* 落地页：页面里用 lp-* 工具类读这组变量，取值全部来自 kou 令牌，随明暗与主色一起变。 */
 .lp {
-  --lp-bg: #ffffff;
-  --lp-bg-alt: #f6f9fc;
-  --lp-ink: #0a2540;
-  --lp-body: #425466;
-  --lp-muted: #6b7c93;
-  --lp-line: #e3e8ee;
-  --lp-accent: #4d6bfe;
-  --lp-accent-hover: #3b5bdb;
-  --lp-accent-soft: #eef3ff;
-  --lp-card: #ffffff;
-  --lp-navy: #0a2540;
-  --lp-shadow: 0 50px 100px -20px rgba(50, 50, 93, 0.25), 0 30px 60px -30px rgba(0, 0, 0, 0.3);
-  --lp-shadow-sm: 0 13px 27px -5px rgba(50, 50, 93, 0.25), 0 8px 16px -8px rgba(0, 0, 0, 0.3);
+  --lp-bg: var(--vp-bg);
+  --lp-bg-alt: var(--vp-well);
+  --lp-ink: var(--ink-1);
+  --lp-body: var(--ink-2);
+  --lp-muted: var(--color-neutral-500);
+  --lp-line: var(--color-neutral-200);
+  --lp-accent: var(--accent);
+  --lp-accent-hover: var(--accent-hover);
+  --lp-accent-soft: var(--accent-soft);
+  --lp-card: var(--vp-raised);
+  --lp-navy: var(--sh-bg);
+  --lp-shadow: var(--shadow-modal);
+  --lp-shadow-sm: var(--shadow-pop);
   background: var(--lp-bg);
   color: var(--lp-body);
 }
-.dark .lp {
-  --lp-bg: #0b1424;
-  --lp-bg-alt: #0f1b2f;
-  --lp-ink: #f6f9fc;
-  --lp-body: #adbdcc;
-  --lp-muted: #8193a8;
-  --lp-line: #1f2d45;
-  --lp-accent: #7e94fa;
-  --lp-accent-hover: #a5b8fc;
-  --lp-accent-soft: #18224a;
-  --lp-card: #111d33;
-  --lp-navy: #050b16;
-  --lp-shadow: 0 50px 100px -20px rgba(0, 0, 0, 0.6), 0 0 0 1px rgba(255, 255, 255, 0.06);
-  --lp-shadow-sm: 0 13px 27px -5px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.06);
-}
-/* 首屏流动渐变：几团品牌蓝、青、紫、暖橙缓慢漂移 */
+/* 首屏流动渐变：主色与它的几档深浅缓慢漂移 */
 .lp-mesh {
-  background-color: #4d6bfe;
+  background-color: var(--h5);
   background-image:
-    radial-gradient(at 80% 14%, #73c8ff 0, transparent 42%),
-    radial-gradient(at 8% 12%, #6d5dfc 0, transparent 48%),
-    radial-gradient(at 72% 78%, #ffb088 0, transparent 40%),
-    radial-gradient(at 30% 92%, #3549b8 0, transparent 50%),
-    radial-gradient(at 55% 40%, #6f88ff 0, transparent 60%);
+    radial-gradient(at 80% 14%, var(--h3) 0, transparent 42%),
+    radial-gradient(at 8% 12%, var(--accent-press) 0, transparent 48%),
+    radial-gradient(at 72% 78%, var(--h2) 0, transparent 40%),
+    radial-gradient(at 55% 40%, var(--h4) 0, transparent 60%);
   background-size: 160% 160%;
   animation: lp-mesh 22s ease-in-out infinite alternate;
 }
@@ -174,46 +194,26 @@ svg .scene-fade { animation-name: scene-fade-in; }
   to { transform: scale(3.2); opacity: 0; }
 }
 
-/* 首屏枢纽图的配色：浅色是白底蓝线，深色是海军蓝底青线；背景是渐隐的点阵加品牌色光晕 */
+/* 首屏枢纽图的配色：白纸、细线，选中的线与节点用主色 */
 .lp {
-  --hub-base: #f6f9fc;
-  --hub-glow1: rgb(77 107 254 / 0.12);
-  --hub-glow2: rgb(139 92 246 / 0.1);
-  --hub-dots: rgb(77 107 254 / 0.16);
-  --hub-guide: rgb(77 107 254 / 0.25);
-  --hub-panel: rgb(255 255 255 / 0.85);
-  --hub-panel-ring: #e3e8ee;
-  --hub-chip: #eef2fb;
-  --hub-chip-on: #e3ebff;
-  --hub-chip-ink: #0a2540;
-  --hub-tile: #ffffff;
-  --hub-tile-hover: #f6f9fc;
-  --hub-tile-ring: #e3e8ee;
-  --hub-label: #6b7c93;
-  --hub-line: rgb(77 107 254 / 0.4);
-  --hub-hot: #0ea5e9;
-  --hub-hot-glow: rgb(14 165 233 / 0.35);
-  --hub-placeholder: rgb(77 107 254 / 0.3);
-}
-.dark .lp {
-  --hub-base: #0a1530;
-  --hub-glow1: rgb(77 107 254 / 0.22);
-  --hub-glow2: rgb(139 92 246 / 0.16);
-  --hub-dots: rgb(126 148 250 / 0.22);
-  --hub-guide: rgb(126 148 250 / 0.3);
-  --hub-panel: rgb(18 31 71 / 0.8);
-  --hub-panel-ring: rgb(255 255 255 / 0.06);
-  --hub-chip: #1b2a5c;
-  --hub-chip-on: #2a3d7a;
-  --hub-chip-ink: #ffffff;
-  --hub-tile: #101d42;
-  --hub-tile-hover: #15244f;
-  --hub-tile-ring: rgb(255 255 255 / 0.1);
-  --hub-label: #8fa3c7;
-  --hub-line: rgb(126 148 250 / 0.45);
-  --hub-hot: #80e9ff;
-  --hub-hot-glow: rgb(128 233 255 / 0.4);
-  --hub-placeholder: rgb(126 148 250 / 0.35);
+  --hub-base: var(--vp-well);
+  --hub-glow1: color-mix(in srgb, var(--accent) 7%, transparent);
+  --hub-glow2: transparent;
+  --hub-dots: var(--rule-strong);
+  --hub-guide: var(--rule-strong);
+  --hub-panel: color-mix(in srgb, var(--vp-bg) 88%, transparent);
+  --hub-panel-ring: var(--rule);
+  --hub-chip: var(--vp-hover);
+  --hub-chip-on: var(--accent-soft);
+  --hub-chip-ink: var(--ink-1);
+  --hub-tile: var(--vp-raised);
+  --hub-tile-hover: var(--vp-hover);
+  --hub-tile-ring: var(--rule-strong);
+  --hub-label: var(--color-neutral-500);
+  --hub-line: color-mix(in srgb, var(--accent-ink) 40%, transparent);
+  --hub-hot: var(--accent-ink);
+  --hub-hot-glow: color-mix(in srgb, var(--accent-ink) 35%, transparent);
+  --hub-placeholder: var(--rule-strong);
 }
 .lp-hero-bg {
   background:
@@ -232,8 +232,8 @@ svg .scene-fade { animation-name: scene-fade-in; }
 /* 中心节点：缓慢呼吸，组装时外扩一圈光环 */
 .hub-breathe { animation: hub-breathe 4s ease-in-out infinite; }
 @keyframes hub-breathe {
-  0%, 100% { box-shadow: 0 20px 50px -10px rgb(77 107 254 / 0.6), 0 0 0 0 rgb(128 233 255 / 0); }
-  50% { box-shadow: 0 20px 60px -6px rgb(77 107 254 / 0.85), 0 0 40px 2px rgb(128 233 255 / 0.18); }
+  0%, 100% { box-shadow: 0 20px 50px -10px color-mix(in srgb, var(--accent) 30%, transparent), 0 0 0 0 color-mix(in srgb, var(--accent) 0%, transparent); }
+  50% { box-shadow: 0 20px 60px -6px color-mix(in srgb, var(--accent) 42%, transparent), 0 0 40px 2px color-mix(in srgb, var(--accent) 18%, transparent); }
 }
 /* 案例标签的自动播放进度条：走满即切到下一个，悬停时暂停 */
 .hub-progress { animation: hub-progress var(--dur, 9600ms) linear forwards; transform-origin: left; }
@@ -262,11 +262,11 @@ svg .scene-fade { animation-name: scene-fade-in; }
   -webkit-mask-image: repeating-linear-gradient(to bottom, black 0 4px, transparent 4px 8px);
 }
 
-/* 深色下的首屏点阵与斜线：浅色的 brand-50/200 在黑底上会亮成条纹，换成低透明度的品牌蓝 */
+/* 深色下的首屏点阵与斜线：换成低透明度的主色 */
 .dark .landing-grid-bg {
   background-image:
-    radial-gradient(circle, rgb(126 148 250 / 0.22) 1px, transparent 1px),
-    repeating-linear-gradient(115deg, transparent 0 46px, rgb(126 148 250 / 0.05) 46px 47px);
+    radial-gradient(circle, color-mix(in srgb, var(--accent) 22%, transparent) 1px, transparent 1px),
+    repeating-linear-gradient(115deg, transparent 0 46px, color-mix(in srgb, var(--accent) 5%, transparent) 46px 47px);
 }
 
 /* 首屏 emoji 徽章：微倾斜 + 缓慢浮动 */
@@ -314,230 +314,91 @@ svg .scene-fade { animation-name: scene-fade-in; }
 @theme inline {
   --font-heading: var(--font-sans);
   --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", "Segoe UI", "Noto Sans Devanagari", "Nirmala UI", sans-serif;
-  --color-sidebar-ring: var(--sidebar-ring);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar: var(--sidebar);
-  --color-chart-5: var(--chart-5);
-  --color-chart-4: var(--chart-4);
-  --color-chart-3: var(--chart-3);
-  --color-chart-2: var(--chart-2);
-  --color-chart-1: var(--chart-1);
-  --color-ring: var(--ring);
-  --color-input: var(--input);
-  --color-border: var(--border);
-  --color-destructive: var(--destructive);
-  --color-accent-foreground: var(--accent-foreground);
-  --color-accent: var(--accent);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-muted: var(--muted);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-secondary: var(--secondary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-primary: var(--primary);
-  --color-popover-foreground: var(--popover-foreground);
-  --color-popover: var(--popover);
-  --color-card-foreground: var(--card-foreground);
-  --color-card: var(--card);
-  --color-foreground: var(--foreground);
-  --color-background: var(--background);
-  --radius-sm: calc(var(--radius) * 0.6);
-  --radius-md: calc(var(--radius) * 0.8);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) * 1.4);
-  --radius-2xl: calc(var(--radius) * 1.8);
-  --radius-3xl: calc(var(--radius) * 2.2);
-  --radius-4xl: calc(var(--radius) * 2.6);
+  --color-ring: var(--accent-ink);
+  --color-input: var(--rule-strong);
+  --color-border: var(--rule);
+  --color-destructive: var(--mark-alert);
+  /* kou 的 --accent 是主色；shadcn 的 accent 是「悬停底色」，在这里对上，两边不会串 */
+  --color-accent: var(--vp-hover);
+  --color-accent-foreground: var(--ink-1);
+  --color-muted: var(--vp-well);
+  --color-muted-foreground: var(--ink-2);
+  --color-secondary: var(--vp-well);
+  --color-secondary-foreground: var(--ink-1);
+  --color-primary: var(--accent);
+  --color-primary-foreground: var(--accent-fg);
+  --color-popover: var(--vp-raised);
+  --color-popover-foreground: var(--ink-1);
+  --color-card: var(--vp-bg);
+  --color-card-foreground: var(--ink-1);
+  --color-background: var(--vp-bg);
+  --color-foreground: var(--ink-1);
+  --radius-sm: var(--chip-radius);
+  --radius-md: var(--ctrl-radius);
+  --radius-lg: var(--panel-radius);
+  --radius-xl: calc(var(--panel-radius) + 2px);
+  --radius-2xl: calc(var(--panel-radius) + 4px);
+  --radius-3xl: calc(var(--panel-radius) + 8px);
 }
 
+/* 单独起名，避免与 @theme 里同名的 --shadow-card 等互相引用 */
 :root {
-  --background: #ffffff;
-  --foreground: #0a2540;
-  --card: #ffffff;
-  --card-foreground: #0a2540;
-  --popover: #ffffff;
-  --popover-foreground: #0a2540;
-  --primary: #4d6bfe;
-  --primary-foreground: #ffffff;
-  --secondary: #f6f9fc;
-  --secondary-foreground: #0a2540;
-  --muted: #f6f9fc;
-  --muted-foreground: #6b7c93;
-  --accent: #edf2f7;
-  --accent-foreground: #0a2540;
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: #e3e8ee;
-  --input: #e3e8ee;
-  --ring: var(--color-brand-500);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --radius: 0.5rem;
-  --sidebar: #ffffff;
-  --sidebar-foreground: #0a2540;
-  --sidebar-primary: #4d6bfe;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #edf2f7;
-  --sidebar-accent-foreground: #0a2540;
-  --sidebar-border: #e3e8ee;
-  --sidebar-ring: #4d6bfe;
-  /* 层级阴影（Stripe 式的蓝灰双层柔和阴影），由低到高：
-     control 按钮与输入框 → card 卡片 → card-lg 悬停抬起 → pop 下拉与气泡 → modal 弹窗 */
-  --app-shadow-control: 0 1px 1px rgba(10, 37, 64, 0.05), 0 1px 3px -1px rgba(50, 50, 93, 0.1);
-  --app-shadow-primary: 0 1px 1px rgba(10, 37, 64, 0.14), 0 2px 5px rgba(77, 107, 254, 0.3), inset 0 1px 0 rgba(255, 255, 255, 0.14);
-  --app-shadow: 0 2px 5px -1px rgba(50, 50, 93, 0.08), 0 1px 3px -1px rgba(0, 0, 0, 0.06);
-  --app-shadow-lg: 0 13px 27px -5px rgba(50, 50, 93, 0.18), 0 8px 16px -8px rgba(0, 0, 0, 0.18);
-  --app-shadow-pop: 0 0 0 1px rgba(10, 37, 64, 0.06), 0 5px 15px rgba(50, 50, 93, 0.1), 0 15px 35px -5px rgba(50, 50, 93, 0.16);
-  --app-shadow-modal: 0 0 0 1px rgba(10, 37, 64, 0.05), 0 30px 60px -12px rgba(50, 50, 93, 0.25), 0 18px 36px -18px rgba(0, 0, 0, 0.3);
-  /* 遮罩、提示条、表头底色 */
-  --app-overlay: rgba(10, 37, 64, 0.4);
-  --app-toast-bg: #0a2540;
-  --app-toast-fg: #ffffff;
-  --app-toast-border: transparent;
-  --app-thead: #f8fafc;
-  --app-row-hover: #f8fafd;
-  --app-select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none' stroke='%236b7c93' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4.5 6.5 3.5 3.5 3.5-3.5'/%3E%3C/svg%3E");
+  --app-shadow: var(--shadow-card);
+  --app-shadow-lg: var(--shadow-pop);
+  --app-shadow-pop: var(--shadow-pop);
+  --app-shadow-modal: var(--shadow-modal);
+  --app-shadow-control: 0 1px 1px rgba(15, 23, 42, 0.04);
+  --app-shadow-primary: inset 0 1px 0 rgba(255, 255, 255, 0.16), 0 1px 2px rgba(15, 23, 42, 0.18);
+  --app-overlay: rgba(12, 14, 18, 0.44);
+  --app-select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 14 14' fill='none' stroke='%23767c88' stroke-width='1.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 5.25L7 8.75l3.5-3.5'/%3E%3C/svg%3E");
 }
 
+/* 深色下 200–400 档常被当作文字色用（dark:text-red-300 之类），往亮的方向走 */
 .dark {
-  --background: #0b1424;
-  --foreground: #f6f9fc;
-  --card: #111d33;
-  --card-foreground: #f6f9fc;
-  --popover: #111d33;
-  --popover-foreground: #f6f9fc;
-  --primary: #7e94fa;
-  --primary-foreground: #0a2540;
-  --secondary: #1c2a42;
-  --secondary-foreground: #f6f9fc;
-  --muted: #1c2a42;
-  --muted-foreground: #8193a8;
-  --accent: #1c2a42;
-  --accent-foreground: #f6f9fc;
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: rgba(255, 255, 255, 0.08);
-  --input: rgba(255, 255, 255, 0.14);
-  --ring: #7e94fa;
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  --sidebar: #0b1424;
-  --sidebar-foreground: #f6f9fc;
-  --sidebar-primary: #7e94fa;
-  --sidebar-primary-foreground: #0a2540;
-  --sidebar-accent: #1c2a42;
-  --sidebar-accent-foreground: #f6f9fc;
-  --sidebar-border: rgba(255, 255, 255, 0.08);
-  --sidebar-ring: #7e94fa;
-  --app-shadow-control: 0 1px 2px rgba(0, 0, 0, 0.35);
-  --app-shadow-primary: 0 1px 2px rgba(0, 0, 0, 0.4), 0 2px 8px rgba(77, 107, 254, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.12);
-  --app-shadow: 0 0 0 1px rgba(255, 255, 255, 0.02), 0 2px 6px -1px rgba(0, 0, 0, 0.4);
-  --app-shadow-lg: 0 13px 27px -5px rgba(0, 0, 0, 0.5), 0 0 0 1px rgba(255, 255, 255, 0.06);
-  --app-shadow-pop: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 12px 32px -6px rgba(0, 0, 0, 0.6);
-  --app-shadow-modal: 0 0 0 1px rgba(255, 255, 255, 0.08), 0 30px 60px -12px rgba(0, 0, 0, 0.7);
-  --app-overlay: rgba(3, 8, 18, 0.62);
-  --app-toast-bg: #1c2a42;
-  --app-toast-fg: #f6f9fc;
-  --app-toast-border: rgba(255, 255, 255, 0.1);
-  --app-thead: rgba(255, 255, 255, 0.025);
-  --app-row-hover: rgba(255, 255, 255, 0.025);
-  --app-select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 16 16' fill='none' stroke='%238193a8' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m4.5 6.5 3.5 3.5 3.5-3.5'/%3E%3C/svg%3E");
+  --app-overlay: rgba(0, 0, 0, 0.6);
+  --color-brand-200: color-mix(in srgb, var(--accent-ink) 75%, var(--ink-1));
+  --color-brand-300: var(--accent-ink);
+  --color-brand-400: var(--accent-ink);
+  --color-red-200: color-mix(in srgb, var(--mark-alert) 70%, var(--ink-1));
+  --color-red-300: color-mix(in srgb, var(--mark-alert) 85%, var(--ink-1));
+  --color-red-400: var(--mark-alert);
+  --color-amber-200: color-mix(in srgb, var(--s4) 65%, var(--ink-1));
+  --color-amber-300: color-mix(in srgb, var(--s4) 85%, var(--ink-1));
+  --color-emerald-200: color-mix(in srgb, var(--s3) 60%, var(--ink-1));
+  --color-emerald-300: color-mix(in srgb, var(--s3) 75%, var(--ink-1));
 }
 
-/* 深色桥接：界面里有大量固定的 neutral-* 色阶（约 800 处），
-   在 .dark 下把整条色阶翻转，等价于把浅色界面整体映射成深色界面，
-   不用逐个页面改 class。数值与上面的 --background / --card / --foreground 对齐，色相是落地页深色那套海军蓝。 */
-.dark {
-  --color-neutral-50: #0b1424;
-  /* 100 比卡片色（#111d33）亮一档：卡片上的小标签、悬停底色、行分隔线才看得出来 */
-  --color-neutral-100: #18253d;
-  --color-neutral-200: #22314b;
-  --color-neutral-300: #30425f;
-  --color-neutral-400: #4a5d7a;
-  --color-neutral-500: #8193a8;
-  --color-neutral-600: #a3b3c4;
-  --color-neutral-700: #c0cddb;
-  --color-neutral-800: #d9e2eb;
-  --color-neutral-900: #eef3f8;
-  --color-neutral-950: #f6f9fc;
-  /* onboarding 用的 stone 色阶按同一调色板翻转 */
-  --color-stone-50: #0b1424;
-  --color-stone-100: #111d33;
-  --color-stone-200: #1c2a42;
-  --color-stone-300: #2a3b57;
-  --color-stone-400: #4a5d7a;
-  --color-stone-500: #8193a8;
-  --color-stone-600: #a3b3c4;
-  --color-stone-700: #c0cddb;
-  --color-stone-800: #d9e2eb;
-  --color-stone-900: #eef3f8;
-  --color-stone-950: #f6f9fc;
+/* 深底浅字的区块（代码块、终端预览）：明暗两种模式下都用同一套固定的浅色文字 */
+.on-dark {
+  --color-neutral-50: #f7f8f8;
+  --color-neutral-100: #eceef1;
+  --color-neutral-200: #d9dce1;
+  --color-neutral-300: #bfc3cb;
+  --color-neutral-400: #a3a8b3;
+  --color-neutral-500: #8b919d;
+  --color-neutral-600: #6b717d;
+  --color-neutral-700: #4a4f59;
+  --color-neutral-800: #2b2e35;
+  --color-neutral-900: var(--code-bg);
+  --color-neutral-950: var(--code-bg);
 }
 
-/* 语义色的深色桥接：页面里有不少只写了浅色那一半的 bg-red-50 / text-amber-700 之类，
-   在深色下把「浅底」换成半透明的同色、把「深字」换成同色系的浅字，保证对比度。
-   已经写了 dark: 变体的地方不受影响（它们用的是 300–500 档与带透明度的写法）。 */
-.dark {
-  --color-brand-50: rgb(77 107 254 / 0.14);
-  --color-brand-100: rgb(77 107 254 / 0.24);
-  --color-brand-700: #a5b8fc;
-  --color-brand-800: #c7d5fe;
-  --color-red-50: rgb(239 68 68 / 0.13);
-  --color-red-100: rgb(239 68 68 / 0.22);
-  --color-red-700: #fca5a5;
-  --color-red-800: #fecaca;
-  --color-red-900: #fecaca;
-  --color-amber-50: rgb(245 158 11 / 0.13);
-  --color-amber-100: rgb(245 158 11 / 0.22);
-  --color-amber-700: #fcd34d;
-  --color-amber-800: #fde68a;
-  --color-amber-900: #fde68a;
-  --color-orange-50: rgb(249 115 22 / 0.13);
-  --color-orange-700: #fdba74;
-  --color-emerald-50: rgb(16 185 129 / 0.13);
-  --color-emerald-100: rgb(16 185 129 / 0.22);
-  --color-emerald-700: #6ee7b7;
-  --color-emerald-800: #a7f3d0;
-  --color-emerald-900: #a7f3d0;
-  --color-green-50: rgb(34 197 94 / 0.13);
-  --color-green-700: #86efac;
-  --color-blue-50: rgb(59 130 246 / 0.14);
-  --color-blue-700: #93c5fd;
+/* 底框（侧栏、手机抽屉）里复用的通用控件：语言下拉、主题按钮等照常写 neutral-*，在这里换成底框的颜色 */
+.on-tray {
+  --color-neutral-50: var(--sh-surface);
+  --color-neutral-100: var(--sh-hover);
+  --color-neutral-200: var(--sh-line);
+  --color-neutral-300: var(--sh-line);
+  --color-neutral-400: var(--sh-subtle);
+  --color-neutral-500: var(--sh-muted);
+  --color-neutral-600: var(--sh-muted);
+  --color-neutral-700: var(--sh-muted);
+  --color-neutral-800: var(--sh-fg);
+  --color-neutral-900: var(--sh-fg);
 }
-
-/* 刻意反色（深底浅字）的区块——终端预览、代码块、落地页的深色章节——
-   在 .dark 下把色阶还原回原本的浅色系，否则会变成「浅底白字」看不出来。 */
-.dark .on-dark {
-  --color-neutral-50: #f6f9fc;
-  --color-neutral-100: #edf2f7;
-  --color-neutral-200: #e3e8ee;
-  --color-neutral-300: #c9d2dc;
-  --color-neutral-400: #9aa8b9;
-  --color-neutral-500: #6b7c93;
-  --color-neutral-600: #425466;
-  --color-neutral-700: #34465b;
-  --color-neutral-800: #1f3349;
-  --color-neutral-900: #0a2540;
-  --color-neutral-950: #061a2f;
-  --color-stone-50: #f6f9fc;
-  --color-stone-100: #edf2f7;
-  --color-stone-200: #e3e8ee;
-  --color-stone-300: #c9d2dc;
-  --color-stone-400: #9aa8b9;
-  --color-stone-500: #6b7c93;
-  --color-stone-600: #425466;
-  --color-stone-700: #34465b;
-  --color-stone-800: #1f3349;
-  --color-stone-900: #0a2540;
-  --color-stone-950: #061a2f;
+.on-tray option {
+  background-color: var(--vp-bg);
+  color: var(--ink-1);
 }
 
 @layer base {
@@ -574,7 +435,7 @@ svg .scene-fade { animation-name: scene-fade-in; }
   }
   /* 键盘焦点：统一的品牌色描边；输入框有自己的光环（见 ui.tsx 的 inputBase） */
   :where(a, button, summary, [role="button"], [role="tab"], [role="switch"], [tabindex]):focus-visible {
-    outline: 2px solid var(--ring);
+    outline: 2px solid var(--accent-ink);
     outline-offset: 2px;
   }
   :where(a, button, summary):focus-visible {
@@ -583,7 +444,7 @@ svg .scene-fade { animation-name: scene-fade-in; }
   input[type="checkbox"],
   input[type="radio"],
   input[type="range"] {
-    accent-color: var(--color-brand-500);
+    accent-color: var(--accent);
   }
   kbd {
     font-family: inherit;
@@ -599,11 +460,11 @@ svg .scene-fade { animation-name: scene-fade-in; }
     margin-right: 0.75rem;
     padding: 0 0.75rem;
     border: 1px solid var(--color-neutral-200);
-    border-radius: 0.375rem;
-    background: var(--card);
+    border-radius: var(--ctrl-radius);
+    background: var(--vp-raised);
     color: var(--color-neutral-800);
-    font-size: 0.8125rem;
-    font-weight: 600;
+    font-size: 13px;
+    font-weight: 500;
     box-shadow: var(--app-shadow-control);
     cursor: pointer;
     transition: background-color 0.15s ease, border-color 0.15s ease;
@@ -642,31 +503,29 @@ select:not([multiple]) {
      单元格的内边距与对齐仍由各处的工具类决定。 */
   .tbl {
     width: 100%;
-    font-size: 0.875rem;
-    line-height: 1.25rem;
+    font-size: 13px;
+    line-height: 20px;
     border-collapse: collapse;
   }
   .tbl thead th {
     text-align: left;
-    font-size: 0.75rem;
+    font-size: 12px;
     line-height: 1rem;
-    font-weight: 600;
-    letter-spacing: 0.01em;
+    font-weight: 500;
     white-space: nowrap;
-    color: var(--color-neutral-500);
-    background: var(--app-thead);
-    border-top: 1px solid var(--color-neutral-200);
-    border-bottom: 1px solid var(--color-neutral-200);
+    color: var(--ink-2);
+    background: var(--vp-well);
+    border-bottom: 1px solid var(--rule);
   }
   .tbl tbody tr {
-    border-top: 1px solid var(--color-neutral-100);
-    transition: background-color 0.12s ease;
+    border-top: 1px solid var(--rule);
+    transition: background-color 0.1s ease;
   }
   .tbl tbody tr:first-child {
     border-top: 0;
   }
   .tbl tbody tr:not(:has(> td[colspan])):hover {
-    background: var(--app-row-hover);
+    background: var(--vp-well);
   }
   .tbl td {
     color: var(--color-neutral-700);
@@ -683,42 +542,24 @@ select:not([multiple]) {
   }
   /* 紧凑版：嵌在展开行或卡片里的小表 */
   .tbl-compact {
-    font-size: 0.8125rem;
+    font-size: 12px;
   }
   .tbl-compact thead th {
     background: transparent;
     border-top: 0;
   }
 
-  /* 加载骨架：一条缓慢扫过的高光 */
+  /* 加载骨架：与 .kou-skeleton 同样的明暗呼吸，高度由调用处决定 */
   .skeleton {
-    border-radius: 0.375rem;
-    background: linear-gradient(90deg, var(--color-neutral-100) 0%, var(--color-neutral-200) 45%, var(--color-neutral-100) 90%);
-    background-size: 200% 100%;
-    animation: skeleton 1.4s ease-in-out infinite;
-  }
-  @keyframes skeleton {
-    from { background-position: 100% 0; }
-    to { background-position: -100% 0; }
+    border-radius: 3px;
+    background-color: var(--vp-hover);
+    animation: kou-pulse 1.2s ease-in-out infinite alternate;
   }
 
-  /* 工作台与管理后台的画布：浅灰底，右上角一抹很淡的品牌色光晕，呼应落地页首屏 */
-  .app-canvas {
-    background-image: radial-gradient(900px 420px at 100% -80px, color-mix(in srgb, var(--color-brand-500) 7%, transparent), transparent 70%);
-    background-repeat: no-repeat;
-  }
-
-  /* 登录等独立页面的背景：浅底上一条斜切的品牌渐变色带 */
+  /* 登录等独立页面：外面是底框的深色，表单是一张纸 */
   .auth-bg {
-    background:
-      radial-gradient(60% 50% at 85% 0%, color-mix(in srgb, var(--color-brand-500) 14%, transparent), transparent 70%),
-      radial-gradient(45% 40% at 0% 100%, color-mix(in srgb, #8b5cf6 10%, transparent), transparent 70%),
-      var(--color-neutral-50);
-  }
-  .auth-stripe {
-    background: linear-gradient(100deg, #73c8ff 0%, #4d6bfe 38%, #6d5dfc 68%, #ffb088 100%);
-    transform: skewY(-8deg);
-    transform-origin: 0 0;
+    background-color: var(--sh-bg);
+    color: var(--sh-fg);
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -758,7 +599,7 @@ select:not([multiple]) {
 }
 [data-flash] {
   animation: nav-flash 2.4s ease-out;
-  border-radius: 0.75rem;
+  border-radius: var(--panel-radius);
 }
 
 /* ---------- 机器人对话（/bot-chat）的过渡 ----------
@@ -808,4 +649,18 @@ select:not([multiple]) {
   .bc-swim { transform-origin: 50% 60%; animation: bc-swim 2.4s ease-in-out infinite; }
   .bc-spout { transform-origin: 50% 100%; transform-box: fill-box; animation: bc-spout 1.2s ease-in-out infinite; }
   .bc-ring { animation: bc-ring 1.6s ease-out infinite; }
+}
+
+/* 可点的卡片：悬停时只加深边框，不抬起 */
+.kou-card-link {
+  transition: border-color 0.12s ease, background-color 0.12s ease;
+}
+.kou-card-link:hover {
+  border-color: var(--rule-strong);
+  background-color: var(--vp-well);
+}
+
+/* 永远在深底上用的强调色（落地页的深色章节、终端示意）：取 kou 主色偏亮的一档，明暗模式下都看得清 */
+:root {
+  --dark-accent: color-mix(in srgb, var(--accent) 45%, #ffe2cc);
 }

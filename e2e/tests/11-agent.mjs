@@ -49,7 +49,7 @@ export default async function (t) {
   assertEq(found.assets.length, 1, "搜到技能");
   assertEq((await tool(token, "ee_hub", { action: "enable", id: found.assets[0].id })).isError, false, "启用");
   await page.goto(`${BASE}/hub?tab=skill`);
-  const card = page.locator("div.rounded-lg", { hasText: skillTitle }).last();
+  const card = page.locator("div.kou-card", { hasText: skillTitle }).last();
   await card.getByText("已在 DSH 生效").waitFor();
   await shot(page, "agent-hub-enabled");
   step("经 Agent 启用技能，能力中心页面显示已在 DSH 生效");

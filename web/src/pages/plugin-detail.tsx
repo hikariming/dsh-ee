@@ -72,7 +72,7 @@ function Detail({ d, core, scoringUpstream, profile }: { d: NonNullable<Awaited<
             <div className="flex gap-4">
               <PluginIcon name={p.name} icon={p.icon} size={64} />
               <div className="min-w-0">
-                <h1 className="text-2xl text-neutral-900 leading-8 font-bold tracking-[-0.02em]">{p.title}</h1>
+                <h1 className="text-2xl text-neutral-900 leading-8 font-semibold">{p.title}</h1>
                 <div className="mt-0.5 font-mono text-sm text-neutral-500">{p.name}</div>
                 <div className="mt-2 flex flex-wrap gap-1.5">
                   {p.origin === "internal" ? (

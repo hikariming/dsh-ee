@@ -44,7 +44,7 @@ export default async function (t) {
   await page.getByRole("menuitem", { name: "禁用" }).click();
   await dialog.getByRole("button", { name: "禁用" }).click();
   await row.getByText("已禁用").waitFor();
-  await page.locator("[data-sonner-toast]").first().waitFor();
+  await page.locator(".kou-toast").first().waitFor();
   assertEq(await page.evaluate(() => getComputedStyle(document.body).pointerEvents), "auto", "对话框关闭后 body pointer-events");
   step("确认禁用，出现提示消息，页面仍可点击");
   await row.getByRole("button", { name: "更多操作" }).click();
@@ -59,7 +59,7 @@ export default async function (t) {
   await page.getByPlaceholder("搜索员工、显示名或部门").fill(`${prefix}07`);
   await page.locator("tbody tr").first().getByRole("button", { name: "调整额度" }).click();
   await page.locator("form button", { hasText: "选择日期" }).click();
-  const grid = page.getByRole("grid");
+  const grid = page.locator(".kou-calendar");
   await grid.waitFor();
   assert((await grid.locator("button[disabled]").count()) > 0, "今天之前的日期应不可选");
   await grid.locator("button:not([disabled])").last().click();
@@ -68,8 +68,8 @@ export default async function (t) {
   await page.goto(`${BASE}/admin/tokens`);
   await page.getByRole("button", { name: "下发令牌" }).first().click();
   await page.locator("form").getByRole("combobox").first().click();
-  await page.getByPlaceholder("搜索…").fill(`测试${tag}-12`);
-  await page.locator("[cmdk-item]").first().click();
+  await page.locator(".kou-search").fill(`测试${tag}-12`);
+  await page.locator("[role=option]").first().click();
   assert((await page.locator("form").getByRole("combobox").first().innerText()).includes(`${prefix}12`), "可搜索选择没选中");
   await page.getByLabel("名称", { exact: true }).fill("ui 测试令牌");
   step("可搜索选择员工");

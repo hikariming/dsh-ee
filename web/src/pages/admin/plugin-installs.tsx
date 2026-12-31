@@ -192,7 +192,7 @@ function InstallDetail({ name, days, department }: { name: string; days: number;
         </thead>
         <tbody>
           {rows.map((r) => (
-            <tr key={`${r.user_id}:${r.client_name}:${r.reported_at}`} className="border-t border-neutral-200/70 dark:border-white/[0.06]">
+            <tr key={`${r.user_id}:${r.client_name}:${r.reported_at}`} className="border-t border-neutral-200/70">
               <td className="py-1.5 pr-4 text-neutral-900">{r.username}</td>
               <td className="py-1.5 pr-4 text-neutral-600">{r.department || "—"}</td>
               <td className="py-1.5 pr-4 tabular-nums">
