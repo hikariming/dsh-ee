@@ -70,6 +70,7 @@ dsh-ee is not an AI runtime. **Inference and tool calls run in each employee's l
 - **Micro-apps**: a persona plus a workbench plus ingredients (knowledge bases, connections, skills, prompts), with optional app-owned tables. Employees open them in DSH with `/name`; apps can also be published as web pages that work on mobile.
 - **Experts, skills and connectors**: an expert is a role with a working method, example tasks and the skills, systems and knowledge it may use; experts can be grouped into a team. Admins manage categories, featured items and block policies, and can look up what any employee ends up with and why.
 - **Enterprise connections (MCP gateway)**: bring in ERP, CRM, ticketing and other internal systems as MCP servers or OpenAPI specs. Credentials are encrypted and kept server-side, never sent to employee machines. Every tool is authorized on its own, and every call is logged.
+- **AI workflows (experimental, off by default)**: build flows on a canvas or describe them to the AI. Schedules, webhooks, human forms, chat and API keys are supported, and runs resume from the last finished step after a crash. Dify workflows can be imported, with the AI checking and rewriting them. Enable with `DSH_EE_WORKFLOW=on`; see [docs/workflow-engine.md](docs/workflow-engine.md).
 - **Data hub**: shared datasets in a separate database, queried through a read-only account, with per-user parameters such as `:me_department`. Customers, people, products and other shared reference data live in one place.
 - **Knowledge base**: Q&A where every answer cites its sources, with no vector database involved. An agent runs several rounds of keyword search and reads the original documents. Supports PDF, Word and Markdown, with versions and rollback. Document-attribute and folder-level access rules are supported.
 - **Built-in npm registry with review**: hosting and publishing for the company scope, per-version review, and automated checks for install scripts, dependencies, licenses and leaked secrets. The company scope never falls back to the public registry, which blocks dependency confusion. Supports preloading packages from upstream and offline bundle import/export.
@@ -125,7 +126,7 @@ The machine needs Docker, Docker Compose v2 and access to GitHub and GHCR:
 curl -fsSL https://raw.githubusercontent.com/hikariming/dsh-ee/main/deploy/install.sh | sh
 ```
 
-This creates `./dsh-ee/`, pulls the latest release image, generates `.env` (master key and initial admin password), starts dsh-ee with a single-node TiDB, and prints the admin password. Pass `sh -s -- oceanbase` or `sh -s -- external` to pick the database, and `DSH_EE_VERSION=v0.3.1` to pin a version. To upgrade, run `./install.sh` again in `./dsh-ee/`. **Back up `.env` together with the database.**
+This creates `./dsh-ee/`, pulls the latest release image, generates `.env` (master key and initial admin password), starts dsh-ee with a single-node TiDB, and prints the admin password. Pass `sh -s -- oceanbase` or `sh -s -- external` to pick the database, and `DSH_EE_VERSION=v0.5.5` to pin a version. To upgrade, run `./install.sh` again in `./dsh-ee/`. **Back up `.env` together with the database.**
 
 ### Offline bundle
 
@@ -160,13 +161,13 @@ Uploaded installers appear in **Admin → DSH Distribution** as offline imports.
 ### Docker Compose
 
 Release tags automatically publish multi-platform images (linux/amd64 and linux/arm64) to GHCR.
-Use a full version such as `v0.3.1`; stable releases also update `0.3` and `latest`, while prereleases do not.
+Use a full version such as `v0.5.5`; stable releases also update `0.5` and `latest`, while prereleases do not.
 The images can be pulled anonymously. The one-command install above uses them; to run one directly against an existing database:
 
 ```bash
 docker run -d --name dsh-ee -p 8080:8080 -v dsh-ee-data:/data \
   -e DSH_EE_DSN='root:@tcp(tidb-host:4000)/dsh_ee' \
-  ghcr.io/hikariming/dsh-ee:v0.3.1
+  ghcr.io/hikariming/dsh-ee:v0.5.5
 docker logs dsh-ee 2>&1 | grep init_code   # setup code for the first admin
 ```
 
@@ -208,6 +209,7 @@ Confirm the device code in the browser, and DSH is connected to the company's ca
 | `DSH_EE_DATA_DIR` | Data directory (npm tarballs, caches), default `./data` |
 | `DSH_EE_DATA_DSN` / `DSH_EE_DATA_READ_DSN` | Data hub database (writable / read-only); `off` disables the data hub |
 | `DSH_EE_LOGIN_IP_LIMIT` / `DSH_EE_LOGIN_IP_WINDOW` | Failed logins allowed per client IP in a fixed window, default `50` per `15m`; `0` / `off` disables |
+| `DSH_EE_WORKFLOW` | Set to `on` to enable AI workflows (experimental); default `off` |
 | `DSH_EE_METRICS` | Set to `true` to expose `GET /metrics` (Prometheus text format, loopback / internal networks only); off by default |
 | `DSH_EE_AUDIT_WEBHOOK_URL` / `_SECRET` / `_BACKFILL` | Incremental audit-log delivery to a company webhook / SIEM: target URL, optional HMAC secret, and whether a first-time setup should backfill existing logs (default off). Off by default; see [docs/operations.md](./docs/operations.md) §7.3 |
 | `DSH_EE_CSP` | Content-Security-Policy mode: `enforce` (default when unset; built-in baseline policy for scripts/styles/images/connections plus the `frame-ancestors` embedding guard), `report` (`Content-Security-Policy-Report-Only`, report only) or `off` (explicit opt-out: only the existing `frame-ancestors` guard, i.e. the pre-upgrade behavior). Inline-script hashes are computed from the embedded `index.html` at startup; `frame-ancestors` is merged with `DSH_EE_EMBED_ORIGINS`. Invalid values fail startup. See [docs/operations.md](./docs/operations.md) §10.1 |

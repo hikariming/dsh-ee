@@ -8,7 +8,7 @@
 
 | 组件 | 版本 | 依据 |
 |---|---|---|
-| Go | **1.27.4**（`server/go.mod` 的 `go` 指令；可用更新的 1.27.x） | `server/go.mod`、`Dockerfile` |
+| Go | **1.27.5**（`server/go.mod` 的 `go` 指令；可用更新的 1.27.x） | `server/go.mod`、`Dockerfile` |
 | Node.js | **22**（CI 的 web/server/e2e 与 OceanBase 任务用 22） | `.github/workflows/ci.yml`、`oceanbase.yml` |
 | pnpm | **12.15.0**（`web/package.json` 的 `packageManager`，用 `corepack enable` 启用） | `web/package.json` |
 | 数据库 | **TiDB v8.5.8**（日常/CI）或 **OceanBase 4.3.5-lts MySQL 模式**（每周任务） | `.github/workflows/ci.yml`、`oceanbase.yml` |
