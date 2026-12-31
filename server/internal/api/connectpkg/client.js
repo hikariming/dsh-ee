@@ -26366,10 +26366,10 @@ function registerWorkbench(ctx, deps) {
         const result = unwrapRemote2(await remote.workbenchData({ app: app.name, pane: pane.id, widget: index }));
         if (loads.current[index] !== turn) return;
         const state = result?.forbidden ? { status: "forbidden" } : result?.error ? { status: "error", error: String(result.error) } : { status: "ready", value: result?.value };
-        setData((current) => quiet2 && state.status !== "ready" && current[index] ? current : { ...current, [index]: state });
+        setData((current) => quiet2 && state.status !== "ready" && current[index]?.status === "ready" ? current : { ...current, [index]: state });
       } catch (error62) {
-        if (quiet2 || loads.current[index] !== turn) return;
-        setData((current) => ({ ...current, [index]: { status: "error", error: error62 instanceof Error ? error62.message : t("workbenchClient.networkError") } }));
+        if (loads.current[index] !== turn) return;
+        setData((current) => quiet2 && current[index]?.status === "ready" ? current : { ...current, [index]: { status: "error", error: error62 instanceof Error ? error62.message : t("workbenchClient.networkError") } });
       }
     };
     const loadAll = () => (pane.widgets ?? []).forEach((widget, index) => {

@@ -128,10 +128,10 @@ export function registerWorkbench(ctx: any, deps: WorkbenchDeps) {
         const result = unwrapRemote(await remote.workbenchData({ app: app.name, pane: pane.id, widget: index }));
         if (loads.current[index] !== turn) return;
         const state: WidgetState = result?.forbidden ? { status: "forbidden" } : result?.error ? { status: "error", error: String(result.error) } : { status: "ready", value: result?.value };
-        setData((current) => (quiet && state.status !== "ready" && current[index] ? current : { ...current, [index]: state }));
+        setData((current) => (quiet && state.status !== "ready" && current[index]?.status === "ready" ? current : { ...current, [index]: state }));
       } catch (error) {
-        if (quiet || loads.current[index] !== turn) return;
-        setData((current) => ({ ...current, [index]: { status: "error", error: error instanceof Error ? error.message : t("workbenchClient.networkError") } }));
+        if (loads.current[index] !== turn) return;
+        setData((current) => (quiet && current[index]?.status === "ready" ? current : { ...current, [index]: { status: "error", error: error instanceof Error ? error.message : t("workbenchClient.networkError") } }));
       }
     };
     const loadAll = () => (pane.widgets ?? []).forEach((widget, index) => { if (widget.source) void load(index); });
