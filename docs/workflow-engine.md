@@ -1,7 +1,7 @@
 # AI 工作流引擎（workflow-engine）
 
-> 状态：草案 v0.1，2026-12-30。最小引擎已在 `feat/workflow-engine` 分支实现，默认关闭（`DSH_EE_WORKFLOW=on` 打开）；验证情况见 §8。
-> 路线图目前写着「不做工作流编排」（[roadmap.md](./roadmap.md) §1 第 5 条）。本分支不改路线图；验证通过后再决定是否改成 §9 的写法。
+> 状态：草案 v0.2，2026-12-30。引擎、画布、触发器、对话、Dify 导入与兼容接口已在 `feat/workflow-engine` 分支实现，默认关闭（`DSH_EE_WORKFLOW=on` 打开）；验证情况见 §13。
+> 路线图目前写着「不做工作流编排」（[roadmap.md](./roadmap.md) §1 第 5 条）。本分支不改路线图；验证通过后再决定是否改成 §14 的写法。
 
 ## 1. 要解决什么
 
@@ -9,11 +9,11 @@
 
 - 进程被强杀、发布重启后，从断点继续，不从头再来；
 - 每一步的输入、输出、尝试次数都查得到；
-- 以后能导入 Dify 工作流，由迁移 Agent 协助改写（本期不做）。
+- 能导入 Dify 工作流，由助手协助改写，并用旧结果对比验证。
 
 复用 dsh-ee 已有的登录、模型网关、额度、审计和云端运行时，不另起一套。
 
-**还没做**：画布、流程定义的保存与发布、定时与 webhook 触发、MCP 工具节点、对话与流式输出、文件、Dify 导入。与 Dify 的逐项对照和顺序见 [workflow-parity.md](./workflow-parity.md)。
+与 Dify 的逐项对照和还缺的部分见 [workflow-parity.md](./workflow-parity.md)。
 
 ## 2. 结构
 
@@ -31,6 +31,7 @@ POST /api/workflow/runs
 
 - `internal/workflow` 只认识节点、状态和执行器接口，不知道网关和沙箱怎么实现；真实执行器在 `internal/api/workflow_exec.go`。以后要拆成独立进程，边界就在这里。
 - SQL 仍然只写在 `internal/store`。
+- 界面在 `web/src/pages/workflow*.tsx` 与 `web/src/components/workflow/`。流程格式以服务端为准；节点的位置和标题放在 `layout`，不影响执行。
 
 ## 3. 流程格式（IR v1）
 
@@ -63,6 +64,7 @@ POST /api/workflow/runs
 - **引用** `{{节点.字段}}` 只能指向上游节点。整个字符串就是一个引用时保留原类型，否则拼成文本。上游被跳过时取 `null`（拼文本时为空串）；字段不存在则报错。
 - **分支出口**写在 `when`：`if` 是 `true` / `false`，`switch` 是分支 id 或 `else`，`classify` 是分类 id，设了 `"on_error": "branch"` 的节点是 `success` / `error`。其他节点不能写。
 - **失败处理** `on_error`：不填时整个运行失败；`default` 改用 `default_output` 继续；`branch` 走错误分支，可引用 `{{节点.error_message}}`。先用完 `retry` 才算失败。
+- **保留名字**：`iter`、`loop`、`secret`、`sys`、`conv` 不能当节点 id，分别引用迭代项、循环变量、密钥、系统变量和会话变量。
 - **代码不做模板替换。** `code.source` 原样执行，数据只能从 `inputs` 进，避免上游内容被当成代码执行。
 - 校验错误带节点和字段，例如 `{"node":"calc","field":"config.source","message":"不能为空"}`，供画布和迁移 Agent 使用。未知字段直接拒绝。
 
@@ -72,16 +74,23 @@ POST /api/workflow/runs
 |---|---|---|
 | `if` | `match`、`conditions` | `result` |
 | `switch` | `cases[{id, match, conditions}]`，走第一个成立的 | `case` |
-| `template` | `template`，只支持 `{{引用}}`，还不支持 Jinja2 的循环和过滤器 | `text` |
+| `start` | `inputs`：输入表单，按类型校验；对话流程还有 `opening`、`suggestions` 和会话变量 | 每个输入一个字段 |
+| `template` | `template`，只支持 `{{引用}}`；导入的 Jinja2 语法改用 Python 代码节点执行 | `text` |
 | `aggregate` | `groups{名字: [候选值]}`，各取第一个非空的 | 每组一个字段 |
 | `list` | `items`、`filter`、`sort`、`limit` | `items`、`count`（截断前）、`first`、`last` |
-| `llm` | `model`、`system`、`prompt`、`max_tokens` | `text`、`finish_reason`、`usage` |
+| `llm` | `model`、`system`、`prompt`、`memory`、`images`、`schema`、`max_tokens`、`temperature`、`top_p` | `text`、`json`（设了 `schema` 时）、`finish_reason`、`usage` |
 | `classify` | `model`、`query`、`classes[{id, name}]`、`instruction` | `class_id`、`class_name` |
 | `extract` | `model`、`query`、`parameters`、`instruction` | 每个参数一个字段，类型核对过 |
 | `knowledge` | `query`、`kb_ids`、`mode`、`folder`、`limit` | `hits`、`text`、`count` |
 | `http` | `method`、`url`、`headers`、`query`、`body` 或 `form` | `status`、`headers`、`body`、`json` |
 | `code` | `language`、`source`、`inputs` | 返回的对象 |
 | `agent` | `prompt` | `summary`、`task_id` |
+| `research` | `model`、`question`、`instruction`、`kb_ids`、`max_steps`（最多 20） | `text`、`sources` |
+| `document` | `files` | `text`、`documents` |
+| `tool` | `connection`、`tool`、`args`、`read_only` | `text`、`json` |
+| `human` | `title`、`body`、`fields`、`actions`、`assignees`、`expires_hours` | `action`、`values`、`by` |
+| `answer` | `text`，只用于对话流程 | 说给用户的一段话 |
+| `assign` | `set`、`append`，只用于对话流程 | 改会话变量 |
 | `iterate` | `items`、`body`、`output`、`parallel`、`on_item_error` | `items`、`count`、`failed` |
 | `loop` | `vars`、`max`、`until`、`body` | 各变量的终值、`count` |
 
@@ -95,7 +104,7 @@ JavaScript 的 `source` 是函数体，参数是 `inputs`；Python 要定义 `ma
 
 ## 4. 持久化与续跑
 
-### 4.1 三张表
+### 4.1 运行的三张表
 
 | 表 | 内容 |
 |---|---|
@@ -148,15 +157,19 @@ Agent 任务本身由现有云端运行时调度，它的任务租约过期后�
 - **llm**：签一张只能用这个模型的短期令牌，在进程内走完整的 `/v1/chat/completions` 处理链，模型权限、额度、故障转移和用量统计与员工自己调用一致。429 和 5xx 可重试，其他 4xx 不重试。
 - **code**：新建一次性沙箱，出站白名单为空，源码和输入写成文件，结果从文件读回，必须是 JSON 对象。
 - **classify / extract**：同样走网关，让模型只回 JSON，再核对分类和类型；不合格算失败，可重试。
-- **knowledge**：按提交者本人的权限检索，现有的字段级规则同样生效。目前是关键词检索，没有向量召回和重排。检索词超过 200 字时截断。
-- **http**：默认只能访问公网。拨号时按真实 IP 检查，DNS 改解析也绕不过；内网主机要由管理员写进 `DSH_EE_WORKFLOW_HTTP_HOSTS`，云元数据地址始终不行。不走系统代理，不跟随跨源重定向，响应最大 900 KiB、只支持文本。**请求头会随节点输入存进数据库，目前没有专门的密钥字段，不要写长期凭据。**
+- **knowledge**：按运行者本人的权限做关键词检索，现有的字段级规则同样生效。检索词超过 200 字时截断。
+- **research**：模型自己决定搜什么、读哪几篇，多轮后作答。这是替代向量检索的做法：不建向量索引，也不做重排。
+- **tool**：走现有的企业连接（MCP / OpenAPI），用运行者现在的权限。企业要求写操作由本人确认时，先停下来给本人看参数，同意后才执行。
+- **http**：默认只能访问公网。拨号时按真实 IP 检查，DNS 改解析也绕不过；内网主机要由管理员写进 `DSH_EE_WORKFLOW_HTTP_HOSTS`，云元数据地址始终不行。不走系统代理，不跟随跨源重定向，响应最大 900 KiB、只支持文本。长期凭据用 `{{secret.名字}}` 引用，加密保存，不进运行记录；直接写在请求头里的内容会存进数据库。
 - **agent**：提交一条云任务并轮询到终态。最长 5 分钟、摘要最长 2400 字、每位员工最多 5 条排队任务，都是现有限制；队列满时等待，不算失败。
 
 ## 6. 权限
 
-- 流程以提交者本人的身份运行，只能用他自己有权限的模型和连接，不能指定别人。
-- 提交者须满足云任务对运行身份的要求（普通员工、有网关权限）。
-- 只能看、取消和处理自己的运行。节点输入输出可能含业务数据，本期管理员也看不到内容。
+- 流程以运行者本人的身份执行，只能用他自己有权限的模型、知识库和连接。
+- 触发器和 API 密钥没有登录的人，以工作流所有者的身份执行。
+- 运行者须是普通员工且有网关权限。管理员账号能编辑，不能运行。
+- 共享要管理员批准，并固定在批准的版本：流程内容由所有者决定，还能往外发请求，之后的改动不会自动生效。
+- 只能看和取消自己的运行；被指派的人只看得到要他处理的那张表单。
 - `code` / `agent` 需要已配置云端运行时，否则提交时就拒绝。
 - 演示站全部关闭；不暴露给 Agent 工具。
 
@@ -167,11 +180,38 @@ Agent 任务本身由现有云端运行时调度，它的任务租约过期后�
 | `POST /api/workflow/runs` | `{spec, inputs, idempotency_key?}`，返回 202 |
 | `GET /api/workflow/runs/{id}` | 运行状态、各节点输入输出、事件 |
 | `POST /api/workflow/runs/{id}/cancel` | 取消，同时取消它发起的云任务 |
+| `GET /api/workflow/runs/{id}/events` | 实时事件（SSE）：`node`、`answer`、`done`、`error`；每次重连都从头发送回答 |
+| `POST /api/workflow/runs/{id}/nodes/{node}/respond` | 提交人工处理的表单 |
 | `POST /api/workflow/runs/{id}/nodes/{node}/resolve` | 处理结果未知的节点：`{action: retry\|complete\|fail, output?}` |
 
-上限：spec 256 KiB、100 个节点（含循环体）、嵌套 3 层、迭代 500 项、循环 100 轮、输入 1 MiB、单节点输出 1 MiB、单次运行并行 4 个节点、每个实例同时推进 8 次运行、每人最多 20 个未结束的运行。等待 Agent 任务的运行也占名额。
+上限：spec 256 KiB、100 个节点（含循环体）、嵌套 3 层、迭代 500 项、循环 100 轮、输入 1 MiB、单节点输出 1 MiB、单次运行并行 4 个节点、每个实例同时推进 32 次运行、每人最多 20 个未结束的运行，由定时、webhook 和 API 密钥发起的合计最多 500 个。等待 Agent 任务的运行也占名额。
 
-## 8. 验收
+## 8. 定义管理
+
+草稿可以不完整，边改边存；发布时才完整校验，生成不可变的版本。保存带 `revision`，别处已经改过就返回 409，不覆盖。单节点调试用模拟的上游结果跑一个节点，默认取最近一次试运行的。密钥加密存放，界面只显示尾部提示。
+
+## 9. 触发与人工处理
+
+- **定时**：标准 cron 表达式加时区。幂等键由触发器和计划时间决定，多个实例同时检查也只触发一次。
+- **webhook**：地址里的随机串就是凭据，只在新建时显示一次。请求内容用 `{{body.x}}`、`{{query.x}}`、`{{headers.x}}` 对应到输入。
+- **人工处理**：运行停在 `waiting`，指派的人在「待我处理」或对话里填表。到期可走 `timeout` 出口，最长等 90 天。
+
+## 10. 对话流程
+
+一条消息就是一次运行，所以续跑、取消、排查都和普通流程一样。历史和会话变量在提交时定下来，运行结束后写回。流程停下来等人时，已经说出的部分照样能看到。
+
+## 11. 兼容 Dify 的接口
+
+密钥可以新建，也可以沿用 Dify 原来的，调用方只改地址。已兼容：运行与停止工作流、查询结果、对话、消息、会话、反馈、会话变量、文件上传、`parameters` / `info` / `meta` / `site`。`/v1/messages/{id}/suggested` 只保证格式，不会生成追问。
+
+## 12. 从 Dify 导入
+
+- 导入器是普通程序，结果稳定。先给报告：转换了几个节点、哪些要处理、模型和知识库对应到哪个；确认后存成草稿，不自动运行。
+- 导入的触发器一律先停用，避免和还在跑的 Dify 重复执行。Dify 导出文件里没有的凭据要重新填。
+- 助手按要求改草稿，只能用现有的模型、工具和知识库；给出差别，由人决定用不用。流程内容会发给所选模型。
+- 对比测试用旧系统的输入输出逐条运行草稿，由程序判断是否一致，助手说了不算。会真的调用模型和外部接口；对话流程还不支持。
+
+## 13. 验收
 
 1. 一条含 LLM、分支、代码、Agent 的流程跑通，走真实的网关处理链和 `runtime_tasks`。
 2. 真实子进程用 `SIGKILL` 强杀，覆盖每个节点的三个时刻：执行中、执行完未提交、提交后。重启后都能完成，已提交的节点不重跑，Agent 任务只建一条。
@@ -180,11 +220,11 @@ Agent 任务本身由现有云端运行时调度，它的任务租约过期后�
 
 前三条由 `internal/workflow` 与 `internal/api/workflow_internal_test.go` 覆盖：6 个节点 × 3 个时刻共 18 次真实 `SIGKILL`。
 
+浏览器流程由 `e2e/tests/45-workflow.mjs` 覆盖：画布编辑、试运行、单节点调试、发布、触发器、兼容接口、共享审批、对话、人工处理、冲突、导入。
+
 **还没验证**：测试里的上游模型和沙箱是替身（代码节点真的跑 Node.js，但没有隔离；Agent 节点走真实的 `runtime_tasks`，但没有启动真实 DSH）。上线前要在真实 OpenSandbox 上确认代码节点断网、真实 DSH 能完成任务，并在 OceanBase 上跑一遍测试。
 
-## 9. 之后
-
-顺序：定义保存与版本 → 发布成微应用或工具 → 触发器 → MCP 工具节点（写操作走审批）→ 循环 → 画布 → Dify 导入器与迁移 Agent。画布和迁移等有真实用户要用再做。
+## 14. 路线图
 
 验证通过后，路线图第 5 条建议改为：
 

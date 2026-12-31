@@ -112,6 +112,7 @@ var DefaultMenus = []Menu{
 	{Kind: "group", Title: "造", Children: []Menu{
 		{Kind: "page", Title: "新建应用", Path: "/build/new", PageKey: "app-new", Icon: "SquarePlus", Permission: RegistryPublish},
 		{Kind: "page", Title: "我的应用", Path: "/build", PageKey: "build", Icon: "LayoutGrid", Permission: PortalView},
+		{Kind: "page", Title: "工作流", Path: "/workflows", PageKey: "workflows", Icon: "Workflow", Permission: PortalView},
 		{Kind: "page", Title: "从样板复制", Path: "/build/templates", PageKey: "templates", Icon: "Copy", Permission: RegistryPublish, Hidden: true},
 		{Kind: "page", Title: "原料", Path: "/build/materials", PageKey: "materials", Icon: "Layers", Permission: PortalView, Hidden: true},
 		// 插件只在「原料 → 高级选项」里出现，这一页不进侧边栏

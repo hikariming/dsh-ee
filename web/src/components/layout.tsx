@@ -331,7 +331,8 @@ export function AppLayout() {
       </KouDrawer>
 
       <div data-app-scroll="" className="kou-viewport min-h-0 min-w-0 flex-1 overflow-y-auto">
-        <main className="mx-auto max-w-[1240px] px-4 py-6 sm:px-8 lg:px-10 lg:py-8">
+        {/* 工作流编辑器的画布占满整个区域，自己管滚动 */}
+        <main className={/^\/workflows\/\d+$/.test(pathname) ? "h-full" : "mx-auto max-w-[1240px] px-4 py-6 sm:px-8 lg:px-10 lg:py-8"}>
           {demo && <DemoBar demo={demo} className="mb-5" />}
           {user?.limited && (
             <Notice role="status" className="mb-5">

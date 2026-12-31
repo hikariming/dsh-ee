@@ -184,7 +184,7 @@ func (s *Server) conversationMessages(ctx context.Context, conv *store.WorkflowC
 	return list, nil
 }
 
-// settleMessage 在运行结束后算出回答并写回；还没结束时只更新 m 的状态。
+// settleMessage 在运行结束后算出回答并写回；还没结束时只更新 m，不写回。
 func (s *Server) settleMessage(ctx context.Context, conv *store.WorkflowConversation, m *store.WorkflowMessage) error {
 	if m.Settled {
 		return nil
@@ -194,9 +194,6 @@ func (s *Server) settleMessage(ctx context.Context, conv *store.WorkflowConversa
 		return err
 	}
 	m.Status, m.Error = run.Status, run.Error
-	if run.FinishedAt == nil {
-		return nil
-	}
 	nodes, err := s.store.WorkflowNodes(ctx, run.ID)
 	if err != nil {
 		return err
@@ -204,6 +201,11 @@ func (s *Server) settleMessage(ctx context.Context, conv *store.WorkflowConversa
 	spec, err := workflow.Parse(run.Spec)
 	if err != nil {
 		return err
+	}
+	if run.FinishedAt == nil {
+		// 等人处理时可能停很久，已经说出的部分要看得到。
+		m.Answer = spec.Answer(nodes, nil, true)
+		return nil
 	}
 	m.Answer = spec.Answer(nodes, nil, false)
 	var vars json.RawMessage

@@ -39,9 +39,12 @@ let failed = 0;
 for (const f of files) {
   const name = f.replace(/\.mjs$/, "");
   let server;
+  let mod;
   if (managed) {
     try {
-      server = await startManagedServer();
+      // 测试可以导出 serverEnv，打开默认关闭的功能
+      mod = await import(pathToFileURL(path.join(dir, f)).href);
+      server = await startManagedServer({ env: mod.serverEnv });
       process.env.E2E_DSN = server.dsn;
       process.env.E2E_DB = server.db;
       process.env.E2E_DATA_DIR = server.dataDir;
@@ -55,7 +58,7 @@ for (const f of files) {
   const started = Date.now();
   console.log(`\n▶ ${name}`);
   try {
-    const mod = await import(pathToFileURL(path.join(dir, f)).href);
+    mod ??= await import(pathToFileURL(path.join(dir, f)).href);
     await mod.default(t);
     if (t.errors.length) throw new Error("浏览器报错：\n    " + [...new Set(t.errors)].join("\n    "));
     console.log(`✔ ${name}（${((Date.now() - started) / 1000).toFixed(1)}s）`);

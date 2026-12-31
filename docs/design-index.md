@@ -58,7 +58,7 @@
 | [agent-connect-phase-c-report.md](./agent-connect-phase-c-report.md) | 📜 | v0.1 | 阶段 C 完成报告（管理模式、管理侧 Agent） | 技术规划 |
 | [agent-connect-phase-d-report.md](./agent-connect-phase-d-report.md) | 📜 | v0.1 | 阶段 D 完成报告（管理员向导、巡检）；阶段 A～D 到此完成 | 技术规划 |
 | [dev/cloud-runtime.md](./dev/cloud-runtime.md) | ✅ | 云端运行试点 | OpenSandbox 常驻电脑、按轮签发凭证、休眠与唤醒、管理员回收 | 站内 `/docs/cloud-runtime` |
-| [workflow-engine.md](./workflow-engine.md) | 🟡 | 未定 | AI 工作流引擎：流程校验、断点续跑、14 种功能节点（含迭代与循环）已实现，默认关闭；画布、定义管理、触发器、Dify 导入未做；真实 OpenSandbox 与 DSH 未验证 | [dev/cloud-runtime.md](./dev/cloud-runtime.md) |
+| [workflow-engine.md](./workflow-engine.md) | 🟡 | 未定 | AI 工作流：断点续跑引擎、画布、发布与共享、触发器、人工处理、对话、Dify 导入与兼容接口已实现，默认关闭；真实 OpenSandbox、DSH 与 OceanBase 未验证 | [dev/cloud-runtime.md](./dev/cloud-runtime.md) |
 | [workflow-parity.md](./workflow-parity.md) | 🟡 | 未定 | 与 Dify 的功能对照、缺口和实现顺序 | [workflow-engine.md](./workflow-engine.md) |
 
 ## 四、能力中心、工作台与知识库（10）

@@ -35,6 +35,7 @@ import embed from "./embed";
 import expertCenter from "./expert-center";
 import { runtime } from "../en/runtime";
 import { approval } from "../en/approval";
+import { workflow } from "../en/workflow";
 import { botChat } from "../en/bot-chat";
 
 export default {
@@ -74,4 +75,5 @@ export default {
   runtime,
   botChat,
   approval,
+  workflow,
 } satisfies Messages<typeof zh>;

@@ -1,4 +1,4 @@
-import { StrictMode, useCallback } from "react";
+import { lazy, StrictMode, Suspense, useCallback } from "react";
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes, useParams, useSearchParams } from "react-router";
 import "./index.css";
@@ -32,6 +32,8 @@ import DevExamples from "./pages/dev-examples";
 import DevExampleDetail from "./pages/dev-example-detail";
 import DevicePage from "./pages/device";
 import Onboarding from "./pages/onboarding";
+import WorkflowUse from "./pages/workflow-use";
+import WorkflowRunPage from "./pages/workflow-run";
 import GetStarted from "./pages/get-started";
 import Report from "./pages/report";
 import ConfirmPage from "./pages/confirm";
@@ -40,6 +42,9 @@ import { useApi } from "./lib/use-api";
 import { useTranslation } from "react-i18next";
 import { Compass } from "lucide-react";
 import { Spinner } from "./components/ui";
+
+// 画布库比较大，用到时再加载
+const WorkflowEditor = lazy(() => import("./pages/workflow-editor"));
 
 function Status({ title, children }: { title: string; children?: React.ReactNode }) {
   return (
@@ -209,6 +214,9 @@ function AppRoutes() {
         <Route path="docs/:slug" element={<DevDocDetail />} />
         <Route path="examples" element={<DevExamples />} />
         <Route path="examples/:id" element={<DevExampleDetail />} />
+        <Route path="workflows/:id" element={<Suspense fallback={<PageLoading />}><WorkflowEditor /></Suspense>} />
+        <Route path="workflows/:id/use" element={<WorkflowUse />} />
+        <Route path="workflow-runs/:id" element={<WorkflowRunPage />} />
         <Route path="knowledge/:id" element={<KnowledgeBase />} />
         {!pages.some((m) => m.path === "/market") && <Route path="market" element={<LegacyHub />} />}
         {!pages.some((m) => m.path === "/hub") && <Route path="hub" element={<LegacyHub />} />}

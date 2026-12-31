@@ -33,6 +33,7 @@ import embed from "./embed";
 import expertCenter from "./expert-center";
 import { runtime } from "./runtime";
 import { approval } from "./approval";
+import { workflow } from "./workflow";
 import { botChat } from "./bot-chat";
 
 /** 中文文案（源语言）。按页面分模块，这里合并成一棵树。 */
@@ -73,4 +74,5 @@ export default {
   runtime,
   botChat,
   approval,
+  workflow,
 };

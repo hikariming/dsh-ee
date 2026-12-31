@@ -30,4 +30,4 @@ human {"title","body"?,"fields"?,"actions":[{"id","label"}],"expires_hours"?}：
 assign {"set"?:{"会话变量":值},"append"?:{}}：改会话变量
 iterate {"items","body":{"nodes","edges"},"output"?(循环体 end 的一个输出名),"parallel"?(≤10),"on_item_error"?("null"|"skip"),"flatten"?}：循环体有自己的 start / end，里面用 {{iter.item}} {{iter.index}} → items, count, failed
 loop {"vars":{},"max"(≤100),"until"?:{"match","conditions"},"body"}：循环体里用 {{loop.变量}}；循环体 end 里与变量同名的输出成为下一轮的值 → 各变量, count
-on_error=branch 时出口是 success / error，失败信息在 {{节点.error}}。`
+on_error=branch 时出口是 success / error，失败信息在 {{节点.error_message}}。`

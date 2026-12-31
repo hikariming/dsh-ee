@@ -25,6 +25,8 @@ type workflowCatalog struct {
 	Tools  []catalogTool  `json:"tools"`
 	// Runtime 为假时代码和 Agent 节点不能用。
 	Runtime bool `json:"runtime"`
+	// CanRun 为假时这个账号能编辑但不能运行（管理员账号，或没有模型权限）。
+	CanRun bool `json:"can_run"`
 }
 
 type catalogModel struct {
@@ -50,6 +52,11 @@ type catalogTool struct {
 // workflowCatalog 只列这个人现在能用的模型、知识库和工具。
 func (s *Server) workflowCatalog(ctx context.Context, v viewer) (*workflowCatalog, error) {
 	out := &workflowCatalog{Models: []catalogModel{}, KBases: []catalogKB{}, Tools: []catalogTool{}, Runtime: s.opts.Runtime.Provider != nil}
+	if _, err := s.runtimeEmployee(ctx, v.user.ID); err == nil {
+		out.CanRun = true
+	} else if !notFound(err) {
+		return nil, err
+	}
 	models, err := s.store.PublicModels(ctx)
 	if err != nil {
 		return nil, err
