@@ -69,6 +69,8 @@ type Env struct {
 	Secrets map[string]string
 }
 
+const maxYAML = 256 << 10
+
 // host 是脚本能调用的几个纯函数：JavaScript 标准库没有，而常见脚本要用。都不碰外部。
 func host(name string, args []string) (string, error) {
 	arg := func(i int) string {
@@ -79,6 +81,10 @@ func host(name string, args []string) (string, error) {
 	}
 	switch name {
 	case "parseYAML":
+		// 解析在脚本的内存上限之外进行，所以单独限制大小。
+		if len(arg(0)) > maxYAML {
+			return "", errors.New("YAML 超过 256 KB")
+		}
 		var v any
 		if err := yaml.Unmarshal([]byte(arg(0)), &v); err != nil {
 			return "", errors.New("YAML 格式不对：" + err.Error())

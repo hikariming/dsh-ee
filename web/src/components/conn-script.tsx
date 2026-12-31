@@ -137,6 +137,7 @@ function ToolCard({ tool, busy, onChange, onTry, onFix }: { tool: Tool; busy: bo
   const { t } = useTranslation();
   const confirm = useConfirm();
   const [args, setArgs] = useState<any>(() => sample(tool));
+  const [valid, setValid] = useState(true);
   const [result, setResult] = useState<Awaited<ReturnType<typeof onTry>> | null>(null);
   const { busy: trying, run } = useAction();
   return (
@@ -154,13 +155,13 @@ function ToolCard({ tool, busy, onChange, onTry, onFix }: { tool: Tool; busy: bo
         </div>
       </details>
       <div className="space-y-2 border-t border-neutral-100 pt-3">
-        <JsonInput object rows={3} label={`${tool.name} ${t("workflow.args")}`} value={args} onChange={setArgs} />
+        <JsonInput object rows={3} label={`${tool.name} ${t("workflow.args")}`} value={args} onChange={setArgs} onValid={setValid} />
         <div className="flex flex-wrap items-center gap-3">
           <Button
             type="button"
             size="sm"
             variant="secondary"
-            disabled={busy || trying}
+            disabled={busy || trying || !valid}
             onClick={async () => {
               if (!tool.read_only && !(await confirm({ kind: "run", description: t("connScript.tryWrite") }))) return;
               const r = await run(() => onTry(args));

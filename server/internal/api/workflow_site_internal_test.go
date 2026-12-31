@@ -115,9 +115,9 @@ func TestWorkflowSite(t *testing.T) {
 	}
 
 	// 文件只能用随机标识，报错不泄露细节。
-	base, id := open("workflow", `{"version":1,"nodes":[{"id":"start","type":"start","config":{"fields":[{"name":"f","type":"file"},{"name":"bad","type":"text"}]}},
+	base, id := open("workflow", `{"version":1,"nodes":[{"id":"start","type":"start","config":{"fields":[{"name":"f","type":"file"},{"name":"bad","type":"text"},{"name":"raw","type":"json"}]}},
 		{"id":"code","type":"code","config":{"language":"javascript","source":"if (inputs.bad) throw new Error('内部地址 10.0.0.1'); return {ok: 1}","inputs":{"bad":"{{start.bad}}"}}},
-		{"id":"end","type":"end","config":{"outputs":{"file":"{{start.f}}"}}}],"edges":[{"from":"start","to":"code"},{"from":"code","to":"end"}]}`, 100)
+		{"id":"end","type":"end","config":{"outputs":{"file":"{{start.f}}","raw":"{{start.raw}}"}}}],"edges":[{"from":"start","to":"code"},{"from":"code","to":"end"}]}`, 100)
 	var form bytes.Buffer
 	mw := multipart.NewWriter(&form)
 	_ = mw.SetBoundary("xx")
@@ -126,6 +126,9 @@ func TestWorkflowSite(t *testing.T) {
 	_ = mw.Close()
 	code, body = visit(alice, "POST", base+"/files", &form)
 	file := parseBody[struct{ Key string }](t, code, 201, body)
+	if code, body := visit(alice, "POST", base+"/run", map[string]any{"inputs": map[string]any{"f": map[string]any{"key": file.Key}, "raw": map[string]any{"x": []any{map[string]any{"file_id": 1}}}}}); code != 400 {
+		t.Errorf("JSON 字段里夹带文件编号：HTTP %d %s", code, body)
+	}
 	if strings.Contains(body, "file_id") {
 		t.Errorf("泄露内部编号：%s", body)
 	}

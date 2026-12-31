@@ -38,7 +38,7 @@ export interface PanelHandlers {
   /** 网页版：没有 AI，发给 AI 的按钮标成「↗」，点了到 DSH 里继续 */
   viaDSH?: boolean;
   /** 删除行的按钮点过一次、等待再点一次确认 */
-  armed?: (key: string) => boolean;
+  armed?: (key: string, row?: any) => boolean;
 }
 
 /** 按钮文字：网页版里发给 AI 的按钮后面加「↗」（提交到表的表单不算）。 */
@@ -47,9 +47,9 @@ function actionLabel(handlers: PanelHandlers, action: WorkbenchAction): string {
 }
 
 /** 按钮的样式：写表删除是红字，点过一次待确认时整个变红并改成「确认删除」。 */
-function actionButton(h: H, handlers: PanelHandlers, key: string, action: WorkbenchAction, onClick: () => void) {
+function actionButton(h: H, handlers: PanelHandlers, key: string, action: WorkbenchAction, onClick: () => void, row?: any) {
   const write = rowWriteOf(action);
-  const armed = write === "delete" && !!handlers.armed?.(key);
+  const armed = write === "delete" && !!handlers.armed?.(key, row);
   return button(h, armed ? t("workbenchView.confirmDelete") : actionLabel(handlers, action), onClick, handlers.sending.has(key), key, armed ? "armed" : write === "delete" ? "danger" : "link");
 }
 
@@ -247,7 +247,7 @@ export function tableView(h: H, index: number, widget: WorkbenchWidget, state: W
                 ...actions.map((action, a) => {
                   if (rowWriteOf(action) === "set" && !action.prompt && Object.entries(action.set!).every(([field, value]) => String(getPath(row, field) ?? "") === String(value ?? ""))) return null;
                   const key = `${index}:row:${r}:${a}`;
-                  return actionButton(h, handlers, key, action, () => handlers.send(key, action, { row }));
+                  return actionButton(h, handlers, key, action, () => handlers.send(key, action, { row }), row);
                 }))) : null);
           if (!expanded) return [line];
           return [line, h("tr", { key: `${r}:detail` }, h("td", { colSpan: span, className: "dshee-td", style: { padding: "12px 16px 16px 38px", borderBottom: "1px solid var(--ee-border)", background: "var(--ee-soft)" } },

@@ -65,13 +65,24 @@ func (s *Server) callable(ctx context.Context, v viewer, id int64) (*store.Workf
 
 // workflowWrites 判断流程（连同它调用的其他流程）会不会写入外部数据。看不了的按会写算。
 func (s *Server) workflowWrites(ctx context.Context, v viewer, spec *workflow.Spec, depth int) bool {
+	return s.specWrites(ctx, v, spec, depth, map[[2]int64]bool{})
+}
+
+// specWrites 记住同一层查过的流程，重复引用不再查一遍。
+func (s *Server) specWrites(ctx context.Context, v viewer, spec *workflow.Spec, depth int, seen map[[2]int64]bool) bool {
 	nodes, subs := spec.Writes()
 	if len(nodes) > 0 || depth > maxSubDepth {
 		return true
 	}
 	return slices.ContainsFunc(subs, func(id int64) bool {
-		_, _, sub, _, err := s.callable(ctx, v, id)
-		return err != nil || s.workflowWrites(ctx, v, sub, depth+1)
+		key := [2]int64{id, int64(depth)}
+		writes, ok := seen[key]
+		if !ok {
+			_, _, sub, _, err := s.callable(ctx, v, id)
+			writes = err != nil || s.specWrites(ctx, v, sub, depth+1, seen)
+			seen[key] = writes
+		}
+		return writes
 	})
 }
 

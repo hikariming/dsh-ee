@@ -391,6 +391,7 @@ export const workflow = {
   debugReal: "会真的发出请求或调用工具。",
   debugRun: "运行这个节点",
   mock: "{{id}} 的模拟结果",
+  draftKept: "「{{name}}」最后的改动没有保存成功，回到编辑器可以继续处理；刷新或关闭网页会丢失",
   notSaved: "草稿没有保存成功，请先处理保存问题",
   nodeTitle: "节点名称",
   nodeId: "节点 ID",

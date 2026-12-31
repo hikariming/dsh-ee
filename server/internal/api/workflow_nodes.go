@@ -294,10 +294,17 @@ func (e workflowHTTP) Execute(ctx context.Context, t workflow.Task) (any, error)
 	for k, v := range resp.Header {
 		headers[strings.ToLower(k)] = strings.Join(v, ", ")
 	}
+	written := req.Method != http.MethodGet && req.Method != http.MethodHead
 	out := map[string]any{"status": resp.StatusCode, "headers": headers, "body": "", "json": nil, "files": []any{}}
 	if ok := resp.StatusCode < 400; len(body) > 0 && (ok && (c.SaveFile || strings.HasPrefix(resp.Header.Get("Content-Disposition"), "attachment")) || !utf8.Valid(body)) {
+		if t.Leaks != nil && t.Leaks(body) {
+			return nil, workflow.Permanent(errors.New("响应里带有这次用到的密钥，没有存成文件"))
+		}
 		f, err := e.s.saveWorkflowFile(ctx, t.OwnerID, responseName(resp), bytes.NewReader(body))
 		if err != nil {
+			if written {
+				err = workflow.Permanent(err) // 请求已经生效，不能为了存文件再发一次
+			}
 			return nil, err
 		}
 		out["files"] = []any{workflowFileRef(f)}

@@ -96,6 +96,7 @@ func (c *converter) node(g *graph, n *dnode, all []dedge) (head, tail string, er
 	head = c.flush(g, n, id)
 	node := g.add(id, typ, config)
 	c.settings(node, n)
+	c.shareSettings(g, node)
 	c.place(id, n, title, 0)
 	return head, id, nil
 }
@@ -123,6 +124,19 @@ func (c *converter) flush(g *graph, n *dnode, id string) string {
 
 func (c *converter) helper(id, typ string, config any) {
 	c.before = append(c.before, workflow.Node{ID: id, Type: typ, Config: raws(config)})
+}
+
+// shareSettings 让插件换成的 HTTP 节点也按原来的设置重试；它最终失败时交给后面的代码节点报错，由那里统一处理。
+func (c *converter) shareSettings(g *graph, node *workflow.Node) {
+	i := slices.IndexFunc(g.nodes, func(x workflow.Node) bool { return x.ID == c.calls[node.ID] })
+	if i < 0 {
+		return
+	}
+	call := &g.nodes[i]
+	call.Retry, node.Retry = node.Retry, 0 // 整理结果的代码重跑没有意义
+	if node.OnError != "" {
+		call.OnError, call.DefaultOutput = workflow.OnErrorDefault, raws(dict{"status": 0, "body": "", "json": nil})
+	}
 }
 
 // settings 转换重试和失败处理。

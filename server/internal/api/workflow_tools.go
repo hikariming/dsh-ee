@@ -8,6 +8,7 @@ import (
 	"errors"
 	"fmt"
 	"mime"
+	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -64,11 +65,12 @@ func (e workflowTool) Execute(ctx context.Context, t workflow.Task) (any, error)
 	}
 	// 企业要求写操作由本人确认时，工作流也一样：先停下来，本人看过参数同意了才执行。
 	if !tool.ReadOnly && e.s.writeConfirmMode(ctx) != confirmOff {
+		ask := workflow.Suspend{Assignees: []int64{t.OwnerID}, Prompt: workflow.Prompt{
+			Kind: workflow.PromptConfirm, Title: "确认执行「" + a.Title + "」的 " + tool.Name, Body: tool.Description, Args: args,
+			Actions: []workflow.HumanAction{{ID: "approve", Label: "同意执行"}, {ID: "reject", Label: "拒绝"}},
+		}}
 		if t.Resume == nil {
-			return nil, workflow.Suspend{Assignees: []int64{t.OwnerID}, Prompt: workflow.Prompt{
-				Kind: workflow.PromptConfirm, Title: "确认执行「" + a.Title + "」的 " + tool.Name, Body: tool.Description, Args: args,
-				Actions: []workflow.HumanAction{{ID: "approve", Label: "同意执行"}, {ID: "reject", Label: "拒绝"}},
-			}}
+			return nil, ask
 		}
 		var r workflow.Response
 		if err := workflow.Decode(t.Resume, &r); err != nil {
@@ -76,6 +78,11 @@ func (e workflowTool) Execute(ctx context.Context, t workflow.Task) (any, error)
 		}
 		if r.Action != "approve" {
 			return nil, workflow.Permanent(errors.New("本人拒绝了这次写操作"))
+		}
+		// 等待期间并行的分支可能改了引用的值：参数和本人看到的不一样，就要重新确认。
+		var shown workflow.Prompt
+		if err := json.Unmarshal(t.Prompt, &shown); err != nil || !sameJSON(shown.Args, args) {
+			return nil, ask
 		}
 	}
 	raw := e.s.callConnectionTool(ctx, a, tool, v, strings.TrimSuffix(e.s.opts.PublicURL, "/"), args)
@@ -106,7 +113,11 @@ func (e workflowTool) Execute(ctx context.Context, t workflow.Task) (any, error)
 			}
 			f, err := e.s.saveWorkflowFile(ctx, t.OwnerID, fmt.Sprintf("%s_%d%s", tool.Name, i+1, ext), bytes.NewReader(data))
 			if err != nil {
-				return nil, fmt.Errorf("保存工具返回的文件: %w", err)
+				err = fmt.Errorf("保存工具返回的文件: %w", err)
+				if !tool.ReadOnly {
+					err = workflow.Permanent(err) // 写操作已经做完，不能为了存文件再做一次
+				}
+				return nil, err
 			}
 			files = append(files, workflowFileRef(f))
 		}
@@ -504,6 +515,36 @@ func (s *Server) imageParts(ctx context.Context, ownerID int64, images any) ([]a
 		parts = append(parts, map[string]any{"type": "image_url", "image_url": map[string]string{"url": "data:" + f.Mime + ";base64," + base64.StdEncoding.EncodeToString(data)}})
 	}
 	return parts, nil
+}
+
+// sameJSON 比较两段 JSON 的内容，不管空白和字段顺序。
+func sameJSON(a, b json.RawMessage) bool {
+	var x, y any
+	return json.Unmarshal(a, &x) == nil && json.Unmarshal(b, &y) == nil && reflect.DeepEqual(x, y)
+}
+
+// rejectFileRefs 拒绝外部调用方直接写内部文件编号：猜中编号就能读到所有者的其他文件。
+// 文件字段另外按随机标识换成引用。
+func rejectFileRefs(name string, v any) error {
+	switch v := v.(type) {
+	case []any:
+		for _, item := range v {
+			if err := rejectFileRefs(name, item); err != nil {
+				return err
+			}
+		}
+	case map[string]any:
+		switch v["file_id"].(type) { // 文件引用的编号是数字；别的系统自己的文本 file_id 不受影响
+		case float64, json.Number:
+			return workflow.ValidationError{{Field: name, Message: "不能包含 file_id；文件请先上传，再填到文件字段"}}
+		}
+		for _, item := range v {
+			if err := rejectFileRefs(name, item); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func workflowFileRef(f *store.WorkflowFile) workflow.File {

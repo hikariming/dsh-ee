@@ -127,7 +127,8 @@ function ConnectionFields({ spec, set, secret, setSecret, secretHint, slug, asse
           options={[
             { value: "mcp", label: t("connections.typeMcp") },
             { value: "openapi", label: t("connections.typeOpenapi") },
-            { value: "script", label: t("connections.typeScript") },
+            // 已有连接存的是单个令牌，脚本要的是按名字存的一组密钥，不能直接换过去
+            ...(assetId ? [] : [{ value: "script" as const, label: t("connections.typeScript") }]),
           ]}
         />
       </Field>

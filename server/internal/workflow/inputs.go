@@ -218,10 +218,12 @@ func usesSecret(n *Node) bool {
 	return slices.ContainsFunc(configRefs(n), func(ref string) bool { _, ok := secretName(ref); return ok })
 }
 
+const minRedact = 6
+
 // redact 去掉文本里回显出来的密钥。太短的不处理，否则会把正常内容也抹掉。
 func redact(s string, secrets map[string]any) string {
 	for _, v := range secrets {
-		if text, _ := v.(string); len(text) >= 6 {
+		if text, _ := v.(string); len(text) >= minRedact {
 			s = strings.ReplaceAll(s, text, secretMask)
 		}
 	}

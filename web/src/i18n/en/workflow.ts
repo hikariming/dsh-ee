@@ -393,6 +393,7 @@ export const workflow = {
   debugReal: "This really sends the request or calls the tool.",
   debugRun: "Run this node",
   mock: "Sample result for {{id}}",
+  draftKept: "The last changes to \"{{name}}\" were not saved. Go back to the editor to continue; reloading or closing the page loses them.",
   notSaved: "The draft couldn't be saved. Fix that first",
   nodeTitle: "Node name",
   nodeId: "Node ID",

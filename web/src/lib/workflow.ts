@@ -787,7 +787,9 @@ export function putNode(g: Graph, id: string, next: WfNode): Graph {
   const edges: WfEdge[] = [];
   for (const e of g.edges) {
     if (e.from !== id) edges.push(e);
-    else if (!exits) edges.push({ from: e.from, to: e.to });
+    else if (!exits) {
+      if (e.when !== "error") edges.push({ from: e.from, to: e.to }); // 关掉失败分支：失败那条线不能变成总会走的线
+    }
     else if (!before) edges.push({ ...e, when: exits[0] });
     else if (e.when !== undefined && exits.includes(e.when)) edges.push(e);
     else if (exits.length === before.length && before.indexOf(e.when ?? "") >= 0) edges.push({ ...e, when: exits[before.indexOf(e.when ?? "")] }); // 出口改名

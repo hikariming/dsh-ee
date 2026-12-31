@@ -218,13 +218,16 @@ export function registerWorkbench(ctx: any, deps: WorkbenchDeps) {
         }));
     };
     const setFormError = (index: number, error: string) => setFormErrors((current) => ({ ...current, [index]: error }));
+    // 待确认的删除认准这一行的 id：后台刷新可能把别的行换到同一个位置
+    const armKey = (key: string, row: any) => `${key}#${row?.id}`;
     // 表格的行按钮写表：改状态或删除这一行（删除要点两次），完了刷新读这张表的组件
     const writeRow = (key: string, action: WorkbenchAction, row: any) => {
       const write = rowWriteOf(action);
       if (writing.has(key)) return;
-      if (write === "delete" && armed !== key) {
-        setArmed(key);
-        setTimeout(() => setArmed((current) => (current === key ? "" : current)), 4000);
+      const target = armKey(key, row);
+      if (write === "delete" && armed !== target) {
+        setArmed(target);
+        setTimeout(() => setArmed((current) => (current === target ? "" : current)), 4000);
         return;
       }
       setArmed("");
@@ -253,7 +256,7 @@ export function registerWorkbench(ctx: any, deps: WorkbenchDeps) {
     const docPane = app.workbench?.panes.find((item) => item.type === "kb_doc");
     const handlers: PanelHandlers = {
       sending: writing.size ? new Set([...sending, ...writing]) : sending,
-      armed: (key) => armed === key,
+      armed: (key, row) => armed === armKey(key, row),
       send,
       refresh: (index) => void load(index),
       formValues: (index) => forms[index] ?? {},

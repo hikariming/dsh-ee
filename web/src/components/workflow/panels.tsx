@@ -1,5 +1,5 @@
 /** 编辑器右侧的管理面板：运行记录、版本、触发器、密钥、API 密钥、共享、对比测试、助手。 */
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { formatDateTime } from "../../lib/format";
 import { useConfirm } from "../../lib/confirm";
@@ -680,6 +680,12 @@ export interface AssistStep {
   after?: Spec;
 }
 
+/** 等模型期间草稿被改过，留给人决定的改动。 */
+export interface AssistLate {
+  step: AssistStep;
+  after: Spec;
+}
+
 /** 用对话改流程：改动直接上画布，每一步都能撤销。对话保存在编辑器里，关掉面板不丢。 */
 export function AssistPanel({
   wf,
@@ -690,6 +696,9 @@ export function AssistPanel({
   node,
   steps,
   setSteps,
+  late,
+  setLate,
+  latest,
   onApply,
 }: {
   wf: Workflow;
@@ -700,17 +709,19 @@ export function AssistPanel({
   node?: string;
   steps: AssistStep[];
   setSteps: (fn: (s: AssistStep[]) => AssistStep[]) => void;
+  /** 等人决定的改动。由编辑器保管，面板关掉再打开还在。 */
+  late: AssistLate | null;
+  setLate: (v: AssistLate | null) => void;
+  /** 编辑器里此刻的草稿；面板关掉后 spec 不再更新。 */
+  latest: () => Spec;
   onApply: (s: Spec) => void;
 }) {
   const { t } = useTranslation();
   const [model, setModel] = useState("");
   const [text, setText] = useState(steps.length === 0 && report.some((r) => r.level === "todo") ? t("workflow.assistMigrate") : "");
   const [asking, setAsking] = useState("");
-  const [late, setLate] = useState<{ step: AssistStep; after: Spec } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { busy, run } = useAction();
-  const now = useRef(spec);
-  now.current = spec;
   const chosen = model || catalog?.models[0]?.name || "";
   if (catalog && (!catalog.models.length || !catalog.can_run)) return <Notice tone="warn">{t("workflow.assistNoModel")}</Notice>;
   const send = async () => {
@@ -731,7 +742,7 @@ export function AssistPanel({
     const step: AssistStep = { instruction, summary: r.value.summary };
     if (!r.value.changed) return setSteps((s) => [...s, step]);
     // 等模型的时候又手工改过：不能悄悄盖掉，让人决定
-    if (now.current !== before) return setLate({ step, after: r.value.draft });
+    if (latest() !== before) return setLate({ step, after: r.value.draft });
     onApply(r.value.draft);
     setSteps((s) => [...s, { ...step, before, after: r.value.draft }]);
   };

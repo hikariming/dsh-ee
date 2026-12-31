@@ -10,6 +10,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/hikariming/dsh-ee/server/internal/store"
 )
@@ -191,6 +192,17 @@ type journal struct {
 	mu    sync.Mutex
 	nodes map[string]store.WorkflowNode
 	conv  map[string]any
+	// assigning 让赋值节点逐个执行；lastAssign 是上一次赋值的完成时间，只在持有它时读写。
+	assigning  sync.Mutex
+	lastAssign time.Time
+}
+
+// tick 保证每次赋值的完成时间（毫秒精度）严格递增，恢复时才能按时间还原先后。
+func (j *journal) tick() {
+	now := time.Now().UTC().Truncate(time.Millisecond)
+	if !now.After(j.lastAssign) {
+		time.Sleep(min(j.lastAssign.Sub(now)+time.Millisecond, time.Second))
+	}
 }
 
 // newJournal 从数据库里的状态恢复，会话变量按当时赋值的先后重新算一遍。
@@ -215,6 +227,7 @@ func newJournal(spec *Spec, saved []store.WorkflowNode, conv map[string]any) *jo
 	slices.SortStableFunc(assigned, func(a, b store.WorkflowNode) int { return a.FinishedAt.Compare(*b.FinishedAt) })
 	for _, n := range assigned {
 		_ = j.assign(n.Output)
+		j.lastAssign = *n.FinishedAt
 	}
 	return j
 }

@@ -13,7 +13,7 @@ import { FieldsForm, fieldDefaults, fieldsReady } from "../components/workflow/f
 import { Report } from "../components/workflow/import-dialog";
 import { Item, JsonInput, areaCls, iconBtn } from "../components/workflow/inputs";
 import { NodeForm } from "../components/workflow/node-form";
-import { AssistPanel, type AssistStep, Changes, KeysPanel, RunsPanel, SecretsPanel, SharePanel, SitePanel, MembersPanel, TestsPanel, TriggersPanel, VersionsPanel } from "../components/workflow/panels";
+import { AssistPanel, type AssistLate, type AssistStep, Changes, KeysPanel, RunsPanel, SecretsPanel, SharePanel, SitePanel, MembersPanel, TestsPanel, TriggersPanel, VersionsPanel } from "../components/workflow/panels";
 import { RunView } from "../components/workflow/run-view";
 import { useStore } from "../lib/store";
 import { useAction, useApi } from "../lib/use-api";
@@ -62,16 +62,20 @@ const PANELS = ["runs", "versions", "triggers", "secrets", "keys", "share", "sit
 const EDITOR_PANELS: readonly string[] = ["runs", "versions", "tests"];
 type Panel = "node" | "run" | "assist" | (typeof PANELS)[number] | null;
 
+/** 离开编辑器时没存上的草稿，回来时接着改；存上了就删掉。 */
+const unsaved = new Map<number, { doc: Doc; revision: number }>();
+
 /** 草稿：撤销重做、自动保存。保存一个接一个，不会互相覆盖。 */
-function useDraft(initial: Workflow) {
+function useDraft(initial: Workflow, onLost: (name: string) => void) {
+  const kept = unsaved.get(initial.id);
   const [wf, setWf] = useState(initial);
-  const [doc, setDoc] = useState<Doc>(() => ({ spec: initial.draft!, layout: initial.layout ?? {}, name: initial.name, description: initial.description }));
-  const [state, setState] = useState<"saved" | "dirty" | "saving" | "failed" | "conflict">("saved");
+  const [doc, setDoc] = useState<Doc>(() => kept?.doc ?? ({ spec: initial.draft!, layout: initial.layout ?? {}, name: initial.name, description: initial.description }));
+  const [state, setState] = useState<"saved" | "dirty" | "saving" | "failed" | "conflict">(kept ? "dirty" : "saved");
   const [error, setError] = useState("");
   const [steps, setSteps] = useState({ undo: 0, redo: 0 });
   /** 撤销或整体替换后加一，表单据此重建。 */
   const [epoch, setEpoch] = useState(0);
-  const ref = useRef({ doc, revision: initial.revision, dirty: false, conflict: false, timer: 0, saving: null as Promise<boolean> | null, past: [] as Doc[], future: [] as Doc[], group: "", at: 0 });
+  const ref = useRef({ doc, revision: kept?.revision ?? initial.revision, dirty: !!kept, closed: false, conflict: false, timer: 0, saving: null as Promise<boolean> | null, past: [] as Doc[], future: [] as Doc[], group: "", at: 0 });
 
   const flush = useCallback((): Promise<boolean> => {
     const r = ref.current;
@@ -86,6 +90,7 @@ function useDraft(initial: Workflow) {
           const d = r.doc;
           const saved = await wfApi.save(initial.id, { name: d.name, description: d.description, draft: d.spec, layout: d.layout, revision: r.revision });
           r.revision = saved.revision;
+          unsaved.delete(initial.id);
           setWf(saved);
           setError("");
         }
@@ -122,6 +127,7 @@ function useDraft(initial: Workflow) {
   const change = useCallback(
     (fn: (d: Doc) => Doc, group = "") => {
       const r = ref.current;
+      if (r.closed) return;
       const next = fn(r.doc);
       if (next === r.doc) return;
       if (!group || group !== r.group || Date.now() - r.at > 1000) r.past = [...r.past.slice(-99), r.doc];
@@ -154,17 +160,26 @@ function useDraft(initial: Workflow) {
     }
   }, [initial.id]);
 
-  // 离开页面时把没存的存掉
-  useEffect(
-    () => () => {
-      void flush();
-    },
-    [flush],
-  );
+  // 离开页面时把没存的存掉；存不上就留在内存里，回来还能继续
+  const lost = useRef(onLost);
+  lost.current = onLost;
+  useEffect(() => {
+    const r = ref.current;
+    r.closed = false;
+    if (r.dirty) void flush();
+    return () => {
+      r.closed = true;
+      void flush().then((ok) => {
+        if (ok || !r.closed) return;
+        unsaved.set(initial.id, { doc: r.doc, revision: r.revision });
+        lost.current(r.doc.name);
+      });
+    };
+  }, [flush, initial.id]);
   useBeforeUnload((e) => {
     if (ref.current.dirty || ref.current.saving) e.preventDefault();
   });
-  return { wf, doc, state, error, steps, epoch, change, flush, reload, undo: () => step("past"), redo: () => step("future"), bump: () => setEpoch((n) => n + 1) };
+  return { wf, doc, state, error, steps, epoch, change, flush, reload, latest: () => ref.current.doc.spec, undo: () => step("past"), redo: () => step("future"), bump: () => setEpoch((n) => n + 1) };
 }
 
 /** 单节点调试：给上游准备模拟结果，只跑这一个节点。 */
@@ -365,13 +380,14 @@ function Editor({ initial, report }: { initial: Workflow; report: ReportItem[] }
   const { t } = useTranslation();
   const { notify } = useStore();
   const label = useNodeLabel();
-  const { wf, doc, state, error, steps, epoch, change, flush, reload, undo, redo, bump } = useDraft(initial);
+  const { wf, doc, state, error, steps, epoch, change, flush, reload, latest, undo, redo, bump } = useDraft(initial, (name) => notify(t("workflow.draftKept", { name: name || t("workflow.unnamed") })));
   const catalog = useApi(wfApi.catalog);
   const secrets = useApi(() => wfApi.secrets(wf.id));
   const [path, setPath] = useState<string[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel | "info">(report.length ? "assist" : null);
   const [assistSteps, setAssistSteps] = useState<AssistStep[]>([]);
+  const [assistLate, setAssistLate] = useState<AssistLate | null>(null);
   const [palette, setPalette] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [view, setView] = useState(0);
@@ -790,7 +806,7 @@ function Editor({ initial, report }: { initial: Workflow; report: ReportItem[] }
                       <Report items={report} />
                     </Item>
                   )}
-                  <AssistPanel wf={wf} spec={doc.spec} layout={doc.layout} report={report} catalog={catalog.data} node={selected ?? undefined} steps={assistSteps} setSteps={setAssistSteps} onApply={(s) => replace(s)} />
+                  <AssistPanel wf={wf} spec={doc.spec} layout={doc.layout} report={report} catalog={catalog.data} node={selected ?? undefined} steps={assistSteps} setSteps={setAssistSteps} late={assistLate} setLate={setAssistLate} latest={latest} onApply={(s) => replace(s)} />
                 </div>
               )}
             </div>

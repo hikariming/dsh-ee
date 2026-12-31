@@ -79,10 +79,14 @@ export function VarInput({ value, onChange, label, rows, placeholder, aside }: {
 const show = (v: unknown) => (v === undefined ? "" : JSON.stringify(v, null, 2));
 
 /** JSON 文本；写对了才提交，写错时保留原文并提示。 */
-export function JsonInput({ value, onChange, label, rows = 4, object, optional }: { value: Json | undefined; onChange: (v: any) => void; label: string; rows?: number; object?: boolean; optional?: boolean }) {
+export function JsonInput({ value, onChange, onValid, label, rows = 4, object, optional }: { value: Json | undefined; onChange: (v: any) => void; onValid?: (ok: boolean) => void; label: string; rows?: number; object?: boolean; optional?: boolean }) {
   const { t } = useTranslation();
   const [text, setText] = useState(() => show(value));
-  const [bad, setBad] = useState(false);
+  const [bad, mark] = useState(false);
+  const setBad = (v: boolean) => {
+    mark(v);
+    onValid?.(!v);
+  };
   const id = useId();
   const edit = (s: string) => {
     setText(s);

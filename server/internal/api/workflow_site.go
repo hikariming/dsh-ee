@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"regexp"
 	"slices"
@@ -266,6 +267,9 @@ func (c *siteCall) inputs(ctx context.Context, in map[string]any) (json.RawMessa
 	for _, f := range c.spec.Fields() {
 		v := in[f.Name]
 		if v == nil || f.Type != "file" && f.Type != "files" {
+			if err := rejectFileRefs(f.Name, v); err != nil {
+				return nil, err
+			}
 			continue
 		}
 		list, many := v.([]any)
@@ -399,7 +403,8 @@ func (c *siteCall) public(ctx context.Context, raw json.RawMessage) (any, error)
 					return nil, nil
 				}
 				f, err := c.store.WorkflowFile(ctx, ids[0], c.wf.OwnerID)
-				if notFound(err) {
+				// 名称和大小也要对得上：流程解析访客写的文本，也能拼出一个只有编号的引用。
+				if notFound(err) || err == nil && (v["name"] != f.Name || fmt.Sprint(v["size"]) != fmt.Sprint(f.Size)) {
 					return nil, nil
 				}
 				if err != nil {

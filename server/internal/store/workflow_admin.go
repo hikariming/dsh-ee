@@ -109,6 +109,10 @@ func (s *Store) AcceptWorkflow(ctx context.Context, id, userID int64, published,
 		if _, err := tx.ExecContext(ctx, `DELETE FROM workflow_collaborators WHERE workflow_id=? AND user_id=?`, id, userID); err != nil {
 			return err
 		}
+		// 原所有者还没批下来的网页申请作废：接手的人没有看过那个版本。
+		if _, err := tx.ExecContext(ctx, `UPDATE workflow_sites SET pending_version=0, updated_at=? WHERE workflow_id=? AND pending_version>0`, now(), id); err != nil {
+			return err
+		}
 		_, err = tx.ExecContext(ctx, `UPDATE workflows SET owner_id=?, pending_owner=0, updated_at=? WHERE id=?`, userID, now(), id)
 		return err
 	})

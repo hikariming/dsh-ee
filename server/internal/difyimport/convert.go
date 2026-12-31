@@ -99,6 +99,8 @@ type converter struct {
 	scopes []*scope
 	// before 是正在转换的节点要先执行的辅助节点。
 	before []workflow.Node
+	// calls 是插件换成的 HTTP 节点，按它后面那个代码节点的 id 找。
+	calls map[string]string
 	// carry 和 stops 由循环节点交给它的循环体。
 	carry map[string][]string
 	stops []string
@@ -140,7 +142,7 @@ func Convert(raw []byte, opts Options) (*Result, error) {
 	c := &converter{opts: opts, res: &Result{Name: str(app["name"]), Description: str(app["description"]), DSLVersion: str(root["version"]), Mode: "workflow",
 		Items: []Item{}, Models: []string{}, Datasets: []string{}, Tools: []string{}, Triggers: []Trigger{}, SecretNames: []string{}, Secrets: map[string]string{}, Outputs: map[string][]string{}},
 		nodes: map[string]*dnode{}, ids: map[string]string{}, used: map[string]bool{"iter": true, "loop": true, "secret": true, "sys": true, "conv": true, "start": true, "end": true, "env": true},
-		layout: dict{}, env: dict{}, conv: map[string]string{}}
+		layout: dict{}, env: dict{}, conv: map[string]string{}, calls: map[string]string{}}
 	if c.res.Name == "" {
 		c.res.Name = "导入的工作流"
 	}
@@ -869,7 +871,13 @@ func (c *converter) entries() (dict, []string) {
 		switch n.typ {
 		case "start":
 			for _, v := range list(n.data["variables"]) {
-				add(c.startField(id, m(v)))
+				f := c.startField(id, m(v))
+				// 输入是所有入口共用的：定时和 webhook 不会带手动入口的输入，必填会让它们启动不了
+				if len(ids) > 1 && f["required"] == true {
+					f["required"] = false
+					c.report(id, LevelTodo, "输入 %s 原来必填；这个流程有多个入口，已改成选填，手动运行时要自己确认填了", str(f["name"]))
+				}
+				add(f)
 			}
 		case "trigger-webhook":
 			for part, items := range map[string][]any{"headers": list(n.data["headers"]), "query": list(n.data["params"]), "body": list(n.data["body"])} {
@@ -880,12 +888,14 @@ func (c *converter) entries() (dict, []string) {
 					if typ == "" {
 						typ = "json"
 					}
+					field := key // Dify 只把请求头名字里的连字符换成下划线
 					if part == "headers" {
-						inputs[strings.ReplaceAll(key, "-", "_")] = "{{headers." + strings.ToLower(key) + "}}"
+						field = strings.ReplaceAll(key, "-", "_")
+						inputs[field] = "{{headers." + strings.ToLower(key) + "}}"
 					} else {
-						inputs[key] = "{{" + part + "." + key + "}}"
+						inputs[field] = "{{" + part + "." + key + "}}"
 					}
-					add(dict{"name": strings.ReplaceAll(key, "-", "_"), "type": typ, "required": b(v["required"]) && len(ids) == 1})
+					add(dict{"name": field, "type": typ, "required": b(v["required"]) && len(ids) == 1})
 				}
 			}
 			c.res.Triggers = append(c.res.Triggers, Trigger{"webhook", name, dict{"inputs": inputs}})

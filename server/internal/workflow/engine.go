@@ -1,6 +1,7 @@
 package workflow
 
 import (
+	"bytes"
 	"context"
 	"crypto/sha256"
 	"encoding/json"
@@ -42,6 +43,10 @@ type Task struct {
 	Timeout time.Duration
 	// Resume 是人对这个节点的回应；第一次执行时为空。
 	Resume json.RawMessage
+	// Prompt 是上次停下来时给人看的内容，执行前用它核对人同意的和现在要做的是不是同一件事。
+	Prompt json.RawMessage
+	// Leaks 判断内容里有没有这次用到的密钥；没用密钥时为 nil。
+	Leaks func(data []byte) bool
 	// Context 是提交时的对话快照。
 	Context *RunContext
 	// Emit 把已经生成的文本片段推给正在看的人；不需要流式时为 nil。
@@ -265,6 +270,8 @@ type result struct {
 	err, fatal error
 	// waiting 表示容器里有节点在等人处理。
 	waiting bool
+	// release 在结果提交后调用：给会话变量赋值的节点一次只跑一个。
+	release func()
 }
 
 // execution 推进一张图：最外层的流程，或容器的一轮。只由 walk 所在的 goroutine 读写。
@@ -333,9 +340,17 @@ func (x *execution) walk() (*outcome, error) {
 			x.state[n.ID] = st
 		}
 	}
-	for i := range x.spec.Nodes {
-		if err := x.recover(&x.spec.Nodes[i]); err != nil {
-			return nil, err
+	// 先取回所有已完成的输出，再接着跑没完成的：节点不一定按先后顺序列出，容器启动时要看到完整的上游。
+	for _, done := range []bool{true, false} {
+		for i := range x.spec.Nodes {
+			n := &x.spec.Nodes[i]
+			st := x.state[n.ID]
+			if st == nil || (st.Status == store.WorkflowSucceeded || st.Status == store.WorkflowSkipped) != done {
+				continue
+			}
+			if err := x.recover(n); err != nil {
+				return nil, err
+			}
 		}
 	}
 	for {
@@ -373,6 +388,8 @@ func (x *execution) drain() {
 		delete(x.inflight, r.n.ID)
 		if r.err == nil && r.fatal == nil && !r.waiting {
 			_ = x.complete(r)
+		} else if r.release != nil {
+			r.release()
 		}
 	}
 }
@@ -489,9 +506,6 @@ func (x *execution) start(n *Node, st *store.WorkflowNode, delay time.Duration) 
 		} else if config, err = resolveConfig(n, x.outputs); err == nil && len(config) > 2*MaxDataBytes {
 			err = errors.New("引用展开后的输入超过 2 MiB")
 		}
-		if err == nil && n.Type == TypeAssign {
-			config, err = withCurrent(config, x.journal.conversation())
-		}
 		if err == nil {
 			next.Input = config
 		}
@@ -508,6 +522,16 @@ func (x *execution) start(n *Node, st *store.WorkflowNode, delay time.Duration) 
 			r.fatal = context.Cause(x.ctx)
 			return
 		}
+		if n.Type == TypeAssign {
+			// 追加要基于最新的值：从读取到提交都不能有别的赋值插进来，否则并行追加会丢。
+			x.journal.assigning.Lock()
+			r.release = x.journal.assigning.Unlock
+			if err == nil {
+				if config, err = withCurrent(config, x.journal.conversation()); err == nil {
+					next.Input = config
+				}
+			}
+		}
 		if !attached {
 			if r.fatal = x.save(&next); r.fatal != nil {
 				return
@@ -519,7 +543,7 @@ func (x *execution) start(n *Node, st *store.WorkflowNode, delay time.Duration) 
 		}
 		if !isContainer(n) {
 			if scope == nil {
-				r.output, r.err = x.execute(n, &next, config)
+				r.output, r.err = x.execute(n, &next, config, nil)
 			} else {
 				r.output, r.err = x.executeWithSecrets(n, &next, scope)
 			}
@@ -557,7 +581,15 @@ func (x *execution) executeWithSecrets(n *Node, st *store.WorkflowNode, scope ma
 	if err != nil {
 		return nil, Permanent(err)
 	}
-	output, err := x.execute(n, st, config)
+	leaks := func(data []byte) bool {
+		for _, v := range secrets {
+			if text, _ := v.(string); len(text) >= minRedact && bytes.Contains(data, []byte(text)) {
+				return true
+			}
+		}
+		return false
+	}
+	output, err := x.execute(n, st, config, leaks)
 	if err != nil {
 		clean := errors.New(redact(err.Error(), secrets))
 		var permanent permanentError
@@ -578,7 +610,7 @@ func (x *execution) executeWithSecrets(n *Node, st *store.WorkflowNode, scope ma
 	return walkStrings(v, func(s string) (any, error) { return redact(s, secrets), nil })
 }
 
-func (x *execution) execute(n *Node, st *store.WorkflowNode, config json.RawMessage) (output any, err error) {
+func (x *execution) execute(n *Node, st *store.WorkflowNode, config json.RawMessage, leaks func([]byte) bool) (output any, err error) {
 	defer func() {
 		if p := recover(); p != nil {
 			x.engine.Log.Error("工作流节点执行器崩溃", "workflow_run", x.run.ID, "node", n.ID, "panic", p, "stack", string(debug.Stack()))
@@ -592,7 +624,7 @@ func (x *execution) execute(n *Node, st *store.WorkflowNode, config json.RawMess
 	task := Task{
 		RunID: x.run.ID, OwnerID: x.run.OwnerID, NodeID: st.NodeID, Attempt: st.Attempt, Config: config,
 		Key: TaskKey(x.run.ID, st.NodeID, st.Attempt), Timeout: time.Duration(seconds) * time.Second,
-		Resume: st.Resume, Context: x.context, Idle: x.engine.idle,
+		Resume: st.Resume, Prompt: st.Wait, Leaks: leaks, Context: x.context, Idle: x.engine.idle,
 	}
 	if x.context.Stream {
 		seq := 0
@@ -614,7 +646,7 @@ func (x *execution) execute(n *Node, st *store.WorkflowNode, config json.RawMess
 		ctx = c
 	}
 	output, err = ex.Execute(ctx, task)
-	if err != nil && x.ctx.Err() == nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+	if err != nil && x.ctx.Err() == nil && errors.Is(ctx.Err(), context.DeadlineExceeded) && !IsPermanent(err) { // 不能重试的错误要保留原样
 		err = fmt.Errorf("超过 %d 秒没有完成", seconds)
 	}
 	return output, err
@@ -622,6 +654,9 @@ func (x *execution) execute(n *Node, st *store.WorkflowNode, config json.RawMess
 
 // complete 提交一个节点的结果，必要时安排重试。
 func (x *execution) complete(r result) error {
+	if r.release != nil {
+		defer r.release()
+	}
 	if r.fatal != nil {
 		return r.fatal
 	}
@@ -634,6 +669,9 @@ func (x *execution) complete(r result) error {
 		output, err := encodeOutput(r.output)
 		if err == nil {
 			st.Status, st.Output = store.WorkflowSucceeded, output
+			if n.Type == TypeAssign {
+				x.journal.tick()
+			}
 			if err := x.save(st); err != nil {
 				return err
 			}
@@ -642,6 +680,7 @@ func (x *execution) complete(r result) error {
 				if err := x.journal.assign(output); err != nil {
 					return err
 				}
+				x.journal.lastAssign = time.Now().UTC().Truncate(time.Millisecond)
 			}
 			return x.remember(n, st)
 		}
@@ -655,6 +694,7 @@ func (x *execution) complete(r result) error {
 		}
 		// 停下来等人不算一次尝试，之后的重试次数不受影响。
 		st.Status, st.Attempt, st.Wait, st.WaitUntil, st.Assignees = store.WorkflowWaiting, st.Attempt-1, prompt, wait.Until, wait.Assignees
+		st.Resume = nil // 再次停下来时，上次的回应已经不算数
 		if err := x.save(st); err != nil {
 			return err
 		}

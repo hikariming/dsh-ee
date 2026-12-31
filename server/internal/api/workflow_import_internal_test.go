@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hikariming/dsh-ee/server/internal/difyimport"
 	"github.com/hikariming/dsh-ee/server/internal/openapi"
@@ -268,6 +269,50 @@ func TestWorkflowToolAndResearch(t *testing.T) {
 		t.Errorf("输出 %s", out)
 	}
 	if got := <-calls; got != `POST /orders {"q":"我要退款"}` || len(calls) != 0 {
+		t.Errorf("外部系统收到 %q", got)
+	}
+
+	// 等待确认期间，并行的分支改了参数引用的值：要按新参数重新确认，不能直接执行。
+	id = f.run(s, `{"version":1,"nodes":[{"id":"start","type":"start","config":{"fields":[{"name":"q","type":"text"}],"conversation":[{"name":"to","type":"text","default":"A"}]}},
+		{"id":"order","type":"tool","config":{"connection":"erp","tool":"create_order","args":{"body":{"q":"{{conv.to}}"}}}},
+		{"id":"ask","type":"human","config":{"title":"改？","actions":[{"id":"ok","label":"好"}]}},{"id":"set","type":"assign","config":{"set":{"to":"B"}}},
+		{"id":"hold","type":"human","config":{"title":"再等","actions":[{"id":"ok","label":"好"}]}},
+		{"id":"end","type":"end","config":{"outputs":{"id":"{{order.json.id}}"}}}],
+		"edges":[{"from":"start","to":"order"},{"from":"start","to":"ask"},{"from":"ask","to":"set","when":"ok"},{"from":"set","to":"hold"},{"from":"hold","to":"end","when":"ok"},{"from":"order","to":"end"}]}`)
+	respond := func(node, action string) {
+		t.Helper()
+		if code, body := f.as(s, f.employee, "POST", fmt.Sprintf("/api/workflow/runs/%d/nodes/%s/respond", id, node), map[string]any{"action": action}); code != 204 {
+			t.Fatalf("回应 %s：HTTP %d %s", node, code, body)
+		}
+	}
+	waiting := func(node, has string) {
+		t.Helper()
+		for i := 0; ; i++ {
+			nodes, err := f.st.WorkflowNodes(ctx, id)
+			if err != nil || i > 500 {
+				t.Fatalf("等不到 %s 停在 %s：%+v %v", node, has, nodes, err)
+			}
+			for _, n := range nodes {
+				if n.NodeID == node && n.Status == store.WorkflowWaiting && strings.Contains(string(n.Wait), has) {
+					return
+				}
+			}
+			time.Sleep(20 * time.Millisecond)
+		}
+	}
+	waiting("order", `"A"`)
+	waiting("ask", "")
+	respond("ask", "ok")
+	waiting("hold", "")
+	respond("order", "approve")
+	waiting("order", `"B"`)
+	if len(calls) != 0 {
+		t.Fatal("参数变了却没有重新确认")
+	}
+	respond("order", "approve")
+	respond("hold", "ok")
+	f.wait(id, store.WorkflowSucceeded)
+	if got := <-calls; got != `POST /orders {"q":"B"}` || len(calls) != 0 {
 		t.Errorf("外部系统收到 %q", got)
 	}
 

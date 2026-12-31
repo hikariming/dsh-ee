@@ -30,6 +30,10 @@ func (c *converter) plugin(at, provider, name string, args dict) (string, any, b
 		if config["method"] == "POST" { // 都是查询，重发没有副作用
 			c.before[len(c.before)-1].OnCrash = workflow.OnCrashRerun
 		}
+		c.calls[id] = call
+		if n := c.nodes[at]; n != nil && str(n.data["error_strategy"]) != "" {
+			source = "if (!inputs.status) throw new Error('请求没有成功')\n" + source
+		}
 		all := dict{"status": "{{" + call + ".status}}", "body": "{{" + call + ".body}}", "json": "{{" + call + ".json}}"}
 		for k, v := range inputs {
 			all[k] = v

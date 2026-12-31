@@ -146,23 +146,25 @@ export function ChatView({ wf, api: given, draft, list, beforeSend, onRun }: { w
 
   const send = async (text: string) => {
     if (!text.trim() || busy) return;
+    const from = shown.current;
     setSending(true);
     setError(null);
     try {
       if (beforeSend && !(await beforeSend())) return;
       const r = await api.chat({ conversation_id: current, query: text, inputs: current ? {} : values, files, draft: !!draft });
+      setQuery((q) => (q === text ? "" : q));
+      setFiles([]);
+      setAttach(0);
+      loadList();
+      if (shown.current !== from) return; // 等待时切到了别的会话：回答留在原来的会话里
       shown.current = r.conversation.id;
       setCurrent(r.conversation.id);
       const m = { ...r.message, status: r.message.status || "queued", answer: r.message.answer ?? "" };
       setMessages((ms) => [...ms, m]);
-      setQuery("");
-      setFiles([]);
-      setAttach(0);
       onRun?.(m.run_id);
       follow(r.conversation.id, m);
-      loadList();
     } catch (e) {
-      setError(e instanceof Error ? e.message : String(e));
+      if (shown.current === from) setError(e instanceof Error ? e.message : String(e));
     } finally {
       setSending(false);
     }

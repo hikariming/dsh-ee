@@ -1,7 +1,9 @@
 package api
 
 import (
+	"bytes"
 	"context"
+	"encoding/base64"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -11,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/hikariming/dsh-ee/server/internal/difyimport"
 	"github.com/hikariming/dsh-ee/server/internal/jsrun"
@@ -444,14 +447,31 @@ func checkRewrite(ctx context.Context, source string, tests []any, fields []stri
 	return nil
 }
 
+// secretForms 返回密钥在原文件里可能出现的写法：原样、转义后的，以及 Basic 认证编码前的「用户名:密码」。
+func secretForms(value string) []string {
+	plain := []string{value}
+	if raw, err := base64.StdEncoding.DecodeString(value); err == nil && utf8.Valid(raw) && bytes.ContainsRune(raw, ':') {
+		plain = append(plain, string(raw))
+	}
+	out := []string{}
+	for _, text := range plain {
+		if len(text) <= 3 {
+			continue
+		}
+		quoted, _ := json.Marshal(text)
+		out = append(out, text, string(quoted[1:len(quoted)-1]), strings.ReplaceAll(text, "'", "''"))
+	}
+	return out
+}
+
 const reviewMaxBytes = 400_000
 
 // review 对照原文检查转换结果。能修的直接修，其余写进报告。
 func (c *flowConverter) review(ctx context.Context) error {
 	original := c.dsl
 	for _, value := range c.res.Secrets { // 文件里可能带着明文密钥
-		if len(value) > 3 {
-			original = strings.ReplaceAll(original, value, "******")
+		for _, text := range secretForms(value) {
+			original = strings.ReplaceAll(original, text, "******")
 		}
 	}
 	if len(original)+len(c.res.Spec) > reviewMaxBytes {

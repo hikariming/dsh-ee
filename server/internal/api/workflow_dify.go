@@ -291,6 +291,8 @@ func (c *difyCall) inputs(ctx context.Context, in map[string]any) (json.RawMessa
 				return nil, err
 			}
 			in[f.Name] = next
+		} else if err := rejectFileRefs(f.Name, v); err != nil {
+			return nil, err
 		}
 	}
 	if in == nil {
