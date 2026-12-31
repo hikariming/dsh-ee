@@ -85,7 +85,7 @@ func (s *Store) AcceptWorkflow(ctx context.Context, id, userID int64, published,
 			return err
 		}
 		var live int
-		if err := tx.QueryRowContext(ctx, `SELECT COALESCE(MAX(version),0) FROM workflow_sites WHERE workflow_id=?`, id).Scan(&live); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT version FROM workflow_sites WHERE workflow_id=? FOR UPDATE`, id).Scan(&live); err != nil && !errors.Is(err, sql.ErrNoRows) {
 			return err
 		}
 		if version != published || live != site {

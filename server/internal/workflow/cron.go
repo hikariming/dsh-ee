@@ -52,7 +52,7 @@ func cronField(text string, low, high int) (uint64, error) {
 		step := 1
 		if hasStep {
 			n, err := strconv.Atoi(stepText)
-			if err != nil || n < 1 {
+			if err != nil || n < 1 || n > 1000 {
 				return 0, errors.New("步长无效")
 			}
 			step = n
@@ -88,7 +88,7 @@ func cronField(text string, low, high int) (uint64, error) {
 func (c *Cron) Next(after time.Time) time.Time {
 	has := func(i, v int) bool { return c.fields[i]&(1<<v) != 0 }
 	start := after.In(c.loc)
-	day := time.Date(start.Year(), start.Month(), start.Day(), 0, 0, 0, 0, c.loc)
+	day := time.Date(start.Year(), start.Month(), start.Day(), 12, 0, 0, 0, c.loc) // 用中午推进日期：有的时区在零点拨表，零点可能不存在
 	for range 366 * 5 {
 		dom, dow := has(2, day.Day()), has(4, int(day.Weekday()))
 		match := dom && dow
@@ -111,7 +111,7 @@ func (c *Cron) Next(after time.Time) time.Time {
 				}
 			}
 		}
-		day = time.Date(day.Year(), day.Month(), day.Day()+1, 0, 0, 0, 0, c.loc)
+		day = time.Date(day.Year(), day.Month(), day.Day()+1, 12, 0, 0, 0, c.loc)
 	}
 	return time.Time{}
 }

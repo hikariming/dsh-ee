@@ -233,7 +233,8 @@ func (s *Server) runConnScript(ctx context.Context, sp *assetSpec, tool string, 
 func maskSecrets(text string, secrets map[string]string) string {
 	for name, v := range secrets {
 		if len(v) >= 6 {
-			text = strings.ReplaceAll(text, v, "["+name+"]")
+			quoted, _ := json.Marshal(v) // 对象结果里的引号和反斜杠是转义过的
+			text = strings.ReplaceAll(strings.ReplaceAll(text, v, "["+name+"]"), string(quoted[1:len(quoted)-1]), "["+name+"]")
 		}
 	}
 	return text

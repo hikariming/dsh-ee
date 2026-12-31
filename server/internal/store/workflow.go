@@ -466,8 +466,10 @@ func (s *Store) workflowFenced(ctx context.Context, r *WorkflowRun, fn func(*sql
 	})
 }
 
+// workflowTx 用读已提交：这些事务都是先锁住运行或流程再查别的行。默认的快照在等锁之前就定下了，
+// 等到锁以后查到的仍是旧数据，例如看不到刚提交的人工回应，运行会一直停在等待。
 func (s *Store) workflowTx(ctx context.Context, fn func(*sql.Tx) error) error {
-	tx, err := s.db.BeginTx(ctx, nil)
+	tx, err := s.db.BeginTx(ctx, &sql.TxOptions{Isolation: sql.LevelReadCommitted})
 	if err != nil {
 		return err
 	}

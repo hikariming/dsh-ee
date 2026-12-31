@@ -345,8 +345,9 @@ func (s *Server) flowToolDefs(ctx context.Context, v viewer) ([]map[string]any, 
 	}, nil
 }
 
-func isFlowTool(name string) bool {
-	return name == flowConn+"__list" || name == flowConn+"__run" || name == flowConn+"__result"
+// isFlowTool 没启用工作流时一律返回 false：老版本里可能已经有名叫 flow 的连接，不能抢它的工具。
+func (s *Server) isFlowTool(name string) bool {
+	return s.workflowEnabled() && (name == flowConn+"__list" || name == flowConn+"__run" || name == flowConn+"__result")
 }
 
 const flowWait = 90 * time.Second

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"regexp"
 	"slices"
@@ -74,7 +75,7 @@ func (f *appField) defaultValue() (any, string) {
 	switch f.Kind {
 	case "number", "money":
 		n, err := strconv.ParseFloat(f.Default, 64)
-		if err != nil {
+		if err != nil || math.IsNaN(n) || math.IsInf(n, 0) {
 			return nil, "要是数字"
 		}
 		return cleanValue(f, n)
@@ -593,7 +594,11 @@ func (s *Server) appList(ctx context.Context, v viewer, t *appTarget, req appLis
 				q.In = map[string][]string{}
 			}
 			for _, e := range x {
-				q.In[k] = append(q.In[k], fmt.Sprint(e))
+				text := fmt.Sprint(e)
+				if n, ok := e.(float64); ok {
+					text = strconv.FormatFloat(n, 'f', -1, 64) // 和单个值的筛选、存下来的写法一致
+				}
+				q.In[k] = append(q.In[k], text)
 			}
 		case map[string]any:
 			if len(x) == 0 {

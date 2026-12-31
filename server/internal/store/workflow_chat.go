@@ -189,11 +189,15 @@ func (s *Store) CreateWorkflowMessage(ctx context.Context, c *WorkflowConversati
 		if open > 0 || latest.Int64 != last {
 			return ErrConflict
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO workflow_messages (public_id, conversation_id, run_id, query, files, answer, status, error, created_at) VALUES (?,?,?,?,?,'',?,'',?)`,
-			m.PublicID, c.ID, runID, m.Query, string(m.Files), m.Status, m.CreatedAt); err != nil {
+		res, err := tx.ExecContext(ctx, `INSERT INTO workflow_messages (public_id, conversation_id, run_id, query, files, answer, status, error, created_at) VALUES (?,?,?,?,?,'',?,'',?)`,
+			m.PublicID, c.ID, runID, m.Query, string(m.Files), m.Status, m.CreatedAt)
+		if err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, `UPDATE workflow_conversations SET updated_at=? WHERE id=?`, m.CreatedAt, c.ID)
+		if m.ID, err = res.LastInsertId(); err != nil {
+			return err
+		}
+		_, err = tx.ExecContext(ctx, `UPDATE workflow_conversations SET updated_at=? WHERE id=?`, m.CreatedAt, c.ID)
 		return err
 	})
 	if err != nil {

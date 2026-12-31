@@ -25568,9 +25568,9 @@ function docView(h, blocks, marks, opt = {}) {
 function actionLabel(handlers, action) {
   return handlers.viaDSH && !action.table ? `${action.label} ↗` : action.label;
 }
-function actionButton(h, handlers, key, action, onClick) {
+function actionButton(h, handlers, key, action, onClick, row) {
   const write = rowWriteOf(action);
-  const armed = write === "delete" && !!handlers.armed?.(key);
+  const armed = write === "delete" && !!handlers.armed?.(key, row);
   return button2(h, armed ? t("workbenchView.confirmDelete") : actionLabel(handlers, action), onClick, handlers.sending.has(key), key, armed ? "armed" : write === "delete" ? "danger" : "link");
 }
 var mono = "ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace";
@@ -25779,7 +25779,7 @@ function tableView(h, index, widget, state, handlers) {
                 ...actions.map((action, a) => {
                   if (rowWriteOf(action) === "set" && !action.prompt && Object.entries(action.set).every(([field, value]) => String(getPath(row, field) ?? "") === String(value ?? ""))) return null;
                   const key = `${index}:row:${r}:${a}`;
-                  return actionButton(h, handlers, key, action, () => handlers.send(key, action, { row }));
+                  return actionButton(h, handlers, key, action, () => handlers.send(key, action, { row }), row);
                 })
               )
             ) : null
@@ -26458,12 +26458,14 @@ function registerWorkbench(ctx, deps) {
       }));
     };
     const setFormError = (index, error62) => setFormErrors((current) => ({ ...current, [index]: error62 }));
+    const armKey = (key, row) => `${key}#${row?.id}`;
     const writeRow = (key, action, row) => {
       const write = rowWriteOf(action);
       if (writing.has(key)) return;
-      if (write === "delete" && armed !== key) {
-        setArmed(key);
-        setTimeout(() => setArmed((current) => current === key ? "" : current), 4e3);
+      const target = armKey(key, row);
+      if (write === "delete" && armed !== target) {
+        setArmed(target);
+        setTimeout(() => setArmed((current) => current === target ? "" : current), 4e3);
         return;
       }
       setArmed("");
@@ -26491,7 +26493,7 @@ function registerWorkbench(ctx, deps) {
     const docPane = app.workbench?.panes.find((item) => item.type === "kb_doc");
     const handlers = {
       sending: writing.size ? /* @__PURE__ */ new Set([...sending, ...writing]) : sending,
-      armed: (key) => armed === key,
+      armed: (key, row) => armed === armKey(key, row),
       send,
       refresh: (index) => void load(index),
       formValues: (index) => forms[index] ?? {},

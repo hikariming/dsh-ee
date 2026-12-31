@@ -937,7 +937,7 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if pr.Runtime && (strings.HasPrefix(p.Name, "ee_") || strings.HasPrefix(p.Name, dataConn+"__") ||
-			strings.HasPrefix(p.Name, appConn+"__") || strings.HasPrefix(p.Name, homeConn+"__") || isFlowTool(p.Name)) {
+			strings.HasPrefix(p.Name, appConn+"__") || strings.HasPrefix(p.Name, homeConn+"__") || s.isFlowTool(p.Name)) {
 			writeRPC(w, msg.ID, mcp.TextResult(runtimeReadOnlyRejection, true), nil)
 			return
 		}
@@ -957,7 +957,7 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 			writeRPC(w, msg.ID, s.appCall(r, v, pr, p.Name, p.Arguments), nil)
 			return
 		}
-		if isFlowTool(p.Name) {
+		if s.isFlowTool(p.Name) {
 			writeRPC(w, msg.ID, s.flowCall(r, v, p.Name, p.Arguments), nil)
 			return
 		}

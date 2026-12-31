@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"log/slog"
 	"os"
 	"strings"
@@ -121,7 +122,8 @@ func (f *fixture) wait(id int64, status string) *store.WorkflowRun {
 			return r
 		}
 		if r.FinishedAt != nil || time.Now().After(deadline) {
-			f.t.Fatalf("运行状态是 %s（%s），期望 %s", r.Status, r.Error, status)
+			nodes, _ := f.st.WorkflowNodes(context.Background(), id)
+			f.t.Fatalf("运行状态是 %s（%s），期望 %s；节点 %s", r.Status, r.Error, status, nodeStates(nodes))
 		}
 	}
 }
@@ -424,4 +426,12 @@ func TestSubmitIdempotencyAndLimit(t *testing.T) {
 	if _, err := f.st.CreateWorkflowRun(ctx, r); !errors.Is(err, store.ErrWorkflowQueueFull) {
 		t.Fatalf("超过上限：%v", err)
 	}
+}
+
+func nodeStates(nodes []store.WorkflowNode) string {
+	out := []string{}
+	for _, n := range nodes {
+		out = append(out, fmt.Sprintf("%s=%s 回应=%t", n.NodeID, n.Status, len(n.Resume) > 0))
+	}
+	return strings.Join(out, "，")
 }

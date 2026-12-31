@@ -568,7 +568,7 @@ func (c *siteCall) feedback(w http.ResponseWriter, r *http.Request) {
 // suggested 会调用一次模型，但结果会存下来：每条回答最多一次，数量受发消息的上限约束。
 func (c *siteCall) suggested(w http.ResponseWriter, r *http.Request) {
 	conv, m, ok := c.ownMessage(w, r)
-	if ok {
+	if ok && c.allow(w, r, "suggested", false) { // 生成失败时不会存，反复请求要限频
 		writeJSON(w, http.StatusOK, map[string]any{"questions": c.suggest(r.Context(), conv, m)})
 	}
 }

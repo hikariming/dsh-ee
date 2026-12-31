@@ -73,3 +73,22 @@ func TestPermanentSurvivesTimeout(t *testing.T) {
 		t.Errorf("执行了 %d 次", n)
 	}
 }
+
+// TestCronEdges：过大的步长不能让服务崩溃；零点拨表的时区里每天的定时不能断。
+func TestCronEdges(t *testing.T) {
+	if _, err := ParseCron("1/9223372036854775807 * * * *", "UTC"); err == nil {
+		t.Error("应拒绝过大的步长")
+	}
+	c, err := ParseCron("0 9 * * *", "America/Santiago")
+	if err != nil {
+		t.Fatal(err)
+	}
+	at := time.Date(2027, 9, 1, 18, 0, 0, 0, time.UTC)
+	for range 6 {
+		next := c.Next(at)
+		if next.IsZero() || next.Sub(at) > 25*time.Hour {
+			t.Fatalf("%v 之后是 %v", at, next)
+		}
+		at = next
+	}
+}

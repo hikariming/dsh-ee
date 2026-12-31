@@ -315,7 +315,9 @@ func (s *Server) handleWorkflowSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err == nil {
-		wf, err = s.store.Workflow(r.Context(), id)
+		if wf, err = s.store.Workflow(r.Context(), id); err == nil {
+			wf.Revision = in.Revision + 1 // 重新读取前别人可能又存了一次，版本号只认自己这次的，下次保存才会发现冲突
+		}
 	}
 	if err != nil {
 		s.workflowError(w, r, err)
