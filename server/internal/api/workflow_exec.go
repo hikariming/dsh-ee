@@ -140,6 +140,10 @@ func (e workflowLLM) Execute(ctx context.Context, t workflow.Task) (any, error) 
 	if err != nil {
 		return nil, err
 	}
+	// 推理模型的思考也算在上限里：没轮到回答就用完时，当成失败，不能让空结果流到下游
+	if r.finish == "length" && strings.TrimSpace(r.text) == "" {
+		return nil, workflow.Permanent(errors.New("模型用完了输出上限，没有给出回答。推理模型的思考也算在内：把最多输出 token 调大，或者不填"))
+	}
 	return map[string]any{"text": r.text, "finish_reason": r.finish, "usage": r.usage}, nil
 }
 

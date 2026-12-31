@@ -63,7 +63,7 @@ const reviewPrompt = `你检查一份从 Dify 自动转换过来的工作流，�
 const editsGuide = `edits 是增量修改，没提到的部分保持不变：
 {"nodes":[完整的节点对象],"remove":["节点 id"],"connect":[{"from","to","when"?}],"disconnect":[{"from","to","when"?}]}
 - nodes 里 id 已存在的整个替换；新节点放在最外层，要放进循环体时加 "in":"循环节点的 id"。
-- 替换 iterate / loop 节点时可以不写 body，表示循环体不变。
+- iterate / loop 节点不要写 body：循环体里的节点（包括它自己的 start 和 end）都平铺在 nodes 里，用 in 指明所属的循环，写在循环节点后面；它们的连线也写在 connect 里。嵌套着写容易漏括号，把后面的节点并进循环体。替换已有的循环节点时不写 body 表示循环体不变。
 - 删除节点会同时去掉它的连线，要自己用 connect 把前后接上。连线的两端要在同一层。`
 
 type flowEdits struct {
@@ -137,6 +137,17 @@ func applyEdits(draft json.RawMessage, e *flowEdits) (json.RawMessage, error) {
 			}
 			nodes[i] = n
 			continue
+		}
+		if n["type"] == workflow.TypeIterate || n["type"] == workflow.TypeLoop {
+			// 新循环节点没写循环体：先给空的，后面用 in 放进来的节点才有地方去
+			config, _ := n["config"].(map[string]any)
+			if config == nil {
+				config = map[string]any{}
+				n["config"] = config
+			}
+			if config["body"] == nil {
+				config["body"] = map[string]any{"nodes": []any{}, "edges": []any{}}
+			}
 		}
 		var home map[string]any
 		eachGraph(root, "", func(g map[string]any, o string) bool {
@@ -234,7 +245,7 @@ func (c *flowConverter) retry(ctx context.Context, messages []any, accept func(t
 			return "", nil
 		}
 		problem = bad.Error()
-		messages = append(messages, map[string]any{"role": "assistant", "content": text}, map[string]any{"role": "user", "content": "这版不能用：" + cutRunes(problem, 3000) + "\n请改正后重新返回完整的 JSON。"})
+		messages = append(messages, map[string]any{"role": "assistant", "content": text}, map[string]any{"role": "user", "content": "这版不能用：" + cutRunes(problem, 3000) + "\n请改正后重新返回完整的 JSON。上一版已经作废、没有保存：有 edits 时，它仍然以最初给你的草稿为准，上一版里新增和修改的节点、连线都要再写一遍，不能只写这次改的地方。"})
 	}
 	return problem, nil
 }
@@ -539,6 +550,9 @@ func (c *flowConverter) reviewed(ctx context.Context, before json.RawMessage, e 
 		return nil, nil, err
 	}
 	next, err := applyEdits(before, e)
+	if err == nil {
+		next, err = markReadOnly(next, c.catalog)
+	}
 	if err != nil {
 		return nil, nil, err
 	}

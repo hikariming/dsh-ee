@@ -113,3 +113,25 @@ func TestReviewedGuardsCode(t *testing.T) {
 }
 
 func mustJSONText(s string) string { b, _ := json.Marshal(s); return string(b) }
+
+// 新循环节点没写循环体时，后面的节点仍然能放进去。
+func TestApplyEditsNewLoop(t *testing.T) {
+	e := &flowEdits{Nodes: []map[string]any{
+		{"id": "fresh", "type": "iterate", "config": map[string]any{"items": "{{start.list}}", "output": "r"}},
+		{"id": "b_start", "type": "start", "in": "fresh"},
+	}}
+	out, err := applyEdits(json.RawMessage(editDraft), e)
+	if err != nil || !strings.Contains(string(out), `"body":{"edges":[],"nodes":[{"id":"b_start","type":"start"}]}`) {
+		t.Errorf("%s %v", out, err)
+	}
+}
+
+// 工具是不是只读按清单填，不看模型写了什么；循环体里的也要填。
+func TestMarkReadOnly(t *testing.T) {
+	c := &workflowCatalog{Tools: []catalogTool{{Connection: "w", Tool: "get", ReadOnly: true}, {Connection: "w", Tool: "put"}}}
+	out, err := markReadOnly(json.RawMessage(`{"nodes":[{"id":"p","type":"tool","config":{"connection":"w","tool":"put","read_only":true}},
+		{"id":"x","type":"iterate","config":{"body":{"nodes":[{"id":"g","type":"tool","config":{"connection":"w","tool":"get"}}]}}}]}`), c)
+	if err != nil || strings.Count(string(out), `"read_only":true`) != 1 || !strings.Contains(string(out), `"connection":"w","read_only":true,"tool":"get"`) {
+		t.Errorf("%s %v", out, err)
+	}
+}

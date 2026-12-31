@@ -75,6 +75,53 @@ func body(n *Node) *Body {
 // Each 访问所有节点，包括循环体里的。
 func (s *Spec) Each(fn func(*Node)) { each(s.Nodes, fn) }
 
+// 输出字段固定的节点。其他类型的字段由配置决定，或者没有必要查。
+var outputFields = map[string][]string{
+	TypeLLM:       {"text", "json", "usage", "finish_reason"},
+	TypeTool:      {"text", "json", "files"},
+	TypeHTTP:      {"status", "headers", "body", "json", "files"},
+	TypeClassify:  {"class_id", "class_name", "usage"},
+	TypeKnowledge: {"text", "hits", "count"},
+	TypeTemplate:  {"text"},
+	TypeAnswer:    {"text"},
+	TypeList:      {"items", "first", "last", "count"},
+	TypeIterate:   {"items", "count", "failed"},
+	TypeDocument:  {"text", "documents", "count"},
+}
+
+// BadFields 找出引用了上游没有的输出字段的地方：要到运行时才会失败，AI 改流程时先拦下来。
+// 不放进 Parse：引用可能在走不到的分支里，不能让已经发布的流程因此停下。
+func (s *Spec) BadFields() ValidationError {
+	known := map[string][]string{}
+	s.Each(func(n *Node) {
+		fields := outputFields[n.Type]
+		var c LLMConfig
+		switch {
+		case fields == nil || n.OnError == "default": // 失败时的默认输出可以是任何字段
+			return
+		case n.Type == TypeLLM && json.Unmarshal(n.Config, &c) == nil && len(c.Schema) == 0:
+			fields = []string{"text", "usage", "finish_reason"}
+		}
+		known[n.ID] = fields
+	})
+	var out ValidationError
+	s.Each(func(n *Node) {
+		for _, ref := range append(configRefs(n), untilRefs(n)...) {
+			parts := strings.Split(ref, ".")
+			fields := known[parts[0]]
+			if len(parts) < 2 || fields == nil || parts[1] == "error_message" || slices.Contains(fields, parts[1]) {
+				continue
+			}
+			hint := ""
+			if parts[1] == "json" {
+				hint = "；模型节点写了 schema 才有 json"
+			}
+			out = append(out, Problem{Node: n.ID, Field: "config", Message: fmt.Sprintf("引用 {{%s}}：节点 %s 只输出 %s%s", ref, parts[0], strings.Join(fields, " / "), hint)})
+		}
+	})
+	return out
+}
+
 func each(nodes []Node, fn func(*Node)) {
 	for i := range nodes {
 		fn(&nodes[i])

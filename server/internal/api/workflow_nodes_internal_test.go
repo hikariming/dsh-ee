@@ -109,3 +109,14 @@ func TestWorkflowDialControl(t *testing.T) {
 		}
 	}
 }
+
+// 模型把输出上限全用在思考上：节点失败并说明原因，不能把空回答当成功。
+func TestWorkflowEmptyAnswer(t *testing.T) {
+	f := newWorkflowFixture(t)
+	s := f.server(func(string) {})
+	f.engine(s)
+	id := f.run(s, `{"version":1,"nodes":[{"id":"start","type":"start"},{"id":"a","type":"llm","config":{"model":"chat","prompt":"想太久","max_tokens":10}},{"id":"end","type":"end","config":{"outputs":{"r":"{{a.text}}"}}}],"edges":[{"from":"start","to":"a"},{"from":"a","to":"end"}]}`)
+	if r := f.wait(id, store.WorkflowFailed); !strings.Contains(r.Error, "输出上限") {
+		t.Errorf("没有说明原因：%s", r.Error)
+	}
+}

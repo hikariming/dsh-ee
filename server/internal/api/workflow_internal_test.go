@@ -176,6 +176,10 @@ func newWorkflowFixture(t *testing.T) *workflowFixture {
 				map[string]any{"id": "c2", "type": "function", "function": map[string]any{"name": "kb__read", "arguments": `{"doc":1}`}}}}}}})
 			return
 		}
+		if bytes.Contains(body, []byte("想太久")) { // 推理模型把上限全用在思考上
+			writeJSON(w, http.StatusOK, map[string]any{"choices": []any{map[string]any{"finish_reason": "length", "message": map[string]any{"content": ""}}}})
+			return
+		}
 		content := "模型回答"
 		switch {
 		case f.onAsk != nil && f.onAsk(body) != "":

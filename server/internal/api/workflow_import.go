@@ -365,6 +365,9 @@ func (s *Server) handleWorkflowAssist(w http.ResponseWriter, r *http.Request) {
 			return nil
 		}
 		next, err := applyEdits(in.Draft, edits)
+		if err == nil {
+			next, err = markReadOnly(next, catalog)
+		}
 		if err != nil {
 			return err
 		}
@@ -389,7 +392,36 @@ func (s *Server) handleWorkflowAssist(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// catalogProblems 拦住模型编造的模型、工具和知识库；草稿里原来就有的不管。
+// markReadOnly 按工具清单填好每个工具节点的 read_only，和手工在画布上选工具一样。不能靠模型记得写：
+// 漏了，崩溃后引擎会当成写操作停下来等人；多写了，运行时会被拒绝。
+func markReadOnly(draft json.RawMessage, c *workflowCatalog) (json.RawMessage, error) {
+	var root map[string]any
+	if err := workflow.Decode(draft, &root); err != nil {
+		return nil, err
+	}
+	eachGraph(root, "", func(g map[string]any, _ string) bool {
+		nodes, _ := g["nodes"].([]any)
+		for _, item := range nodes {
+			n, _ := item.(map[string]any)
+			config, _ := n["config"].(map[string]any)
+			if n["type"] != workflow.TypeTool || config == nil {
+				continue
+			}
+			for _, t := range c.Tools {
+				if t.Connection != config["connection"] || t.Tool != config["tool"] {
+					continue
+				}
+				if delete(config, "read_only"); t.ReadOnly {
+					config["read_only"] = true
+				}
+			}
+		}
+		return false
+	})
+	return json.Marshal(root)
+}
+
+// catalogProblems 拦住模型编造的模型、工具和知识库（草稿里原来就有的不管），以及引用上游没有的输出字段。
 func catalogProblems(spec *workflow.Spec, before json.RawMessage, c *workflowCatalog) error {
 	type resource struct {
 		Model      string                   `json:"model"`
@@ -441,7 +473,7 @@ func catalogProblems(spec *workflow.Spec, before json.RawMessage, c *workflowCat
 	if json.Unmarshal(before, &old) == nil {
 		names(&old, func(_, name string) { known[name] = true })
 	}
-	var problems workflow.ValidationError
+	problems := spec.BadFields()
 	names(spec, func(node, name string) {
 		if !known[name] {
 			problems = append(problems, workflow.Problem{Node: node, Field: "config", Message: "清单里没有" + name})

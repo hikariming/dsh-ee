@@ -215,7 +215,7 @@ func evalCondition(c Condition) (bool, error) {
 		}
 		return equal == (c.Op == "eq"), nil
 	case "gt", "gte", "lt", "lte":
-		l, r, ok := numbers(c.Left, c.Right)
+		l, r, ok := numbers(c.Left, numeric(c.Right))
 		if !ok {
 			return false, errors.New("大小比较的两边都要是数字")
 		}
@@ -283,6 +283,19 @@ func evalCondition(c Condition) (bool, error) {
 }
 
 // numbers 精确比较数字，不经过浮点；只认 JSON 数字，"10" 这样的文本不自动转换。
+// numeric 把条件右边写成文本的数字（"0"、" 3.5 "）当数字：它常常是手填的，Dify 也这样转换。左边是上游的值，不转。
+func numeric(v any) any {
+	s, ok := v.(string)
+	if !ok {
+		return v
+	}
+	var n json.Number
+	if json.Unmarshal([]byte(strings.TrimSpace(s)), &n) != nil || n == "" {
+		return v
+	}
+	return n
+}
+
 func numbers(a, b any) (*big.Rat, *big.Rat, bool) {
 	l, ok1 := number(a)
 	r, ok2 := number(b)
