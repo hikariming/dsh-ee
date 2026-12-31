@@ -114,7 +114,8 @@ func (s *Server) sendChat(ctx context.Context, c workflowCaller, in chatInput) (
 	}
 	m := &store.WorkflowMessage{PublicID: store.NewUUID(), Query: in.Query, Files: files}
 	runContext, err := json.Marshal(workflow.RunContext{Conv: vars, History: history, Stream: true, Sys: map[string]any{
-		"query": in.Query, "files": in.Files, "conversation_id": conv.PublicID, "message_id": m.PublicID, "turn": len(history) + 1, "user": s.callerName(ctx, c),
+		"query": in.Query, "files": in.Files, "conversation_id": conv.PublicID, "message_id": m.PublicID, "turn": len(history) + 1, "dialogue_count": len(history), // 和 Dify 一样从 0 计
+		"user": s.callerName(ctx, c),
 	}})
 	if err != nil {
 		return nil, nil, err

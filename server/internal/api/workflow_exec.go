@@ -6,13 +6,12 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"io"
 	"net/http"
 	"strings"
 	"time"
 
+	"github.com/hikariming/dsh-ee/server/internal/jsrun"
 	"github.com/hikariming/dsh-ee/server/internal/rbac"
-	"github.com/hikariming/dsh-ee/server/internal/runtime"
 	"github.com/hikariming/dsh-ee/server/internal/secret"
 	"github.com/hikariming/dsh-ee/server/internal/store"
 	"github.com/hikariming/dsh-ee/server/internal/workflow"
@@ -40,6 +39,7 @@ func (s *Server) newWorkflowEngine() *workflow.Engine {
 		workflow.TypeExtract:   workflowExtract{workflowLLM{s, s.Handler()}},
 		workflow.TypeKnowledge: workflowKnowledge{s},
 		workflow.TypeTool:      workflowTool{s},
+		workflow.TypeAssistant: workflowAssistant{workflowLLM{s, s.Handler()}},
 		workflow.TypeResearch:  workflowResearch{workflowLLM{s, s.Handler()}},
 		workflow.TypeDocument:  workflowDocument{s},
 		workflow.TypeHTTP:      newWorkflowHTTP(s.opts.WorkflowHTTPHosts),
@@ -92,12 +92,7 @@ func (e workflowLLM) Execute(ctx context.Context, t workflow.Task) (any, error) 
 	if system != "" {
 		messages = append(messages, map[string]any{"role": "system", "content": system})
 	}
-	if c.Memory > 0 && t.Context != nil {
-		h := t.Context.History
-		for _, turn := range h[max(len(h)-c.Memory, 0):] {
-			messages = append(messages, map[string]any{"role": "user", "content": turn.Query}, map[string]any{"role": "assistant", "content": turn.Answer})
-		}
-	}
+	messages = append(messages, memoryMessages(t, c.Memory)...)
 	var content any = c.Prompt
 	if c.Images != nil {
 		parts, err := e.s.imageParts(ctx, t.OwnerID, c.Images)
@@ -117,6 +112,15 @@ func (e workflowLLM) Execute(ctx context.Context, t workflow.Task) (any, error) 
 	}
 	if c.TopP != nil {
 		body["top_p"] = *c.TopP
+	}
+	if c.PresencePenalty != nil {
+		body["presence_penalty"] = *c.PresencePenalty
+	}
+	if c.FrequencyPenalty != nil {
+		body["frequency_penalty"] = *c.FrequencyPenalty
+	}
+	if len(c.Stop) > 0 {
+		body["stop"] = c.Stop
 	}
 	r, err := e.chat(ctx, t, c.Model, body, t.Emit != nil && schema == nil)
 	if err != nil {
@@ -377,36 +381,10 @@ func (b *responseBuffer) Write(p []byte) (int, error) {
 
 type workflowCode struct{ s *Server }
 
-const (
-	workflowCodeDir = "/tmp/dsh-ee-code"
-	// 源码作为函数体执行，参数是 inputs，返回值写回文件。stdout 只用于调试，不影响结果。
-	workflowCodeRunner = `import { readFileSync, writeFileSync } from 'node:fs';
-const AsyncFunction = (async () => {}).constructor;
-const run = new AsyncFunction('inputs', readFileSync('source.js', 'utf8'));
-const output = await run(JSON.parse(readFileSync('inputs.json', 'utf8')));
-writeFileSync('output.json', JSON.stringify(output ?? null) ?? 'null');
-process.exit(0);
-`
-	workflowPythonRunner = `import json
-scope = {"__name__": "workflow_code"}
-with open("source.py", encoding="utf-8") as f:
-    exec(compile(f.read(), "source.py", "exec"), scope)
-with open("inputs.json", encoding="utf-8") as f:
-    inputs = json.load(f)
-output = scope["main"](**inputs)
-with open("output.json", "w", encoding="utf-8") as f:
-    json.dump(output, f, ensure_ascii=False, allow_nan=False)
-`
-)
-
-// Replay：沙箱断网且用完即毁，重跑不会影响外部。
+// Replay：代码碰不到外部，重跑没有影响。
 func (workflowCode) Replay() workflow.Replay { return workflow.ReplayRerun }
 
 func (e workflowCode) Execute(ctx context.Context, t workflow.Task) (any, error) {
-	opts := e.s.opts.Runtime
-	if opts.Provider == nil {
-		return nil, workflow.Permanent(errors.New("云端运行时未启用"))
-	}
 	var c struct {
 		Language string          `json:"language"`
 		Source   string          `json:"source"`
@@ -415,62 +393,16 @@ func (e workflowCode) Execute(ctx context.Context, t workflow.Task) (any, error)
 	if err := json.Unmarshal(t.Config, &c); err != nil {
 		return nil, workflow.Permanent(err)
 	}
+	if c.Language != "" && c.Language != workflow.LangJavaScript {
+		return nil, workflow.Permanent(errors.New("只能执行 JavaScript，这段代码还没有改写"))
+	}
 	if len(c.Inputs) == 0 {
 		c.Inputs = json.RawMessage(`{}`)
 	}
 	if err := e.s.workflowOwner(ctx, t.OwnerID); err != nil {
 		return nil, err
 	}
-	// AllowedHosts 必须是空切片而不是 nil：nil 表示不设网络策略。
-	spec := runtime.SandboxSpec{Image: opts.Image, Timeout: t.Timeout + 30*time.Second, AllowedHosts: []string{}}
-	if opts.Computer.NativeDiskQuota {
-		spec.DiskQuotaBytes = opts.Computer.DiskLimitBytes
-	}
-	sandbox, err := opts.Provider.Create(ctx, spec)
-	if err != nil {
-		return nil, fmt.Errorf("创建沙箱失败: %w", err)
-	}
-	defer func() {
-		c, stop := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-		defer stop()
-		if err := sandbox.Destroy(c); err != nil {
-			e.s.log.Warn("销毁工作流沙箱失败，等它自己到期", "workflow_run", t.RunID, "node", t.NodeID, "err", err)
-		}
-	}()
-	setup, err := sandbox.Exec(ctx, runtime.Command{Args: []string{"mkdir", "-p", workflowCodeDir}, Timeout: 10 * time.Second})
-	if err != nil || setup.ExitCode != 0 {
-		return nil, errors.New("准备沙箱失败")
-	}
-	command, files := []string{"node", "run.mjs"}, map[string][]byte{"run.mjs": []byte(workflowCodeRunner), "source.js": []byte(c.Source)}
-	if c.Language == workflow.LangPython {
-		command, files = []string{"python3", "-I", "run.py"}, map[string][]byte{"run.py": []byte(workflowPythonRunner), "source.py": []byte(c.Source)}
-	}
-	files["inputs.json"] = c.Inputs
-	for name, content := range files {
-		if err := sandbox.WriteFile(ctx, workflowCodeDir+"/"+name, content); err != nil {
-			return nil, fmt.Errorf("写入沙箱失败: %w", err)
-		}
-	}
-	res, err := sandbox.Exec(ctx, runtime.Command{Args: command, Dir: workflowCodeDir, Timeout: t.Timeout})
-	if err != nil {
-		return nil, fmt.Errorf("执行代码失败: %w", err)
-	}
-	if res.ExitCode != 0 {
-		return nil, fmt.Errorf("代码退出码 %d：%s", res.ExitCode, res.Stderr)
-	}
-	f, err := sandbox.ReadFile(ctx, workflowCodeDir+"/output.json")
-	if err != nil {
-		return nil, fmt.Errorf("读取代码结果失败: %w", err)
-	}
-	defer f.Close()
-	out, err := io.ReadAll(io.LimitReader(f, workflow.MaxDataBytes+1))
-	if err != nil {
-		return nil, fmt.Errorf("读取代码结果失败: %w", err)
-	}
-	if len(out) > workflow.MaxDataBytes {
-		return nil, workflow.Permanent(errors.New("代码结果超过 1 MiB"))
-	}
-	return json.RawMessage(out), nil
+	return jsrun.Run(ctx, c.Source, c.Inputs, t.Timeout)
 }
 
 type workflowAgent struct {

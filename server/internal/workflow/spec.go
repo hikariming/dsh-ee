@@ -72,9 +72,12 @@ type LLMConfig struct {
 	Prompt    string `json:"prompt"`
 	MaxTokens int    `json:"max_tokens,omitempty"`
 	// Memory 是带上最近几轮对话，只在对话流程里有意义。
-	Memory      int      `json:"memory,omitempty"`
-	Temperature *float64 `json:"temperature,omitempty"`
-	TopP        *float64 `json:"top_p,omitempty"`
+	Memory           int      `json:"memory,omitempty"`
+	Temperature      *float64 `json:"temperature,omitempty"`
+	TopP             *float64 `json:"top_p,omitempty"`
+	PresencePenalty  *float64 `json:"presence_penalty,omitempty"`
+	FrequencyPenalty *float64 `json:"frequency_penalty,omitempty"`
+	Stop             []string `json:"stop,omitempty"`
 	// Schema 不为空时要求模型按这个 JSON Schema 回答，结果放在输出的 json 里。
 	Schema json.RawMessage `json:"schema,omitempty"`
 	// Images 引用图片文件，或文件数组。
@@ -84,11 +87,13 @@ type LLMConfig struct {
 // 代码节点的语言。
 const (
 	LangJavaScript = "javascript"
-	LangPython     = "python"
+	// 下面两种只出现在从 Dify 导入的草稿里：保留原文供改写，不能发布和运行。
+	LangPython = "python"
+	LangJinja  = "jinja2"
 )
 
 // CodeConfig 的 Source 不做模板替换：上游内容只能作为数据从 Inputs 进来，不会变成代码。
-// JavaScript 的 Source 是函数体，参数是 inputs；Python 要定义 main，Inputs 按关键字参数传入。
+// Source 是 JavaScript 函数体，参数是 inputs，返回一个对象。
 type CodeConfig struct {
 	Language string         `json:"language,omitempty"`
 	Source   string         `json:"source"`
@@ -300,8 +305,8 @@ func (v *validator) node(n *Node, depth int) {
 		var c CodeConfig
 		if config(&c) {
 			text("config.source", c.Source)
-			if c.Language != "" && c.Language != LangJavaScript && c.Language != LangPython {
-				v.add(n.ID, "config.language", "只能是 javascript 或 python")
+			if c.Language != "" && c.Language != LangJavaScript && c.Language != LangPython && c.Language != LangJinja {
+				v.add(n.ID, "config.language", "只能是 javascript")
 			}
 		}
 	case TypeAgent:

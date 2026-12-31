@@ -13,7 +13,7 @@ import { FieldsForm, fieldDefaults, fieldsReady } from "../components/workflow/f
 import { Report } from "../components/workflow/import-dialog";
 import { Item, JsonInput, areaCls, iconBtn } from "../components/workflow/inputs";
 import { NodeForm } from "../components/workflow/node-form";
-import { AssistPanel, KeysPanel, RunsPanel, SecretsPanel, SharePanel, TestsPanel, TriggersPanel, VersionsPanel } from "../components/workflow/panels";
+import { AssistPanel, type AssistStep, KeysPanel, RunsPanel, SecretsPanel, SharePanel, TestsPanel, TriggersPanel, VersionsPanel } from "../components/workflow/panels";
 import { RunView } from "../components/workflow/run-view";
 import { useStore } from "../lib/store";
 import { useAction, useApi } from "../lib/use-api";
@@ -73,6 +73,8 @@ function useDraft(initial: Workflow) {
   const flush = useCallback((): Promise<boolean> => {
     const r = ref.current;
     clearTimeout(r.timer);
+    // 没有要存的就直接返回：下面的函数体不经过 await 就结束时，finally 会先于赋值执行，saving 就再也清不掉了
+    if (!r.saving && !r.dirty) return Promise.resolve(!r.conflict);
     r.saving ??= (async () => {
       try {
         while (r.dirty && !r.conflict) {
@@ -353,6 +355,7 @@ function Editor({ initial, report }: { initial: Workflow; report: ReportItem[] }
   const [path, setPath] = useState<string[]>([]);
   const [selected, setSelected] = useState<string | null>(null);
   const [panel, setPanel] = useState<Panel | "info">(report.length ? "assist" : null);
+  const [assistSteps, setAssistSteps] = useState<AssistStep[]>([]);
   const [palette, setPalette] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [view, setView] = useState(0);
@@ -764,7 +767,7 @@ function Editor({ initial, report }: { initial: Workflow; report: ReportItem[] }
                       <Report items={report} />
                     </Item>
                   )}
-                  <AssistPanel wf={wf} spec={doc.spec} layout={doc.layout} report={report} catalog={catalog.data} onApply={(s) => replace(s)} />
+                  <AssistPanel wf={wf} spec={doc.spec} layout={doc.layout} report={report} catalog={catalog.data} node={selected ?? undefined} steps={assistSteps} setSteps={setAssistSteps} onApply={(s) => replace(s)} />
                 </div>
               )}
             </div>

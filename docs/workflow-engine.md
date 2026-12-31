@@ -25,7 +25,7 @@ POST /api/workflow/runs
  workflow_node_runs ◄──每步先记后做、做完再记──┤
  workflow_events                               ├─ start / if / end   引擎内置
                                                ├─ llm    → 进程内走 /v1/chat/completions
-                                               ├─ code   → OpenSandbox 一次性沙箱，断网
+                                               ├─ code   → 进程内 QuickJS 隔离环境，断网
                                                └─ agent  → runtime_tasks（DSH headless）
 ```
 
@@ -75,7 +75,7 @@ POST /api/workflow/runs
 | `if` | `match`、`conditions` | `result` |
 | `switch` | `cases[{id, match, conditions}]`，走第一个成立的 | `case` |
 | `start` | `inputs`：输入表单，按类型校验；对话流程还有 `opening`、`suggestions` 和会话变量 | 每个输入一个字段 |
-| `template` | `template`，只支持 `{{引用}}`；导入的 Jinja2 语法改用 Python 代码节点执行 | `text` |
+| `template` | `template`，只支持 `{{引用}}`；导入的 Jinja2 语法在导入时编译成 JavaScript 代码节点 | `text` |
 | `aggregate` | `groups{名字: [候选值]}`，各取第一个非空的 | 每组一个字段 |
 | `list` | `items`、`filter`、`sort`、`limit` | `items`、`count`（截断前）、`first`、`last` |
 | `llm` | `model`、`system`、`prompt`、`memory`、`images`、`schema`、`max_tokens`、`temperature`、`top_p` | `text`、`json`（设了 `schema` 时）、`finish_reason`、`usage` |
@@ -84,17 +84,18 @@ POST /api/workflow/runs
 | `knowledge` | `query`、`kb_ids`、`mode`、`folder`、`limit` | `hits`、`text`、`count` |
 | `http` | `method`、`url`、`headers`、`query`、`body` 或 `form` | `status`、`headers`、`body`、`json` |
 | `code` | `language`、`source`、`inputs` | 返回的对象 |
+| `assistant` | `model`、`prompt`、`system`、`memory`、`tools`、`kb_ids`、`max_steps`（最多 20）；模型自己调用只读工具，不需要云端运行时 | `text`、`steps`、`usage` |
 | `agent` | `prompt` | `summary`、`task_id` |
 | `research` | `model`、`question`、`instruction`、`kb_ids`、`max_steps`（最多 20） | `text`、`sources` |
 | `document` | `files` | `text`、`documents` |
-| `tool` | `connection`、`tool`、`args`、`read_only` | `text`、`json` |
+| `tool` | `connection`、`tool`、`args`、`read_only` | `text`、`json`、`files` |
 | `human` | `title`、`body`、`fields`、`actions`、`assignees`、`expires_hours` | `action`、`values`、`by` |
 | `answer` | `text`，只用于对话流程 | 说给用户的一段话 |
 | `assign` | `set`、`append`，只用于对话流程 | 改会话变量 |
 | `iterate` | `items`、`body`、`output`、`parallel`、`on_item_error` | `items`、`count`、`failed` |
 | `loop` | `vars`、`max`、`until`、`body` | 各变量的终值、`count` |
 
-JavaScript 的 `source` 是函数体，参数是 `inputs`；Python 要定义 `main`，`inputs` 按关键字参数传入（与 Dify 的写法一致）。
+代码只支持 JavaScript。`source` 是函数体，参数是 `inputs`，要 `return` 一个对象。它在服务进程里的独立 WebAssembly 沙箱（QuickJS）中运行：没有网络、文件和环境变量，最多 64 MB 内存、30 秒，不需要 OpenSandbox。另有 `parseYAML`、`sha256`、`hmacSHA256`、`base64`、`unbase64` 几个函数。`language` 为 `python` / `jinja2` 的节点只会出现在导入的草稿里，改写前不能发布。
 
 ### 3.2 迭代与循环
 
@@ -132,7 +133,7 @@ JavaScript 的 `source` 是函数体，参数是 `inputs`；Python 要定义 `ma
 | `http` 的其他方法 | **等人处理** | 可能已经写进外部系统，重发会重复 |
 | `iterate` / `loop` | 接着跑 | 循环体的进度都在 |
 | `llm` / `classify` / `extract` | 重新请求 | 没有业务副作用，代价是可能多计一次费用 |
-| `code` | 重新执行 | 沙箱断网且用完即毁，影响不到外部 |
+| `code` | 重新执行 | 隔离环境断网且用完即毁，影响不到外部 |
 | `agent` | **接上原任务** | 用固定幂等键找回 `runtime_tasks` 里那一条，不会再建一个 |
 
 **边界要说清楚：**引擎保证「结果已提交的节点不会重跑」，不保证外部动作恰好发生一次。节点可设 `"on_crash": "manual"`：崩溃后不自动重跑，节点记为 `unknown`，运行进入 `waiting`，由人选择重试、填结果或判失败。会写外部系统的节点默认就用这个策略；对方能自己去重时，可以设 `"on_crash": "rerun"` 允许重发。
@@ -155,7 +156,7 @@ Agent 任务本身由现有云端运行时调度，它的任务租约过期后�
 ## 5. 执行器
 
 - **llm**：签一张只能用这个模型的短期令牌，在进程内走完整的 `/v1/chat/completions` 处理链，模型权限、额度、故障转移和用量统计与员工自己调用一致。429 和 5xx 可重试，其他 4xx 不重试。
-- **code**：新建一次性沙箱，出站白名单为空，源码和输入写成文件，结果从文件读回，必须是 JSON 对象。
+- **code**：每次新建一个 QuickJS（WebAssembly）实例，没有网络和文件，用完丢弃；结果必须是 JSON 对象。
 - **classify / extract**：同样走网关，让模型只回 JSON，再核对分类和类型；不合格算失败，可重试。
 - **knowledge**：按运行者本人的权限做关键词检索，现有的字段级规则同样生效。检索词超过 200 字时截断。
 - **research**：模型自己决定搜什么、读哪几篇，多轮后作答。这是替代向量检索的做法：不建向量索引，也不做重排。
@@ -206,9 +207,14 @@ Agent 任务本身由现有云端运行时调度，它的任务租约过期后�
 
 ## 12. 从 Dify 导入
 
-- 导入器是普通程序，结果稳定。先给报告：转换了几个节点、哪些要处理、模型和知识库对应到哪个；确认后存成草稿，不自动运行。
+- **必须先接入模型。** 没有可用模型，或当前账号不能运行流程时，不能导入。文件内容会发给所选模型，看起来是密钥的值先遮住。
+- 分三步，全部完成才保存草稿，中途断开就不保存：
+  1. 程序转换结构，结果稳定，先给报告：转换了几个节点、模型和知识库对应到哪个。
+  2. 模型把每段 Python 改写成 JavaScript 并写出测试；服务端实际运行测试，不通过就退回重写，最多三次。Jinja2 由程序直接编译，编译不了的才交给模型。测试由模型根据原代码推算，**没有运行原来的 Python**，所以不能保证完全等价。
+  3. 模型对照原流程检查整份结果，修改同样要通过格式校验和测试，不许动已经改写好的代码。
+- 仍做不到的保留原文并列入待办，这样的草稿不能发布。
 - 导入的触发器一律先停用，避免和还在跑的 Dify 重复执行。Dify 导出文件里没有的凭据要重新填。
-- 助手按要求改草稿，只能用现有的模型、工具和知识库；给出差别，由人决定用不用。流程内容会发给所选模型。
+- 编辑器里可以用对话改流程：模型只返回增量修改，通过校验后直接应用到画布，列出差别，可以撤销。等待期间草稿又被手工改过时，由人决定是否覆盖。助手只能用现有的模型、工具和知识库，不能发布。
 - 对比测试用旧系统的输入输出逐条运行草稿，由程序判断是否一致，助手说了不算。会真的调用模型和外部接口；对话流程还不支持。
 
 ## 13. 验收
@@ -222,7 +228,7 @@ Agent 任务本身由现有云端运行时调度，它的任务租约过期后�
 
 浏览器流程由 `e2e/tests/45-workflow.mjs` 覆盖：画布编辑、试运行、单节点调试、发布、触发器、兼容接口、共享审批、对话、人工处理、冲突、导入。
 
-**还没验证**：测试里的上游模型和沙箱是替身（代码节点真的跑 Node.js，但没有隔离；Agent 节点走真实的 `runtime_tasks`，但没有启动真实 DSH）。上线前要在真实 OpenSandbox 上确认代码节点断网、真实 DSH 能完成任务，并在 OceanBase 上跑一遍测试。
+**还没验证**：测试里的上游模型和 Agent 沙箱是替身（代码节点在真正的隔离环境里运行；Agent 节点走真实的 `runtime_tasks`，但没有启动真实 DSH）。上线前要用真实模型试导入，在真实 OpenSandbox 上确认 DSH 能完成任务，并在 OceanBase 上跑一遍测试。
 
 ## 14. 路线图
 

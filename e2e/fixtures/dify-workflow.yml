@@ -27,13 +27,27 @@ workflow:
             - {role: user, text: '请回复：{{#1.ticket#}}'}
           context: {enabled: false, variable_selector: []}
           vision: {enabled: false}
+      - id: '4'
+        position: {x: 450, y: 0}
+        data:
+          type: code
+          title: 加落款
+          code_language: python3
+          code: |
+            def main(text: str) -> dict:
+                return {"result": text.strip() + "——客服"}
+          variables:
+            - {variable: text, value_selector: ['2', text]}
+          outputs:
+            result: {type: string, children: null}
       - id: '3'
         position: {x: 600, y: 0}
         data:
           type: end
           title: 结束
           outputs:
-            - {variable: reply, value_selector: ['2', text]}
+            - {variable: reply, value_selector: ['4', result]}
     edges:
       - {id: a, source: '1', target: '2', sourceHandle: source, targetHandle: target}
-      - {id: b, source: '2', target: '3', sourceHandle: source, targetHandle: target}
+      - {id: b, source: '2', target: '4', sourceHandle: source, targetHandle: target}
+      - {id: c, source: '4', target: '3', sourceHandle: source, targetHandle: target}

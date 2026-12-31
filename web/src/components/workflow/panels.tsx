@@ -1,5 +1,5 @@
 /** 编辑器右侧的管理面板：运行记录、版本、触发器、密钥、API 密钥、共享、对比测试、助手。 */
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { formatDateTime } from "../../lib/format";
 import { useConfirm } from "../../lib/confirm";
@@ -10,7 +10,7 @@ import { ErrorNote, LoadState } from "../api-ui";
 import { Combobox } from "../pickers";
 import { ScopeEditor } from "../scope-editor";
 import { useScopeOptions } from "../scope-dialog";
-import { Badge, Button, CopyBox, Notice, Toggle, cx, inputCls } from "../ui";
+import { Badge, Button, CopyBox, Notice, Spinner, Toggle, cx, inputCls } from "../ui";
 import { areaCls, Item, JsonInput, KeyValues, RemoveButton, Select } from "./inputs";
 import { JsonBlock, RunView, StatusBadge } from "./run-view";
 
@@ -497,60 +497,147 @@ export function TestsPanel({ wf, layout, beforeRun }: { wf: Workflow; layout: La
 }
 
 /** 助手：按要求改草稿，看过差别再应用。 */
-export function AssistPanel({ wf, spec, layout, report, catalog, onApply }: { wf: Workflow; spec: Spec; layout: Layout; report: ReportItem[]; catalog: Catalog | null; onApply: (s: Spec) => void }) {
+export interface AssistStep {
+  instruction: string;
+  summary: string;
+  /** 没改动时为空。 */
+  before?: Spec;
+  after?: Spec;
+}
+
+/** 用对话改流程：改动直接上画布，每一步都能撤销。对话保存在编辑器里，关掉面板不丢。 */
+export function AssistPanel({
+  wf,
+  spec,
+  layout,
+  report,
+  catalog,
+  node,
+  steps,
+  setSteps,
+  onApply,
+}: {
+  wf: Workflow;
+  spec: Spec;
+  layout: Layout;
+  report: ReportItem[];
+  catalog: Catalog | null;
+  node?: string;
+  steps: AssistStep[];
+  setSteps: (fn: (s: AssistStep[]) => AssistStep[]) => void;
+  onApply: (s: Spec) => void;
+}) {
   const { t } = useTranslation();
   const [model, setModel] = useState("");
-  const [text, setText] = useState(report.some((r) => r.level === "todo") ? t("workflow.assistMigrate") : "");
-  const [draft, setDraft] = useState<{ base: Spec; draft: Spec; summary: string } | null>(null);
+  const [text, setText] = useState(steps.length === 0 && report.some((r) => r.level === "todo") ? t("workflow.assistMigrate") : "");
+  const [asking, setAsking] = useState("");
+  const [late, setLate] = useState<{ step: AssistStep; after: Spec } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { busy, run } = useAction();
+  const now = useRef(spec);
+  now.current = spec;
   const chosen = model || catalog?.models[0]?.name || "";
-  const stale = !!draft && draft.base !== spec;
+  if (catalog && (!catalog.models.length || !catalog.can_run)) return <Notice tone="warn">{t("workflow.assistNoModel")}</Notice>;
+  const send = async () => {
+    const instruction = text.trim();
+    if (busy || !instruction || !chosen) return;
+    const before = spec;
+    setAsking(instruction);
+    setText("");
+    setError(null);
+    setLate(null);
+    const history = steps.slice(-20).map((s) => ({ instruction: s.instruction, summary: s.summary }));
+    const r = await run(() => wfApi.assist(wf.id, { model: chosen, instruction, draft: before, report: steps.length ? [] : report, history, node }));
+    setAsking("");
+    if (!r.ok) {
+      setText(instruction);
+      return setError(r.error);
+    }
+    const step: AssistStep = { instruction, summary: r.value.summary };
+    if (!r.value.changed) return setSteps((s) => [...s, step]);
+    // 等模型的时候又手工改过：不能悄悄盖掉，让人决定
+    if (now.current !== before) return setLate({ step, after: r.value.draft });
+    onApply(r.value.draft);
+    setSteps((s) => [...s, { ...step, before, after: r.value.draft }]);
+  };
+  const last = steps.at(-1);
   return (
     <div className="space-y-4">
       <p className="text-xs leading-5 text-neutral-500">{t("workflow.assistHint")}</p>
-      <Item label={t("workflow.model")}>
-        <Combobox aria-label={t("workflow.assistModel")} value={chosen} onChange={setModel} options={(catalog?.models ?? []).map((m) => ({ value: m.name, label: m.title || m.name, hint: m.name }))} />
-      </Item>
-      <Item label={t("workflow.assistAsk")}>
-        <textarea aria-label={t("workflow.assistAsk")} rows={5} value={text} onChange={(e) => setText(e.target.value)} className={areaCls} />
-      </Item>
-      <Button
-        size="sm"
-        variant="secondary"
-        disabled={busy || !text.trim() || !chosen}
-        onClick={async () => {
-          setDraft(null);
-          const r = await run(() => wfApi.assist(wf.id, { model: chosen, instruction: text, draft: spec, report }));
-          setError(r.ok ? null : r.error);
-          if (r.ok) setDraft({ base: spec, ...r.value });
-        }}
-      >
-        {t(busy ? "workflow.assisting" : "workflow.assistGo")}
-      </Button>
-      {error && <ErrorNote>{error}</ErrorNote>}
-      {draft && (
+      {steps.map((s, i) => (
+        <div key={i} data-assist-step className="space-y-2">
+          <div className="ml-auto w-fit max-w-[90%] rounded-lg bg-neutral-100 px-3 py-2 text-[13px] leading-5 break-words whitespace-pre-wrap">{s.instruction}</div>
+          <p className="text-[13px] leading-5 whitespace-pre-wrap">{s.summary}</p>
+          {s.before && s.after && <Changes list={diffSpecs(s.before, s.after)} layout={layout} />}
+          {s === last && s.before && s.after === spec && (
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => {
+                onApply(s.before!);
+                setSteps((x) => x.slice(0, -1));
+                setText(s.instruction);
+              }}
+            >
+              {t("workflow.assistUndo")}
+            </Button>
+          )}
+        </div>
+      ))}
+      {asking && (
+        <div className="space-y-2">
+          <div className="ml-auto w-fit max-w-[90%] rounded-lg bg-neutral-100 px-3 py-2 text-[13px] leading-5 break-words whitespace-pre-wrap">{asking}</div>
+          <div role="status" className="flex items-center gap-2 text-[13px] text-neutral-500">
+            <Spinner /> {t("workflow.assisting")}
+          </div>
+        </div>
+      )}
+      {late && (
         <div className="space-y-3 rounded-md border border-neutral-200 p-3">
-          <p className="text-[13px] leading-5 whitespace-pre-wrap">{draft.summary}</p>
-          <Changes list={diffSpecs(spec, draft.draft)} layout={layout} />
-          {stale && <Notice tone="warn">{t("workflow.assistStale")}</Notice>}
+          <p className="text-[13px] leading-5 whitespace-pre-wrap">{late.step.summary}</p>
+          <Notice tone="warn">{t("workflow.assistStale")}</Notice>
+          <Changes list={diffSpecs(spec, late.after)} layout={layout} />
           <div className="flex gap-2">
             <Button
               size="sm"
               variant="secondary"
               onClick={() => {
-                onApply(draft.draft);
-                setDraft(null);
+                onApply(late.after);
+                setSteps((s) => [...s, { ...late.step, before: spec, after: late.after }]);
+                setLate(null);
               }}
             >
               {t("workflow.apply")}
             </Button>
-            <Button size="sm" variant="ghost" onClick={() => setDraft(null)}>
+            <Button size="sm" variant="ghost" onClick={() => setLate(null)}>
               {t("workflow.discard")}
             </Button>
           </div>
         </div>
       )}
+      {error && <ErrorNote>{error}</ErrorNote>}
+      <Item label={t("workflow.assistAsk")} hint={node ? t("workflow.assistNode", { name: layout[node]?.title || node }) : undefined}>
+        <textarea
+          aria-label={t("workflow.assistAsk")}
+          rows={4}
+          value={text}
+          placeholder={t("workflow.assistExample")}
+          onChange={(e) => setText(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
+              e.preventDefault();
+              void send();
+            }
+          }}
+          className={areaCls}
+        />
+      </Item>
+      <Item label={t("workflow.model")}>
+        <Combobox aria-label={t("workflow.assistModel")} value={chosen} onChange={setModel} options={(catalog?.models ?? []).map((m) => ({ value: m.name, label: m.title || m.name, hint: m.name }))} />
+      </Item>
+      <Button size="sm" disabled={busy || !text.trim() || !chosen} onClick={() => void send()}>
+        {t("workflow.assistGo")}
+      </Button>
     </div>
   );
 }

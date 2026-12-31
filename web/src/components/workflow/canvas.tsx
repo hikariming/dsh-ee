@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { Background, Controls, Handle, MiniMap, Position, ReactFlow, ReactFlowProvider, useEdgesState, useNodesState, useReactFlow, type Connection, type Edge, type Node, type NodeProps } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { Bot, Braces, CircleAlert, CirclePlay, CircleStop, Code, FileText, GitBranch, GitMerge, Globe, HelpCircle, Library, ListFilter, MessageSquareText, Pencil, Repeat, Repeat2, Route, SearchCheck, Sparkles, Tags, TextCursorInput, UserCheck, Wrench, type LucideIcon } from "lucide-react";
+import { Bot, BotMessageSquare, Braces, CircleAlert, CirclePlay, CircleStop, Code, FileText, GitBranch, GitMerge, Globe, HelpCircle, Library, ListFilter, MessageSquareText, Pencil, Repeat, Repeat2, Route, SearchCheck, Sparkles, Tags, TextCursorInput, UserCheck, Wrench, type LucideIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { edgeKey, exitsOf, isNodeType, NODE_W, positions, wouldCycle, type Catalog, type Graph, type Layout, type WfEdge, type WfNode } from "../../lib/workflow";
 import { useDark } from "../kou-root";
@@ -15,6 +15,7 @@ export const NODE_ICONS: Record<string, LucideIcon> = {
   llm: Sparkles,
   classify: Tags,
   extract: TextCursorInput,
+  assistant: BotMessageSquare,
   agent: Bot,
   knowledge: Library,
   research: SearchCheck,
@@ -108,7 +109,7 @@ function summary(n: WfNode, catalog: Catalog | null): string {
   const model = c.model && c.model !== "todo" ? (catalog?.models.find((m) => m.name === c.model)?.title ?? c.model) : "";
   if (n.type === "tool") return c.connection && c.connection !== "todo" ? `${c.connection} / ${c.tool}` : "";
   if (n.type === "http") return `${c.method ?? ""} ${c.url ?? ""}`.trim();
-  if (n.type === "code") return c.language === "python" ? "Python" : "JavaScript";
+  if (n.type === "code") return c.language === "python" ? "Python" : c.language === "jinja2" ? "Jinja2" : "JavaScript";
   if (n.type === "start") return (c.fields ?? []).map((f: any) => f.label || f.name).join("、");
   if (n.type === "human") return c.title ?? "";
   if (n.type === "iterate" || n.type === "loop") return c.body ? `${Math.max(0, c.body.nodes.length - 2)}` : "";

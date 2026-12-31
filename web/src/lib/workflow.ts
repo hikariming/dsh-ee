@@ -1,4 +1,5 @@
 /** 工作流：接口、流程格式（docs/workflow-engine.md §2）和画布用到的图操作。 */
+import i18n from "../i18n";
 import { ApiError, request, type Scope } from "./api";
 
 export type Json = null | boolean | number | string | Json[] | { [k: string]: Json };
@@ -182,6 +183,8 @@ export interface ReportItem {
   type?: string;
   level: "note" | "todo";
   message: string;
+  /** 代码改写：导入时由模型处理，处理不了才留给人。 */
+  code?: boolean;
 }
 export interface ImportResult {
   name: string;
@@ -255,9 +258,45 @@ export const wfApi = {
   deleteConversation: (id: number, c: string) => request<void>("DELETE", `${w(id)}/conversations/${seg(c)}`),
   feedback: (id: number, c: string, m: string, rating: string) => request<void>("POST", `${w(id)}/conversations/${seg(c)}/messages/${seg(m)}/feedback`, { rating }),
   catalog: () => request<Catalog>("GET", "/api/workflow/catalog"),
-  importDify: (b: { dsl: string; name: string; options: ImportOptions; preview: boolean }) => request<{ result: ImportResult; workflow?: Workflow; webhooks?: Record<string, string> }>("POST", "/api/workflow/import", b),
-  assist: (id: number, b: { model: string; instruction: string; draft: Spec; report: ReportItem[] }) => request<{ draft: Spec; summary: string }>("POST", `${w(id)}/assist`, b),
+  previewDify: (b: { dsl: string; options: ImportOptions; model: string }) => request<{ result: ImportResult }>("POST", "/api/workflow/import", { ...b, name: "", preview: true }),
+  importDify,
+  assist: (id: number, b: { model: string; instruction: string; draft: Spec; report: ReportItem[]; history: { instruction: string; summary: string }[]; node?: string }) => request<{ draft: Spec; summary: string; changed: boolean }>("POST", `${w(id)}/assist`, b),
 };
+
+export interface ImportProgress {
+  stage: "rewrite" | "review";
+  done: number;
+  total: number;
+  title?: string;
+}
+
+/** 导入要等模型逐段改写和检查，边做边报进度；中途断开就算没导入。 */
+async function importDify(b: { dsl: string; name: string; options: ImportOptions; model: string }, on: (p: ImportProgress) => void, signal?: AbortSignal) {
+  const broken = () => new ApiError(0, i18n.t("workflow.importBroken"));
+  const res = await fetch("/api/workflow/import", { method: "POST", credentials: "same-origin", headers: { "Content-Type": "application/json" }, body: JSON.stringify(b), signal }).catch((e: Error) => {
+    throw e.name === "AbortError" ? e : broken();
+  });
+  if (!res.ok || !res.body) {
+    const data = (await res.json().catch(() => null)) as { error?: string } | null;
+    throw new ApiError(res.status, data?.error || broken().message);
+  }
+  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
+  for (let rest = ""; ; ) {
+    const { done, value } = await reader.read().catch((e: Error) => {
+      throw e.name === "AbortError" ? e : broken();
+    });
+    if (done) throw broken();
+    const parts = (rest + value).split("\n\n");
+    rest = parts.pop()!;
+    for (const part of parts) {
+      const event = /^event: (.*)$/m.exec(part)?.[1];
+      const data = JSON.parse(/^data: (.*)$/m.exec(part)?.[1] ?? "null");
+      if (event === "progress") on(data);
+      else if (event === "error") throw new ApiError(500, data.error || broken().message);
+      else if (event === "done") return data as { result: ImportResult; workflow: Workflow; webhooks?: Record<string, string> };
+    }
+  }
+}
 
 /** 跟着一次运行，直到结束或等人处理；断开后浏览器会自动重连。返回停止函数。 */
 export function watchRun(
@@ -292,13 +331,13 @@ export const isConflict = (e: unknown) => e instanceof ApiError && e.status === 
 // ---- 节点目录 ----
 
 export const NODE_GROUPS = [
-  { key: "ai", types: ["llm", "classify", "extract", "agent"] },
+  { key: "ai", types: ["llm", "classify", "extract", "assistant", "agent"] },
   { key: "data", types: ["knowledge", "research", "document", "http", "tool"] },
   { key: "logic", types: ["if", "switch", "iterate", "loop", "aggregate"] },
   { key: "transform", types: ["template", "code", "list"] },
   { key: "interact", types: ["human", "answer", "assign"] },
 ] as const;
-export const NODE_TYPES = ["start", "llm", "classify", "extract", "agent", "knowledge", "research", "document", "http", "tool", "if", "switch", "iterate", "loop", "aggregate", "template", "code", "list", "human", "answer", "assign", "end"] as const;
+export const NODE_TYPES = ["start", "llm", "classify", "extract", "assistant", "agent", "knowledge", "research", "document", "http", "tool", "if", "switch", "iterate", "loop", "aggregate", "template", "code", "list", "human", "answer", "assign", "end"] as const;
 export type NodeType = (typeof NODE_TYPES)[number];
 export const isNodeType = (t: string): t is NodeType => (NODE_TYPES as readonly string[]).includes(t);
 
@@ -325,6 +364,8 @@ export function newConfig(type: string, id: string, model: string): Config {
       return { model, query: "", classes: [{ id: "a", name: "" }, { id: "b", name: "" }] };
     case "extract":
       return { model, query: "", parameters: [{ name: "value", type: "string" }] };
+    case "assistant":
+      return { model, prompt: "" };
     case "agent":
       return { prompt: "" };
     case "knowledge":
@@ -399,6 +440,8 @@ export function outputsOf(n: WfNode): string[] {
         return ["class_id", "class_name"];
       case "extract":
         return names(c.parameters);
+      case "assistant":
+        return ["text", "steps"];
       case "agent":
         return ["summary"];
       case "knowledge":
@@ -410,7 +453,7 @@ export function outputsOf(n: WfNode): string[] {
       case "http":
         return ["json", "body", "status", "headers"];
       case "tool":
-        return ["text", "json"];
+        return ["text", "json", "files"];
       case "iterate":
         return ["items", "count", "failed"];
       case "loop":
@@ -620,7 +663,7 @@ export function refsFor(spec: Spec, layout: Layout, path: string[], id: string, 
   const start = spec.nodes.find((n) => n.type === "start");
   const conv = names(start?.config?.conversation);
   if (conv.length) out.push({ id: "conv", label: "conv", fields: conv });
-  out.push({ id: "sys", label: "sys", fields: [...(chat ? ["query", "files", "turn", "conversation_id"] : []), "user", "time", "run_id"] });
+  out.push({ id: "sys", label: "sys", fields: [...(chat ? ["query", "files", "turn", "dialogue_count", "conversation_id"] : []), "user", "time", "run_id"] });
   if (secrets.length && here?.nodes.find((n) => n.id === id)?.type === "http") out.push({ id: "secret", label: "secret", fields: secrets });
   return out;
 }

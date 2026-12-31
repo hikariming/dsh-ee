@@ -6,7 +6,6 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
-	"os/exec"
 	"strconv"
 	"strings"
 	"testing"
@@ -30,9 +29,6 @@ func (f *workflowFixture) run(s *Server, spec string) int64 {
 func TestWorkflowServiceNodes(t *testing.T) {
 	f := newWorkflowFixture(t)
 	t.Parallel()
-	if _, err := exec.LookPath("python3"); err != nil {
-		t.Skip("没有 python3")
-	}
 	ctx, stop := context.WithCancel(context.Background())
 	defer stop()
 	target := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
@@ -63,7 +59,7 @@ func TestWorkflowServiceNodes(t *testing.T) {
 		{"id":"kind","type":"classify","config":{"model":"chat","query":"{{start.q}}","classes":[{"id":"refund","name":"退款"},{"id":"other","name":"其他"}]}},
 		{"id":"ext","type":"extract","config":{"model":"chat","query":"{{start.q}}","parameters":[{"name":"city","type":"string","required":true},{"name":"days","type":"number"},{"name":"note","type":"string"}]}},
 		{"id":"kb","type":"knowledge","config":{"query":"退款","kb_ids":[`+strconv.FormatInt(base.ID, 10)+`]}},
-		{"id":"py","type":"code","config":{"language":"python","source":"def main(city, days):\n    return {'text': city * 2, 'n': days + 1}","inputs":{"city":"{{ext.city}}","days":"{{ext.days}}"}}},
+		{"id":"py","type":"code","config":{"source":"return {text: inputs.city.repeat(2), n: inputs.days + 1}","inputs":{"city":"{{ext.city}}","days":"{{ext.days}}"}}},
 		{"id":"post","type":"http","config":{"method":"POST","url":"`+target.URL+`/x","query":{"a":"1&b=2"},"headers":{"X-Key":"k"},"body":{"n":"{{py.n}}"}}},
 		{"id":"other","type":"template","config":{"template":"不该走到"}},
 		{"id":"end","type":"end","config":{"outputs":{"kind":"{{kind.class_name}}","kb":"{{kb.text}}","py":"{{py.text}}","note":"{{ext.note}}","post":"{{post.json.got}}","other":"{{other.text}}"}}}],

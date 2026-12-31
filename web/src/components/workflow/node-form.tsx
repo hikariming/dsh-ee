@@ -106,6 +106,34 @@ function KbPicker({ value, onChange, catalog }: { value: number[] | undefined; o
   );
 }
 
+interface PickedTool {
+  connection: string;
+  tool: string;
+}
+
+/** 只列只读工具：模型自己决定何时调用，不能让它改外部系统。 */
+function ToolPicker({ value, onChange, catalog }: { value: PickedTool[] | undefined; onChange: (v: PickedTool[] | undefined) => void; catalog: Catalog | null }) {
+  const { t } = useTranslation();
+  const list = value ?? [];
+  const same = (a: PickedTool, b: PickedTool) => a.connection === b.connection && a.tool === b.tool;
+  const all = (catalog?.tools ?? []).filter((x) => x.read_only);
+  const missing = list.filter((x) => !all.some((y) => same(x, y)));
+  const toggle = (x: PickedTool, on: boolean) => {
+    const next = on ? [...list, { connection: x.connection, tool: x.tool }] : list.filter((y) => !same(x, y));
+    onChange(next.length ? next : undefined);
+  };
+  return (
+    <div className="max-h-48 space-y-1 overflow-y-auto rounded-md border border-neutral-200 p-2">
+      {all.length + missing.length === 0 && <div className="text-xs text-neutral-500">{t("workflow.noTools")}</div>}
+      {[...all.map((x) => ({ ...x, label: `${x.connection_title} / ${x.tool}` })), ...missing.map((x) => ({ ...x, description: "", label: `${x.connection} / ${x.tool}（${t("workflow.unavailable")}）` }))].map((x) => (
+        <label key={`${x.connection}/${x.tool}`} className="flex items-center gap-2 text-[13px]" title={x.description}>
+          <input type="checkbox" checked={list.some((y) => same(x, y))} onChange={(e) => toggle(x, e.target.checked)} /> <span className="min-w-0 truncate">{x.label}</span>
+        </label>
+      ))}
+    </div>
+  );
+}
+
 interface FormProps {
   n: WfNode;
   set: (p: Config) => void;
@@ -436,6 +464,28 @@ function NodeFields(p: FormProps) {
           {text("instruction", t("workflow.instruction"), 3, undefined, true)}
         </>
       );
+    case "assistant":
+      return (
+        <>
+          <ModelField {...p} />
+          {text("system", t("workflow.system"), 3, undefined, true)}
+          {text("prompt", t("workflow.assistantPrompt"), 5)}
+          <Item label={t("workflow.assistantTools")} hint={t("workflow.assistantToolsHint")}>
+            <ToolPicker catalog={catalog} value={c.tools} onChange={(tools) => set({ tools })} />
+          </Item>
+          <Item label={t("workflow.kbs")} hint={t("workflow.assistantKbsHint")}>
+            <KbPicker catalog={catalog} value={c.kb_ids} onChange={(kb_ids) => set({ kb_ids })} />
+          </Item>
+          {chat && (
+            <Item label={t("workflow.memory")} hint={t("workflow.memoryHint")}>
+              <NumberInput label={t("workflow.memory")} min={0} max={50} value={c.memory} onChange={(memory) => set({ memory: memory || undefined })} />
+            </Item>
+          )}
+          <Item label={t("workflow.maxSteps")}>
+            <NumberInput label={t("workflow.maxSteps")} min={1} max={20} value={c.max_steps} onChange={(max_steps) => set({ max_steps })} />
+          </Item>
+        </>
+      );
     case "agent":
       return text("prompt", t("workflow.agentPrompt"), 8, t("workflow.agentHint"));
     case "knowledge":
@@ -486,13 +536,18 @@ function NodeFields(p: FormProps) {
     case "code":
       return (
         <>
-          <Item label={t("workflow.language")}>
-            <Segmented value={c.language === "python" ? "python" : "javascript"} options={[{ value: "javascript", label: "JavaScript" }, { value: "python", label: "Python" }]} onChange={(language) => set({ language })} />
-          </Item>
+          {!!c.language && c.language !== "javascript" && (
+            <Notice tone="warn">
+              <p>{t("workflow.notRewritten", { language: c.language === "python" ? "Python" : "Jinja2" })}</p>
+              <Button type="button" size="sm" variant="secondary" className="mt-2" onClick={() => set({ language: "javascript" })}>
+                {t("workflow.isRewritten")}
+              </Button>
+            </Notice>
+          )}
           <Item label={t("workflow.codeInputs")} hint={t("workflow.codeInputsHint")}>
             <KeyValues label={t("workflow.codeInputs")} add={t("workflow.addVar")} value={c.inputs} onChange={(inputs) => set({ inputs })} />
           </Item>
-          <Item label={t("workflow.source")} hint={t(c.language === "python" ? "workflow.pythonHint" : "workflow.jsHint")}>
+          <Item label={t("workflow.source")} hint={t("workflow.jsHint")}>
             <CodeInput label={t("workflow.source")} value={c.source ?? ""} onChange={(source) => set({ source })} />
           </Item>
         </>

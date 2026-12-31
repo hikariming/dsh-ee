@@ -12,7 +12,7 @@ import { FieldsForm, FileInput, fieldDefaults, fieldsReady } from "./fields";
 import { areaCls, iconBtn } from "./inputs";
 import { PromptForm } from "./run-view";
 
-function Answer({ m, onRate, onChanged }: { m: Message; onRate: (r: string) => void; onChanged: () => void }) {
+function Answer({ m, onRate, onChanged, onSend }: { m: Message; onRate: (r: string) => void; onChanged: () => void; onSend?: (text: string) => void }) {
   const { t } = useTranslation();
   const [wait, setWait] = useState<RunNode[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -31,7 +31,7 @@ function Answer({ m, onRate, onChanged }: { m: Message; onRate: (r: string) => v
   }, [m.status, m.run_id]);
   return (
     <div className="max-w-full space-y-2">
-      {m.answer && <ChatMarkdown markdown={m.answer} />}
+      {m.answer && <ChatMarkdown rich markdown={m.answer} onSend={onSend} />}
       {isActive(m.status) && !m.answer && <Spinner className="text-neutral-400" />}
       {m.status === "failed" && <ErrorNote>{m.error || t("workflow.status.failed")}</ErrorNote>}
       {m.status === "canceled" && <div className="text-xs text-neutral-500">{t("workflow.status.canceled")}</div>}
@@ -187,7 +187,7 @@ export function ChatView({ wf, draft, list, beforeSend, onRun }: { wf: Workflow;
         <div className="min-h-0 flex-1 space-y-5 overflow-y-auto pb-4" aria-live="polite">
           {messages.length === 0 && (
             <div className="space-y-4">
-              {wf.opening && <ChatMarkdown markdown={wf.opening} />}
+              {wf.opening && <ChatMarkdown rich markdown={wf.opening} onSend={busy || (needForm && !fieldsReady(wf.fields, values)) ? undefined : (v) => void send(v)} />}
               {needForm && <FieldsForm fields={wf.fields!} values={values} onChange={setValues} />}
               <div className="flex flex-wrap gap-2">
                 {(wf.suggestions ?? []).filter(Boolean).map((s) => (
@@ -206,6 +206,7 @@ export function ChatView({ wf, draft, list, beforeSend, onRun }: { wf: Workflow;
               </div>
               <Answer
                 m={m}
+                onSend={m.id === last?.id && !busy ? (v) => void send(v) : undefined}
                 onChanged={() => void refresh(current)}
                 onRate={(r) => {
                   patch(m.id, () => ({ feedback: r }));

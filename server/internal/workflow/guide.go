@@ -5,15 +5,15 @@ package workflow
 const FormatGuide = `流程是一个 JSON 对象：{"version":1,"nodes":[…],"edges":[…]}。
 节点：{"id","type","config","retry"?(0–5),"timeout_seconds"?(15–300),"on_error"?("default"|"branch"),"default_output"?(on_error=default 时的输出对象)}。id 以字母开头，只含字母数字下划线连字符，全流程唯一，不能是 iter loop secret sys conv。
 连线：{"from","to","when"?}。恰好一个 start、一个 end，无环，每个节点都要能从 start 走到。有分支的节点，出边必须写 when；其他节点不能写。
-引用：字符串里写 {{节点id.字段}}，只能引用上游；整个字符串就是一个引用时保留原类型。被跳过的节点引用为 null。另有 {{sys.query|files|user|time|run_id|conversation_id}}、{{conv.会话变量}}、{{secret.名字}}（只能在 http 节点）。
+引用：字符串里写 {{节点id.字段}}，只能引用上游；整个字符串就是一个引用时保留原类型。被跳过的节点引用为 null。另有 {{sys.query|files|user|time|run_id|conversation_id|turn(从1计)|dialogue_count(从0计)}}、{{conv.会话变量}}、{{secret.名字}}（只能在 http 节点）。
 
 各类型的 config → 输出字段：
 start {"fields":[{"name","label"?,"type":"text|paragraph|number|boolean|select|json|file|files","required"?,"options"?,"default"?}],"conversation"?:[同 fields],"opening"?,"suggestions"?} → 各字段
 end {"outputs":{"名字":值}}
-llm {"model","prompt","system"?,"memory"?(带几轮历史),"temperature"?,"max_tokens"?,"schema"?(JSON Schema),"images"?} → text, json, usage
+llm {"model","prompt","system"?,"memory"?(带几轮历史),"temperature"?,"max_tokens"?,"stop"?,"schema"?(JSON Schema),"images"?} → text, json, usage
 answer {"text"}：对话流程里把文字发给用户 → text
 template {"template"} → text（只替换引用，没有循环语法）
-code {"language":"javascript|python","source","inputs":{}} → 返回的对象。javascript 的 source 是函数体，参数叫 inputs，要 return 对象；python 要定义 main(参数…) 返回 dict。不能联网。引用只能写在 inputs 里，不能写在 source 里
+code {"language":"javascript","source","inputs":{}} → 返回的对象。source 是 JavaScript 函数体，参数叫 inputs，要 return 对象；只有标准 ECMAScript，没有 require、fetch、文件和网络；另有 parseYAML(文本)、sha256(文本)、hmacSHA256(密钥,文本)（返回十六进制；密钥本身是十六进制字节时第三个参数传 true）、base64(文本)、unbase64(文本)，30 秒内要结束。引用只能写在 inputs 里，不能写在 source 里。language 是 python 或 jinja2 的是从 Dify 导入的原文，不能运行，要改写成等价的 JavaScript：保持返回的字段名和类型不变，注意 Python 的切片、取整、真值判断和按字符（不是 UTF-16 单元）计长
 if {"match":"all|any","conditions":[{"left","op","right"?}]}，出口 true / false。op：eq ne gt gte lt lte contains not_contains starts_with ends_with in not_in empty not_empty
 switch {"cases":[{"id","match","conditions"}]}，出口是各 case 的 id 和 else
 classify {"model","query","classes":[{"id","name"}],"instruction"?}，出口是各 class 的 id → class_id, class_name
@@ -22,9 +22,10 @@ aggregate {"groups":{"名字":[值,值]}}：每组取第一个非空值，用来
 list {"items","filter"?:{"match","conditions":[{"key"?,"op","right"}]},"sort"?:{"key"?,"order":"asc|desc"},"limit"?} → items, first, last, count
 knowledge {"query","kb_ids"?,"limit"?}：关键词检索 → text, hits, count
 research {"model","question","instruction"?,"kb_ids"?,"max_steps"?(≤20)}：模型自己检索和阅读知识库后作答 → text, sources
-document {"files"}：文件转文本 → text, documents
+assistant {"model","prompt","system"?,"memory"?,"tools"?:[{"connection","tool"}],"kb_ids"?,"max_steps"?(≤20)}：模型自己决定调用哪些工具后作答，只能用只读工具；知道当前时间 → text, steps, usage
+document {"files"}：文件转文本 → text, documents。CSV、Excel 得到的是 Markdown 表格，前面有「# 第 m～n 行」标题，不是原始 CSV
 http {"method","url","headers"?,"query"?,"body"?,"form"?,"allow_error_status"?} → status, headers, body, json
-tool {"connection","tool","args"?,"read_only"?}：调用企业系统的工具，只能用清单里有的 → text, json
+tool {"connection","tool","args"?,"read_only"?}：调用企业系统的工具，只能用清单里有的 → text, json, files
 agent {"prompt"}：交给云端 Agent 完成 → summary
 human {"title","body"?,"fields"?,"actions":[{"id","label"}],"expires_hours"?}：等人处理，出口是各 action 的 id，设了期限另有 timeout → action, values.字段, by
 assign {"set"?:{"会话变量":值},"append"?:{}}：改会话变量

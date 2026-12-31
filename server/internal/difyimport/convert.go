@@ -27,6 +27,8 @@ type Options struct {
 	Models   map[string]string `json:"models"`   // 模型名 → 这里的模型名
 	Datasets map[string]int64  `json:"datasets"` // 知识库 ID → 这里的知识库 ID
 	Tools    map[string]string `json:"tools"`    // provider/tool → 连接/工具
+	// Model 用在 Dify 里不是模型节点、这里要用模型实现的地方，如翻译插件。
+	Model string `json:"-"`
 }
 
 // 报告里每一条的程度。
@@ -41,6 +43,8 @@ type Item struct {
 	Type    string `json:"type,omitempty"`
 	Level   string `json:"level"`
 	Message string `json:"message"`
+	// Code 标出「代码要改写」这一类，改写完就不用再提。
+	Code bool `json:"code,omitempty"`
 }
 
 type Trigger struct {
@@ -64,8 +68,10 @@ type Result struct {
 	// SecretNames 是流程用到的密钥；Secrets 是文件里带着的值，只用来加密保存，不能返回给浏览器。
 	SecretNames []string          `json:"secrets"`
 	Secrets     map[string]string `json:"-"`
-	Converted   int               `json:"converted"`
-	Total       int               `json:"total"`
+	// Outputs 是代码节点在 Dify 里声明的输出，改写时用来核对。
+	Outputs   map[string][]string `json:"-"`
+	Converted int                 `json:"converted"`
+	Total     int                 `json:"total"`
 }
 
 type dict = map[string]any
@@ -127,11 +133,12 @@ func Convert(raw []byte, opts Options) (*Result, error) {
 		return nil, errors.New("不是有效的 YAML：" + err.Error())
 	}
 	app := m(root["app"])
-	if app == nil || str(root["kind"]) != "app" {
-		return nil, errors.New("不是 Dify 导出的应用（缺少 kind: app）")
+	// 早期版本导出的文件没有 kind 和 version。
+	if kind := str(root["kind"]); app == nil || kind != "app" && (kind != "" || m(root["workflow"]) == nil && m(root["model_config"]) == nil) {
+		return nil, errors.New("不是 Dify 导出的应用")
 	}
 	c := &converter{opts: opts, res: &Result{Name: str(app["name"]), Description: str(app["description"]), DSLVersion: str(root["version"]), Mode: "workflow",
-		Items: []Item{}, Models: []string{}, Datasets: []string{}, Tools: []string{}, Triggers: []Trigger{}, SecretNames: []string{}, Secrets: map[string]string{}},
+		Items: []Item{}, Models: []string{}, Datasets: []string{}, Tools: []string{}, Triggers: []Trigger{}, SecretNames: []string{}, Secrets: map[string]string{}, Outputs: map[string][]string{}},
 		nodes: map[string]*dnode{}, ids: map[string]string{}, used: map[string]bool{"iter": true, "loop": true, "secret": true, "sys": true, "conv": true, "start": true, "end": true, "env": true},
 		layout: dict{}, env: dict{}, conv: map[string]string{}}
 	if c.res.Name == "" {
@@ -705,7 +712,7 @@ func (c *converter) convFields(flow dict) []any {
 	return out
 }
 
-var sysNames = map[string]string{"query": "query", "files": "files", "conversation_id": "conversation_id", "user_id": "user", "workflow_run_id": "run_id", "workflow_id": "workflow_id", "app_id": "workflow_id", "dialogue_count": "turn", "timestamp": "time"}
+var sysNames = map[string]string{"query": "query", "files": "files", "conversation_id": "conversation_id", "user_id": "user", "workflow_run_id": "run_id", "workflow_id": "workflow_id", "app_id": "workflow_id", "dialogue_count": "dialogue_count", "timestamp": "time"}
 
 // ref 把 Dify 的变量选择器换成这里的引用；at 是引用它的节点。
 func (c *converter) ref(at string, sel []string) string {
@@ -714,15 +721,18 @@ func (c *converter) ref(at string, sel []string) string {
 		return ""
 	}
 	id, rest := sel[0], slices.Clone(sel[1:])
+	// 早期版本把系统变量写在开始节点下面：[开始节点, sys.query]。
+	if n := c.nodes[id]; n != nil && n.typ == "start" {
+		if key, ok := strings.CutPrefix(strings.Join(rest, "."), "sys."); ok {
+			id, rest = "sys", strings.Split(key, ".")
+		}
+	}
 	switch id {
 	case "sys":
 		name, ok := sysNames[rest[0]]
 		if !ok {
 			c.report(at, LevelTodo, "系统变量 sys.%s 没有对应", rest[0])
 			name = rest[0]
-		}
-		if rest[0] == "dialogue_count" {
-			c.report(at, LevelNote, "sys.dialogue_count 从 0 计，这里的 sys.turn 从 1 计")
 		}
 		rest[0] = name
 		return join("sys", rest)
@@ -759,15 +769,13 @@ var renamed = map[string]map[string]string{
 	"template-transform":  {"output": "text"},
 	"knowledge-retrieval": {"result": "hits"},
 	"llm":                 {"structured_output": "json"},
-	"agent":               {"text": "summary"},
 	"human-input":         {"__action_id": "action"},
 }
 
 var unsupportedFields = map[string][]string{
 	"http-request":        {"files"},
 	"llm":                 {"reasoning_content", "files"},
-	"agent":               {"files", "json", "usage"},
-	"tool":                {"files"},
+	"agent":               {"files", "json"},
 	"parameter-extractor": {"__is_success", "__reason", "__usage"},
 	"human-input":         {"__rendered_content", "__action_value"},
 }
@@ -784,7 +792,7 @@ func (c *converter) field(at string, n *dnode, rest []string) []string {
 		if rest[0] == "error_type" {
 			c.report(at, LevelNote, "没有错误类型 error_type，已改用错误信息")
 		}
-		rest[0] = "error"
+		rest[0] = "error_message"
 		return rest
 	}
 	if name := renamed[n.typ][rest[0]]; name != "" {
@@ -795,10 +803,17 @@ func (c *converter) field(at string, n *dnode, rest []string) []string {
 	return rest
 }
 
+var plainBraces = regexp.MustCompile(`\{\{\s*([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)\s*\}\}`)
+
 var difyRef = regexp.MustCompile(`\{\{#([^#{}]+)#\}\}`)
 
 // text 换掉文本里的 {{#节点.字段#}}。
 func (c *converter) text(at, s string) string {
+	// Dify 的引用都带 #，单独的 {{名字}} 是普通文字；这里会被当成引用，所以少写一层花括号。
+	s = plainBraces.ReplaceAllStringFunc(s, func(found string) string {
+		c.report(at, LevelNote, "文字里的 %s 在 Dify 里不会被替换，为避免当成引用已改写成单层花括号", found)
+		return "{" + plainBraces.FindStringSubmatch(found)[1] + "}"
+	})
 	return difyRef.ReplaceAllStringFunc(s, func(found string) string {
 		sel := strings.Split(difyRef.FindStringSubmatch(found)[1], ".")
 		if len(sel) < 2 {

@@ -101,6 +101,17 @@ func resolveConfig(n *Node, outputs map[string]any) (json.RawMessage, error) {
 	if err != nil {
 		return nil, err
 	}
+	// 这些字段只能是文本。整段就是一个引用时会得到数组或数字，这里和拼在文字里的写法一样转成文本。
+	if from, ok := v.(map[string]any); ok && n.Type != TypeCode {
+		to := resolved.(map[string]any)
+		for _, key := range textFields[n.Type] {
+			if _, was := from[key].(string); was {
+				if to[key], err = Text(to[key]); err != nil {
+					return nil, err
+				}
+			}
+		}
+	}
 	if n.Type == TypeCode {
 		var c CodeConfig
 		if err := decodeStrict(n.Config, &c); err != nil {
@@ -110,6 +121,11 @@ func resolveConfig(n *Node, outputs map[string]any) (json.RawMessage, error) {
 		resolved = c
 	}
 	return json.Marshal(resolved)
+}
+
+var textFields = map[string][]string{
+	TypeLLM: {"prompt", "system"}, TypeAssistant: {"prompt", "system"}, TypeAgent: {"prompt"}, TypeClassify: {"query", "instruction"}, TypeExtract: {"query", "instruction"},
+	TypeKnowledge: {"query"}, TypeResearch: {"question", "instruction"}, TypeHTTP: {"url"}, TypeHuman: {"title", "body"},
 }
 
 func expand(s string, outputs map[string]any) (any, error) {

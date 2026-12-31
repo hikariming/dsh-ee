@@ -106,6 +106,10 @@ type workflowFixture struct {
 	employee *store.User
 	llmCalls atomic.Int32
 	onLLM    func(*http.Request)
+	// onAsk 可以接管模型的回答；返回空文本时用默认的。
+	onAsk func(body []byte) string
+	// assistNode 是假助手要替换的节点。
+	assistNode string
 }
 
 var workflowTestKey = bytes.Repeat([]byte{7}, 32)
@@ -174,13 +178,25 @@ func newWorkflowFixture(t *testing.T) *workflowFixture {
 		}
 		content := "模型回答"
 		switch {
-		case bytes.Contains(body, []byte("你是工作流助手")):
+		case f.onAsk != nil && f.onAsk(body) != "":
+			content = f.onAsk(body)
+		case bytes.Contains(body, []byte("你是工作流编辑助手")):
 			// 第一次编造一个不存在的工具，被退回后才给出能用的版本。
-			node := `{"id":"call","type":"tool","config":{"connection":"made-up","tool":"x"}}`
+			node := `{"id":"n_2","type":"tool","config":{"connection":"made-up","tool":"x"}}`
 			if bytes.Contains(body, []byte("清单里没有工具 made-up/x")) {
-				node = `{"id":"call","type":"template","config":{"template":"改好了"}}`
+				node = `{"id":"n_2","type":"template","config":{"template":"改好了"}}`
 			}
-			content = `{"summary":"换掉了占位节点","draft":{"version":1,"nodes":[{"id":"start","type":"start"},` + node + `,{"id":"end","type":"end","config":{"outputs":{"x":"{{call.text}}"}}}],"edges":[{"from":"start","to":"call"},{"from":"call","to":"end"}]}}`
+			content = `{"summary":"换掉了占位节点","edits":{"nodes":[` + strings.ReplaceAll(node, "n_2", f.assistNode) + `]}}`
+		case bytes.Contains(body, []byte("改写成行为完全相同的 JavaScript")):
+			// 第一次的测试用例和代码对不上，被退回后才改对。
+			source := "return {even: 0}"
+			if bytes.Contains(body, []byte("测试的结果不对")) {
+				source = "return {even: inputs.n % 2 === 0 ? 1 : 0}"
+			}
+			raw, _ := json.Marshal(map[string]any{"source": source, "tests": []any{map[string]any{"inputs": map[string]any{"n": 2}, "output": map[string]any{"even": 1}}, map[string]any{"inputs": map[string]any{"n": 3}, "output": map[string]any{"even": 0}}}})
+			content = string(raw)
+		case bytes.Contains(body, []byte("你检查一份从 Dify 自动转换过来的工作流")):
+			content = `{"findings":[],"edits":{}}`
 		case bytes.Contains(body, []byte("文本分类器")):
 			content = "```json\n{\"class_id\": \"refund\"}\n```"
 		case bytes.Contains(body, []byte("参数提取器")):
@@ -393,7 +409,7 @@ func TestWorkflowWorkerProcess(t *testing.T) {
 	s := workflowTestServer(st, box, os.Getenv("WORKFLOW_WORKER_DIR"), hit)
 	e := fastWorkflowEngine(s)
 	e.Store = stoppingStore{st, reach}
-	for _, typ := range []string{workflow.TypeStart, workflow.TypeIf, workflow.TypeEnd} {
+	for _, typ := range []string{workflow.TypeStart, workflow.TypeIf, workflow.TypeCode, workflow.TypeEnd} {
 		e.Executors[typ] = countingNode{e.Executors[typ], hit}
 	}
 	go s.runCloudWorker(context.Background())

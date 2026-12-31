@@ -8,11 +8,19 @@ export const serverEnv = { DSH_EE_WORKFLOW: "on" };
 
 const reply = (messages) => {
   const last = String(messages.at(-1).content);
-  if (/只返回 JSON/.test(String(messages[0].content))) {
-    // 助手：把草稿里的提示词改掉
+  const system = String(messages[0].content);
+  if (/改写成行为完全相同的 JavaScript/.test(system)) {
+    // 第一次故意写错，服务端要实际运行后发现，让模型再改
+    const source = `return { result: inputs.text.trim() + "${messages.length > 2 ? "——客服" : ""}" }`;
+    return JSON.stringify({ source, tests: [{ inputs: { text: " 好 " }, output: { result: "好——客服" } }, { inputs: { text: "" }, output: { result: "——客服" } }] });
+  }
+  if (/你检查一份从 Dify/.test(system)) return JSON.stringify({ findings: [{ node: "", level: "note", message: "检查过了" }], edits: {} });
+  if (/工作流编辑助手/.test(system)) {
+    if (/是做什么的/.test(last)) return JSON.stringify({ summary: "这个流程回复客户问题", edits: {} });
+    // 只交回改动的节点
     const draft = JSON.parse(last.slice(last.indexOf("现在的草稿：\n") + 7));
-    for (const n of draft.nodes) if (n.type === "llm") n.config.prompt = "更礼貌地回复 {{start.question}}";
-    return JSON.stringify({ summary: "改了提示词", draft });
+    const nodes = draft.nodes.filter((n) => n.type === "llm").map((n) => ({ ...n, config: { ...n.config, prompt: "更礼貌地回复 {{start.question}}" } }));
+    return JSON.stringify({ summary: "改了提示词", edits: { nodes } });
   }
   return `答：${last}`;
 };
@@ -151,11 +159,24 @@ export default async function (t) {
     // ---- 助手 ----
     await me.getByRole("button", { name: "助手" }).click();
     await panel.getByLabel("要改什么").fill("语气礼貌一点");
-    await panel.getByRole("button", { name: "生成修改" }).click();
+    const prompt = async () => {
+      await me.getByRole("status").filter({ hasText: "已保存" }).waitFor();
+      return (await api(me, "GET", `/api/workflows/${id}`)).data.draft.nodes.find((n) => n.type === "llm").config.prompt;
+    };
+    const original = await prompt();
+    await panel.getByRole("button", { name: "发送" }).click();
     await panel.getByText("改了提示词").waitFor();
+    await me.waitForTimeout(1500); // 等自动保存开始
+    assertEq(await prompt(), "更礼貌地回复 {{start.question}}", "助手的修改直接进草稿");
     await shot(me, "workflow-assist");
-    await panel.getByRole("button", { name: "不用" }).click();
-    step("助手给出修改和差别，不会自动应用");
+    await panel.getByLabel("要改什么").fill("这个流程是做什么的");
+    await panel.getByLabel("要改什么").press("Enter");
+    await panel.getByText("这个流程回复客户问题").waitFor();
+    assertEq(await panel.locator("[data-assist-step]").count(), 2, "对话保留");
+    await me.getByRole("button", { name: "撤销", exact: true }).click();
+    await me.waitForTimeout(1500);
+    assertEq(await prompt(), original, "能撤销助手的修改");
+    step("用对话改流程：直接生效、能追问、能撤销");
 
     // ---- 发布与使用 ----
     const publish = async (note) => {
@@ -260,6 +281,27 @@ export default async function (t) {
     await me.getByText("没有等你处理的事").waitFor();
     step("对话流式回答、中途填表、待办页处理");
 
+    // ---- 图表、SVG、表单 ----
+    const rich = ["```echarts", '{"xAxis":{"data":["甲","乙"]},"yAxis":{},"series":[{"type":"bar","data":[1,2]}]}', "```", '<svg viewBox="0 0 10 10"><script>window.hacked=1</script><rect width="10" height="10"/></svg>', '<form data-format="json"><label for="city">城市</label><input type="text" name="city" /><button>提交</button></form>'].join("\n");
+    const cards = await api(me, "POST", "/api/workflows", {
+      name: "富文本",
+      mode: "chat",
+      draft: { version: 1, nodes: [{ id: "start", type: "start", config: { opening: rich } }, { id: "answer", type: "answer", config: { text: "收到 {{sys.query}}" } }, { id: "end", type: "end", config: { outputs: {} } }], edges: [{ from: "start", to: "answer" }, { from: "answer", to: "end" }] },
+    });
+    assertEq(cards.status, 201, "建富文本流程");
+    await me.goto(`${BASE}/workflows/${cards.data.id}`);
+    await publish("");
+    await me.getByText("已发布 v1").first().waitFor();
+    await me.goto(`${BASE}/workflows/${cards.data.id}/use`);
+    await me.locator("[data-chart] canvas").waitFor();
+    assert(await me.getByAltText("SVG 图片").evaluate((e) => e.decode().then(() => e.naturalWidth > 0)), "SVG 显示出来");
+    await me.getByLabel("city").fill("杭州");
+    await shot(me, "workflow-rich");
+    await me.getByRole("button", { name: "提交" }).click();
+    await me.getByText('收到 {"city":"杭州"}').waitFor();
+    assertEq(await me.evaluate(() => window.hacked), undefined, "回答里的脚本不执行");
+    step("回答里的图表、SVG 和表单");
+
     // ---- 循环体 ----
     await me.goto(`${BASE}/workflows/${id}`);
     await card("writer").click();
@@ -289,7 +331,8 @@ export default async function (t) {
     await me.goto(`${BASE}/workflows`);
     await me.getByRole("button", { name: "从 Dify 导入" }).click();
     await me.getByLabel("DSL 文件").setInputFiles({ name: "a.yml", mimeType: "text/yaml", buffer: fs.readFileSync(new URL("../fixtures/dify-workflow.yml", import.meta.url)) });
-    await me.getByText("转换了 2 / 2 个节点").waitFor();
+    await me.getByText("转换了 2 / 3 个节点，1 段代码由模型改写，0 处要处理").waitFor();
+    await me.getByLabel("负责改写和检查的模型").waitFor();
     await me.getByLabel("gpt-4o 对应到").click();
     await me.getByRole("option", { name: /测试模型/ }).click();
     await shot(me, "workflow-import");
@@ -299,12 +342,12 @@ export default async function (t) {
     await me.getByRole("button", { name: "试运行" }).click();
     await panel.getByLabel("工单内容").fill("坏了");
     await panel.getByRole("button", { name: "开始", exact: true }).click();
-    await panel.locator("pre", { hasText: "答：请回复：坏了" }).first().waitFor();
+    await panel.locator("pre", { hasText: "答：请回复：坏了——客服" }).first().waitFor();
     await shot(me, "workflow-imported");
     await me.emulateMedia({ colorScheme: "dark" });
     await me.waitForTimeout(600); // 等颜色过渡走完
     await shot(me, "workflow-dark");
-    step("导入 Dify 流程、对应模型、直接跑通");
+    step("导入 Dify 流程：模型改写 Python 并核对，直接跑通");
 
     const small = await open(t, { viewport: { width: 390, height: 844 } });
     await login(small, `maker-${tag}`, "workflow-pass-1");

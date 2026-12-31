@@ -83,7 +83,14 @@ const branchDSL = `
 
 func (f *workflowFixture) importDSL(s *Server, text string, options map[string]any) (*workflowView, difyimport.Result, map[string]string) {
 	f.t.Helper()
-	code, body := f.as(s, f.employee, "POST", "/api/workflow/import", map[string]any{"dsl": text, "options": options})
+	code, body := f.as(s, f.employee, "POST", "/api/workflow/import", map[string]any{"dsl": text, "options": options, "model": "chat"})
+	if code == 200 {
+		_, done, ok := strings.Cut(body, "event: done\ndata: ")
+		if !ok {
+			f.t.Fatalf("导入没有完成：%s", body)
+		}
+		body, code = strings.SplitN(done, "\n", 2)[0], 201
+	}
 	out := parseBody[struct {
 		Workflow workflowView
 		Result   difyimport.Result
@@ -188,6 +195,11 @@ func TestWorkflowDifyImport(t *testing.T) {
 	}
 
 	// 助手：编造的工具会被退回，结果不保存。
+	for _, n := range strings.Split(string(wf.Draft), `"id":"`)[1:] {
+		if id, rest, _ := strings.Cut(n, `"`); strings.Contains(rest[:min(len(rest), 80)], `"type":"tool"`) {
+			f.assistNode = id
+		}
+	}
 	code, body := f.as(s, f.employee, "POST", path+"/assist", map[string]any{"model": "chat", "instruction": "把占位节点换掉"})
 	reply := parseBody[struct {
 		Draft   json.RawMessage
@@ -205,8 +217,11 @@ func TestWorkflowDifyImport(t *testing.T) {
 	if wf.Mode != "chat" || len(wf.Problems) > 0 || !strings.Contains(string(wf.Draft), "用{{start.lang}}回答") {
 		t.Errorf("聊天助手：%s %v", wf.Draft, wf.Problems)
 	}
-	if code, _ := f.as(s, f.employee, "POST", "/api/workflow/import", map[string]any{"dsl": "a: ["}); code != 400 {
+	if code, _ := f.as(s, f.employee, "POST", "/api/workflow/import", map[string]any{"dsl": "a: [", "model": "chat"}); code != 400 {
 		t.Errorf("坏文件：HTTP %d", code)
+	}
+	if code, body := f.as(s, f.employee, "POST", "/api/workflow/import", map[string]any{"dsl": dsl("workflow", loopDSL), "preview": true}); code != 400 || !strings.Contains(body, "要选一个") {
+		t.Errorf("没选模型也能导入：HTTP %d %s", code, body)
 	}
 }
 

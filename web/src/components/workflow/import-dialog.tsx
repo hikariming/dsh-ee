@@ -1,22 +1,22 @@
 /** 从 Dify 导入：选文件 → 看报告、对应模型 / 知识库 / 工具 → 保存成草稿。 */
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/shadcn/dialog";
 import { useAction, useApi } from "../../lib/use-api";
-import { wfApi, type ImportOptions, type ImportResult, type ReportItem, type Workflow } from "../../lib/workflow";
+import { wfApi, type ImportOptions, type ImportProgress, type ImportResult, type ReportItem, type Workflow } from "../../lib/workflow";
 import { ErrorNote } from "../api-ui";
 import { Combobox, type ComboOption } from "../pickers";
-import { Badge, Button, CopyBox, Notice, inputCls } from "../ui";
+import { Badge, Button, CopyBox, Notice, Spinner, inputCls } from "../ui";
 import { Item } from "./inputs";
 
-export function Report({ items }: { items: ReportItem[] }) {
+export function Report({ items, preview }: { items: ReportItem[]; preview?: boolean }) {
   const { t } = useTranslation();
   const sorted = [...items].sort((a, b) => Number(b.level === "todo") - Number(a.level === "todo"));
   return (
     <ul className="max-h-64 space-y-1.5 overflow-y-auto rounded-md border border-neutral-200 p-3 text-[13px] leading-5">
       {sorted.map((i, k) => (
         <li key={k} className="flex items-start gap-2">
-          <Badge tone={i.level === "todo" ? "amber" : "slate"}>{t(i.level === "todo" ? "workflow.todo" : "workflow.note")}</Badge>
+          <Badge tone={i.level === "todo" && !(preview && i.code) ? "amber" : "slate"}>{t(preview && i.code ? "workflow.byModel" : i.level === "todo" ? "workflow.todo" : "workflow.note")}</Badge>
           <span className="min-w-0 break-words">
             {(i.title || i.node) && <span className="font-medium">{i.title || i.node}：</span>}
             {i.message}
@@ -27,7 +27,7 @@ export function Report({ items }: { items: ReportItem[] }) {
   );
 }
 
-function Mapping({ title, names, options, value, onChange }: { title: string; names: string[]; options: ComboOption[]; value: Record<string, string>; onChange: (v: Record<string, string>) => void }) {
+function Mapping({ fallback, title, names, options, value, onChange }: { fallback?: "workflow.mapSame"; title: string; names: string[]; options: ComboOption[]; value: Record<string, string>; onChange: (v: Record<string, string>) => void }) {
   const { t } = useTranslation();
   if (names.length === 0) return null;
   return (
@@ -38,7 +38,7 @@ function Mapping({ title, names, options, value, onChange }: { title: string; na
             <span className="min-w-0 truncate font-mono text-xs" title={n}>
               {n}
             </span>
-            <Combobox aria-label={t("workflow.mapTo", { name: n })} value={value[n] ?? ""} allowEmpty emptyLabel={t("workflow.mapLater")} options={options} onChange={(v) => onChange({ ...value, [n]: v })} />
+            <Combobox aria-label={t("workflow.mapTo", { name: n })} value={value[n] ?? ""} allowEmpty emptyLabel={t(fallback ?? "workflow.mapLater")} options={options} onChange={(v) => onChange({ ...value, [n]: v })} />
           </div>
         ))}
       </div>
@@ -59,15 +59,21 @@ export function ImportDialog({ onClose, onDone }: { onClose: () => void; onDone:
   const [tools, setTools] = useState<Record<string, string>>({});
   const [done, setDone] = useState<{ workflow: Workflow; report: ReportItem[]; hooks: Record<string, string> } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [picked, setPicked] = useState("");
+  const [progress, setProgress] = useState<ImportProgress | null>(null);
+  const abort = useRef<AbortController | null>(null);
+  useEffect(() => () => abort.current?.abort(), []);
   const { busy, run } = useAction();
   const c = catalog.data;
+  const model = picked || c?.models[0]?.name || "";
+  const blocked = !!c && (!c.models.length || !c.can_run);
   const options = useMemo<ImportOptions>(() => ({ models: filled(models), datasets: Object.fromEntries(Object.entries(filled(datasets)).map(([k, v]) => [k, Number(v)])), tools: filled(tools) }), [models, datasets, tools]);
 
   // 换了对应关系就重新预览；只认最后一次的结果
   useEffect(() => {
-    if (!dsl) return;
+    if (!dsl || !model) return;
     let live = true;
-    wfApi.importDify({ dsl, name: "", options, preview: true }).then(
+    wfApi.previewDify({ dsl, options, model }).then(
       (r) => {
         if (!live) return;
         setResult(r.result);
@@ -83,9 +89,10 @@ export function ImportDialog({ onClose, onDone }: { onClose: () => void; onDone:
     return () => {
       live = false;
     };
-  }, [dsl, options]);
+  }, [dsl, options, model]);
 
-  const todo = (result?.items ?? []).filter((i) => i.level === "todo").length;
+  const todo = (result?.items ?? []).filter((i) => i.level === "todo" && !i.code).length;
+  const code = new Set((result?.items ?? []).filter((i) => i.code).map((i) => i.node)).size;
   return (
     <Dialog open onOpenChange={(v) => !v && (done ? onDone(done.workflow, done.report) : onClose())}>
       <DialogContent className="sm:max-w-2xl">
@@ -104,7 +111,15 @@ export function ImportDialog({ onClose, onDone }: { onClose: () => void; onDone:
           </div>
         ) : (
           <div className="space-y-4">
+            {catalog.error && <ErrorNote>{catalog.error}</ErrorNote>}
+            {blocked && <Notice tone="warn">{t("workflow.importNoModel")}</Notice>}
+            {!!c && !blocked && (
+              <Item label={t("workflow.importModel")} hint={t("workflow.importModelHint")}>
+                <Combobox aria-label={t("workflow.importModel")} value={model} onChange={setPicked} options={c.models.map((m) => ({ value: m.name, label: m.title || m.name, hint: m.name }))} />
+              </Item>
+            )}
             <input
+              disabled={!c || blocked || busy}
               type="file"
               accept=".yml,.yaml,.json"
               aria-label={t("workflow.dslFile")}
@@ -123,20 +138,26 @@ export function ImportDialog({ onClose, onDone }: { onClose: () => void; onDone:
             {error && <ErrorNote>{error}</ErrorNote>}
             {result && (
               <>
-                <div className="text-[13px]">{t("workflow.converted", { converted: result.converted, total: result.total, todo })}</div>
+                <div className="text-[13px]">{t("workflow.converted", { converted: result.converted, total: result.total, code, todo })}</div>
                 <Item label={t("workflow.name")}>
                   <input aria-label={t("workflow.importName")} value={name} onChange={(e) => setName(e.target.value)} className={inputCls} />
                 </Item>
-                <Mapping title={t("workflow.mapModels")} names={result.models ?? []} value={models} onChange={setModels} options={(c?.models ?? []).map((m) => ({ value: m.name, label: m.title || m.name, hint: m.name }))} />
+                <Mapping fallback="workflow.mapSame" title={t("workflow.mapModels")} names={result.models ?? []} value={models} onChange={setModels} options={(c?.models ?? []).map((m) => ({ value: m.name, label: m.title || m.name, hint: m.name }))} />
                 <Mapping title={t("workflow.mapKbs")} names={result.datasets ?? []} value={datasets} onChange={setDatasets} options={(c?.knowledge_bases ?? []).map((k) => ({ value: String(k.id), label: k.title }))} />
                 <Mapping title={t("workflow.mapTools")} names={result.tools ?? []} value={tools} onChange={setTools} options={(c?.tools ?? []).map((x) => ({ value: `${x.connection}/${x.tool}`, label: x.tool, hint: x.description, group: x.connection_title }))} />
                 {!!result.items?.length && (
                   <Item label={t("workflow.report")}>
-                    <Report items={result.items} />
+                    <Report preview items={result.items} />
                   </Item>
                 )}
                 {!!result.triggers?.length && <Notice>{t("workflow.triggersOff", { count: result.triggers.length })}</Notice>}
               </>
+            )}
+            {busy && (
+              <div role="status" className="flex items-center gap-2 text-[13px] text-neutral-600">
+                <Spinner />
+                {!progress ? t("workflow.importStarting") : progress.stage === "rewrite" ? t("workflow.importRewriting", { done: progress.done, total: progress.total, title: progress.title ?? "" }) : t("workflow.importReviewing")}
+              </div>
             )}
           </div>
         )}
@@ -149,15 +170,20 @@ export function ImportDialog({ onClose, onDone }: { onClose: () => void; onDone:
                 {t("common.cancel")}
               </Button>
               <Button
-                disabled={!result || busy || !name.trim()}
+                disabled={!result || busy || blocked || !name.trim()}
                 onClick={async () => {
-                  const r = await run(() => wfApi.importDify({ dsl, name, options, preview: false }));
+                  setError(null);
+                  setProgress(null);
+                  const stop = new AbortController();
+                  abort.current = stop;
+                  const r = await run(() => wfApi.importDify({ dsl, name, options, model }, setProgress, stop.signal));
+                  if (stop.signal.aborted) return;
                   if (!r.ok) return setError(r.error);
                   const report = r.value.result.items ?? [];
                   const hooks = r.value.webhooks ?? {};
                   // 回调地址只给一次，有的话先停下来让人复制
-                  if (Object.keys(hooks).length) setDone({ workflow: r.value.workflow!, report, hooks });
-                  else onDone(r.value.workflow!, report);
+                  if (Object.keys(hooks).length) setDone({ workflow: r.value.workflow, report, hooks });
+                  else onDone(r.value.workflow, report);
                 }}
               >
                 {t("workflow.import")}

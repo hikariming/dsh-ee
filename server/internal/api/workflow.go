@@ -117,17 +117,20 @@ func (s *Server) runtimeProblems(spec *workflow.Spec) workflow.ValidationError {
 	var problems workflow.ValidationError
 	if s.opts.Runtime.Provider == nil {
 		spec.Each(func(n *workflow.Node) {
-			if n.Type == workflow.TypeCode || n.Type == workflow.TypeAgent {
+			if n.Type == workflow.TypeAgent {
 				problems = append(problems, workflow.Problem{Node: n.ID, Field: "type", Message: "需要先启用云端运行时"})
 			}
 		})
 	}
 	// 导入时没有对应关系的地方先写成 todo，处理完之前不能发布。
 	spec.Each(func(n *workflow.Node) {
-		var c struct{ Model, Connection string }
+		var c struct{ Model, Connection, Language string }
 		_ = json.Unmarshal(n.Config, &c)
 		if c.Model == "todo" {
 			problems = append(problems, workflow.Problem{Node: n.ID, Field: "config.model", Message: "还没有选模型"})
+		}
+		if n.Type == workflow.TypeCode && c.Language != "" && c.Language != workflow.LangJavaScript {
+			problems = append(problems, workflow.Problem{Node: n.ID, Field: "config.source", Message: "导入的 " + c.Language + " 代码还没有改写成 JavaScript，可以让助手改写"})
 		}
 		if n.Type == workflow.TypeTool && c.Connection == "todo" {
 			problems = append(problems, workflow.Problem{Node: n.ID, Field: "config.tool", Message: "导入后还没有选对应的工具"})

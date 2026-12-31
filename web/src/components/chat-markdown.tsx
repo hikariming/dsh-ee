@@ -4,14 +4,19 @@
  * 安全口径：
  * - 不启用 rehype-raw：回复里的 HTML 只会按纯文本显示，不会变成真实节点；
  * - 链接只放行 http(s) 与 mailto，一律新窗口打开；其它协议、站内相对路径按纯文本显示；
- * - 图片不自动加载（避免回复触发对外请求），显示成可点击的链接。
+ * - 图片不自动加载（避免回复触发对外请求），显示成可点击的链接；内嵌在回复里的 data: 图片直接显示；
+ * - rich 打开后，echarts / svg / html 代码块和表单按 rich-blocks 里的隔离方式显示。
  */
-import ReactMarkdown, { type Components } from "react-markdown";
+import { isValidElement } from "react";
+import ReactMarkdown, { defaultUrlTransform, type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { cx } from "./ui";
+import { ChatForm, EChart, HtmlPreview, SvgImage, splitRich } from "./workflow/rich-blocks";
 
 const linkCls = "font-medium break-words text-brand-600 underline-offset-2 hover:underline dark:text-brand-300";
 const safeHref = (href: unknown): string | null => (typeof href === "string" && /^(https?:\/\/|mailto:)/i.test(href) ? href : null);
+
+const inlineImage = /^data:image\/(png|jpeg|gif|webp|svg\+xml)[;,]/i;
 
 const components: Components = {
   h1: ({ children }) => <h3 className="mt-4 mb-2 text-base font-semibold text-neutral-900 first:mt-0">{children}</h3>,
@@ -56,6 +61,7 @@ const components: Components = {
     );
   },
   img: ({ src, alt }) => {
+    if (typeof src === "string" && inlineImage.test(src)) return <img src={src} alt={alt ?? ""} className="my-2 max-h-[32rem] max-w-full" />;
     const safe = safeHref(src);
     const label = alt || (typeof src === "string" ? src : "");
     if (!safe) return <span>{label}</span>;
@@ -68,12 +74,38 @@ const components: Components = {
   strong: ({ children }) => <strong className="font-semibold text-neutral-900">{children}</strong>,
 };
 
-export function ChatMarkdown({ markdown, className }: { markdown: string; className?: string }) {
+const richComponents: Components = {
+  ...components,
+  pre: (p) => {
+    const child = p.children;
+    if (isValidElement<{ className?: string; children?: unknown }>(child)) {
+      const lang = /language-(\w+)/.exec(child.props.className ?? "")?.[1]?.toLowerCase();
+      const text = String(child.props.children ?? "").trim();
+      if (lang === "echarts") return <EChart text={text} />;
+      if (lang === "svg" || ((lang === "xml" || lang === "html") && /^<svg[\s>]/i.test(text))) return <SvgImage text={text} />;
+      if (lang === "html") return <HtmlPreview text={text} />;
+    }
+    const Pre = components.pre as (p: { children?: React.ReactNode }) => React.ReactNode;
+    return <Pre>{child}</Pre>;
+  },
+};
+
+const allowInline = (url: string) => (inlineImage.test(url) ? url : defaultUrlTransform(url));
+
+export function ChatMarkdown({ markdown, className, rich, onSend }: { markdown: string; className?: string; rich?: boolean; onSend?: (text: string) => void }) {
   return (
     <div className={cx("min-w-0 text-sm leading-6 text-neutral-800 [overflow-wrap:anywhere]", className)}>
-      <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
-        {markdown}
-      </ReactMarkdown>
+      {(rich ? splitRich(markdown) : [{ kind: "text" as const, text: markdown }]).map((p, i) =>
+        p.kind === "form" ? (
+          <ChatForm key={i} html={p.text} onSend={onSend} />
+        ) : p.kind === "svg" ? (
+          <SvgImage key={i} text={p.text} />
+        ) : (
+          <ReactMarkdown key={i} remarkPlugins={[remarkGfm]} components={rich ? richComponents : components} urlTransform={allowInline}>
+            {p.text}
+          </ReactMarkdown>
+        ),
+      )}
     </div>
   );
 }

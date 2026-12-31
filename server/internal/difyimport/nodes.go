@@ -71,7 +71,7 @@ func (c *converter) node(g *graph, n *dnode, all []dedge) (head, tail string, er
 	case "http-request":
 		typ, config = workflow.TypeHTTP, c.http(at, id, d)
 	case "list-operator":
-		typ, config = workflow.TypeList, c.listOperator(at, d)
+		typ, config = c.listOperator(at, d)
 	case "document-extractor":
 		typ, config = workflow.TypeDocument, dict{"files": c.ref(at, strs(d["variable_selector"]))}
 	case "knowledge-retrieval":
@@ -81,7 +81,7 @@ func (c *converter) node(g *graph, n *dnode, all []dedge) (head, tail string, er
 	case "tool":
 		typ, config = c.tool(at, d)
 	case "agent":
-		typ, config = workflow.TypeAgent, c.agent(at, d)
+		typ, config = workflow.TypeAssistant, c.agent(at, d)
 	case "iteration":
 		return c.iteration(g, n, all)
 	case "loop":
@@ -194,7 +194,7 @@ var (
 	jinjaOther = regexp.MustCompile(`\{\{|\{%|\{#`)
 )
 
-// jinja 转换 Jinja2 模板。只有变量替换时用模板节点；有语法时用 Python 代码节点里的 Jinja2 执行，结果相同。
+// jinja 转换 Jinja2 模板。只有变量替换时用模板节点；有语法时编译成 JavaScript 代码节点。
 func (c *converter) jinja(at, template string, variables []any) (string, any) {
 	inputs := dict{}
 	for _, item := range variables {
@@ -212,9 +212,14 @@ func (c *converter) jinja(at, template string, variables []any) (string, any) {
 			return inputs[jinjaVar.FindStringSubmatch(s)[1]].(string)
 		})}
 	}
-	literal, _ := json.Marshal(template)
-	return workflow.TypeCode, dict{"language": workflow.LangPython, "inputs": inputs,
-		"source": "from jinja2 import Template\n\ndef main(**kwargs):\n    return {\"text\": Template(" + string(literal) + ").render(**kwargs)}\n"}
+	source, err := jinjaJS(template)
+	if err != nil {
+		c.report(at, LevelTodo, "Jinja2 模板用了没有对应的写法（%v），原文留在代码节点里，要改写成 JavaScript", err)
+		c.res.Items[len(c.res.Items)-1].Code = true
+		c.res.Outputs[c.ids[at]] = []string{"text"}
+		return workflow.TypeCode, dict{"language": workflow.LangJinja, "inputs": inputs, "source": template}
+	}
+	return workflow.TypeCode, dict{"language": workflow.LangJavaScript, "inputs": inputs, "source": source}
 }
 
 func (c *converter) llm(at, id string, d dict) dict {
@@ -299,6 +304,14 @@ func (c *converter) llm(at, id string, d dict) dict {
 		switch key {
 		case "temperature", "top_p":
 			out[key] = params[key]
+		case "presence_penalty", "frequency_penalty":
+			if num(params[key]) != 0 {
+				out[key] = params[key]
+			}
+		case "stop":
+			if stop := strs(params[key]); len(stop) > 0 {
+				out[key] = stop
+			}
 		case "max_tokens":
 			out[key] = int(num(params[key]))
 		default:
@@ -323,19 +336,72 @@ func (c *converter) llm(at, id string, d dict) dict {
 	return out
 }
 
+// agent 换成在服务内运行的智能体节点。Dify 的策略各有各的参数，这里只认得通用的几个和「收集信息」策略。
 func (c *converter) agent(at string, d dict) dict {
-	params, parts := m(d["agent_parameters"]), []string{}
-	for _, key := range []string{"instruction", "query"} {
-		if s := c.value(at, m(params[key])); s != nil && s != "" {
-			parts = append(parts, fmt.Sprint(s))
+	params := m(d["agent_parameters"])
+	get := func(key string) string { return first(fmt.Sprint(first1(c.value(at, m(params[key])))), "") }
+	out := dict{"prompt": first(get("query"), "{{sys.query}}")}
+	if out["model"] = "todo"; params["model"] != nil {
+		if name := str(m(m(params["model"])["value"])["model"]); name != "" {
+			c.res.Models = append(c.res.Models, name)
+			out["model"] = first(c.opts.Models[name], name)
 		}
 	}
-	c.report(at, LevelTodo, "Agent 改由云端 DSH 执行：模型和工具由管理员配置的连接决定，要确认它需要的工具已经接好")
-	if len(parts) == 0 {
-		c.report(at, LevelTodo, "没有找到任务说明")
-		parts = append(parts, "{{sys.query}}")
+	system := get("instruction")
+	if schema := first(get("task_schema"), get("information_schema")); schema != "" {
+		system = strings.TrimSpace(system + "\n\n你负责通过对话收集下面这份清单里的信息。对照历史对话，看哪些已经知道；还缺必填项时，每次只问一项，用清单里的问题。全部收集齐后，用一句话复述结果，再输出一个 JSON 代码块，键是各项的 name。\n清单：\n" + schema)
+		c.report(at, LevelNote, "信息收集策略改用智能体节点实现，进度从对话历史里判断，不另外存储")
+		if c.chat {
+			out["memory"] = workflow.MaxMemory
+		}
 	}
-	return dict{"prompt": strings.Join(parts, "\n\n")}
+	if w := m(m(d["memory"])["window"]); c.chat && m(d["memory"]) != nil {
+		out["memory"] = workflow.MaxMemory
+		if b(w["enabled"]) && num(w["size"]) > 0 {
+			out["memory"] = min(int(num(w["size"])), workflow.MaxMemory)
+		}
+	}
+	if system != "" {
+		out["system"] = system
+	}
+	tools := []any{}
+	for _, item := range list(m(params["tools"])["value"]) {
+		v := m(item)
+		if v["enabled"] != nil && !b(v["enabled"]) {
+			continue
+		}
+		provider, name := str(v["provider_name"]), str(v["tool_name"])
+		if strings.HasSuffix(provider, "time") {
+			c.report(at, LevelNote, "时间工具不用接：智能体节点本来就知道当前时间")
+			continue
+		}
+		source := provider + "/" + name
+		c.res.Tools = append(c.res.Tools, source)
+		if connection, tool, ok := strings.Cut(c.opts.Tools[source], "/"); ok {
+			tools = append(tools, dict{"connection": connection, "tool": tool})
+		} else {
+			c.report(at, LevelTodo, "智能体要用的工具 %s 没有对应，要在企业连接里接好后选上", source)
+		}
+	}
+	if server := get("mcp_server"); server != "" {
+		host, _, _ := strings.Cut(server, "?")
+		c.report(at, LevelTodo, "智能体要用的 MCP 服务 %s 要由管理员接成企业连接，再在节点里选工具", host)
+	}
+	if len(tools) > 0 {
+		out["tools"] = tools
+	}
+	if n := int(num(m(params["maximum_iterations"])["value"])); n > 0 {
+		out["max_steps"] = min(n, 20)
+	}
+	return out
+}
+
+// first1 把没有填的参数当成空文本。
+func first1(v any) any {
+	if v == nil {
+		return ""
+	}
+	return v
 }
 
 // value 取 Dify 的 {type, value} 参数。
@@ -347,6 +413,9 @@ func (c *converter) value(at string, v dict) any {
 		}
 		return c.ref(at, strs(v["value"]))
 	case "constant":
+		if s, ok := v["value"].(string); ok {
+			return c.text(at, s)
+		}
 		return v["value"]
 	}
 	return c.text(at, str(v["value"]))
@@ -390,10 +459,66 @@ func (c *converter) condition(at string, d dict, left string) (dict, bool) {
 func (c *converter) conditions(at string, items []any) []any {
 	out := []any{}
 	for _, item := range items {
+		if sub := m(m(item)["sub_variable_condition"]); sub != nil {
+			out = append(out, c.fileCondition(at, m(item), sub))
+			continue
+		}
 		cond, _ := c.condition(at, m(item), c.ref(at, strs(m(item)["variable_selector"])))
 		out = append(out, cond)
 	}
 	return out
+}
+
+// fileProps 按 Dify 的叫法给出文件的各个属性。
+const fileProps = `const ext = f => { const i = f.name.lastIndexOf('.'); return i < 0 ? '' : f.name.slice(i) }
+const kind = f => ['image', 'audio', 'video'].find(k => f.mime.startsWith(k + '/')) ?? 'document'
+const prop = (f, key) => ({ type: kind(f), size: f.size, name: f.name, mime_type: f.mime, extension: ext(f), transfer_method: 'local_file', url: '' })[key]
+const test = (v, op, want) => {
+  if (['=', '≠', '>', '<', '≥', '≤'].includes(op)) want = Number(want)
+  switch (op) {
+    case 'in': return [].concat(want).includes(v)
+    case 'not in': return ![].concat(want).includes(v)
+    case 'contains': return String(v).includes(want)
+    case 'not contains': return !String(v).includes(want)
+    case 'start with': return String(v).startsWith(want)
+    case 'end with': return String(v).endsWith(want)
+    case 'is': case '=': return v === want
+    case 'is not': case '≠': return v !== want
+    case '>': return v > want
+    case '<': return v < want
+    case '≥': return v >= want
+    case '≤': return v <= want
+    case 'empty': return !v
+    case 'not empty': return !!v
+  }
+  throw new Error('不支持的文件条件 ' + op)
+}
+const files = inputs.files ?? []
+const dot = c => c.key === 'extension' && typeof c.value === 'string' && c.value && !c.value.startsWith('.') ? '.' + c.value : c.value
+`
+
+// fileConditions 取出比较方式和值；引用要经过 inputs 传进去。
+func (c *converter) fileConditions(at string, items []any) []any {
+	out := []any{}
+	for _, item := range items {
+		v := m(item)
+		value := v["value"]
+		if s, ok := value.(string); ok {
+			value = c.text(at, s)
+		}
+		out = append(out, dict{"key": str(v["key"]), "op": str(v["comparison_operator"]), "value": value})
+	}
+	return out
+}
+
+// fileCondition 用代码节点先算好「文件里有没有符合条件的」。规则与 Dify 相同：否定条件要全部文件都满足，其他只要有一个满足。
+func (c *converter) fileCondition(at string, d, sub dict) dict {
+	id := c.fresh(c.ids[at] + "_files")
+	every := str(sub["logical_operator"]) != "or"
+	c.helper(id, workflow.TypeCode, dict{"language": workflow.LangJavaScript, "inputs": dict{"files": c.ref(at, strs(d["variable_selector"])), "conditions": c.fileConditions(at, list(sub["conditions"])), "every": every},
+		"source": fileProps + `const one = c => files[c.op.includes('not') ? 'every' : 'some'](f => test(prop(f, c.key), c.op, dot(c)))
+return { ok: inputs.conditions[inputs.every ? 'every' : 'some'](one) }`})
+	return dict{"left": "{{" + id + ".ok}}", "op": "eq", "right": str(d["comparison_operator"]) != "not contains"}
 }
 
 func match(op any) string {
@@ -422,7 +547,7 @@ func (c *converter) ifElse(at string, d dict) (string, any) {
 
 // ---- 代码、HTTP、列表、知识库、人工、工具 ----
 
-var networkImport = regexp.MustCompile(`(?m)^\s*(?:import|from)\s+(requests|httpx|urllib|socket|aiohttp|numpy|pandas)\b`)
+var networkImport = regexp.MustCompile(`(?m)^\s*(?:import|from)\s+(requests|httpx|urllib|socket|aiohttp|numpy|pandas|matplotlib|jieba|sympy|json_repair|os|subprocess|pathlib)\b`)
 
 func (c *converter) code(at string, d dict) dict {
 	inputs := dict{}
@@ -433,8 +558,14 @@ func (c *converter) code(at string, d dict) dict {
 	source, lang := str(d["code"]), workflow.LangPython
 	if str(d["code_language"]) == "javascript" {
 		source, lang = source+"\nreturn main(inputs)", workflow.LangJavaScript
-	} else if found := networkImport.FindStringSubmatch(source); found != nil {
-		c.report(at, LevelTodo, "代码用了 %s：这里的代码节点不能联网，也没有第三方库", found[1])
+	} else {
+		c.report(at, LevelTodo, "Python 代码要改写成 JavaScript")
+		c.res.Items[len(c.res.Items)-1].Code = true
+		c.res.Outputs[c.ids[at]] = slices.Sorted(maps.Keys(m(d["outputs"])))
+		if found := networkImport.FindStringSubmatch(source); found != nil {
+			c.report(at, LevelTodo, "代码用了 %s：代码节点不能联网和读写文件，也没有第三方库，要改用 HTTP、文件转文本等节点", found[1])
+			c.res.Items[len(c.res.Items)-1].Code = true
+		}
 	}
 	return dict{"language": lang, "source": source, "inputs": inputs}
 }
@@ -570,7 +701,51 @@ func (c *converter) listKey(at, key string) string {
 	return key
 }
 
-func (c *converter) listOperator(at string, d dict) dict {
+func (c *converter) listOperator(at string, d dict) (string, any) {
+	f, o, e := m(d["filter_by"]), m(d["order_by"]), m(d["extract_by"])
+	files := func(key string) bool {
+		return !slices.Contains([]string{"", "name", "size", "mime_type"}, key)
+	}
+	custom := b(o["enabled"]) && files(str(o["key"])) || b(e["enabled"])
+	for _, item := range list(f["conditions"]) {
+		custom = custom || b(f["enabled"]) && (files(str(m(item)["key"])) || str(d["var_type"]) == "array[file]")
+	}
+	if custom {
+		return c.listCode(at, d)
+	}
+	return workflow.TypeList, c.plainList(at, d)
+}
+
+// listCode 处理列表节点做不到的：按文件类型等属性筛选、取第几项。输出字段与列表节点相同。
+func (c *converter) listCode(at string, d dict) (string, any) {
+	f, o, e, l := m(d["filter_by"]), m(d["order_by"]), m(d["extract_by"]), m(d["limit"])
+	inputs := dict{"files": c.ref(at, strs(d["variable"])), "file": strings.HasSuffix(str(d["var_type"]), "[file]"), "conditions": []any{}, "sort": nil, "limit": 0, "serial": nil}
+	if b(f["enabled"]) {
+		inputs["conditions"] = c.fileConditions(at, list(f["conditions"]))
+	}
+	if b(o["enabled"]) {
+		inputs["sort"] = dict{"key": str(o["key"]), "desc": str(o["value"]) == "desc"}
+	}
+	if b(l["enabled"]) {
+		inputs["limit"] = int(num(l["size"]))
+	}
+	if b(e["enabled"]) {
+		inputs["serial"] = c.text(at, str(e["serial"]))
+	}
+	return workflow.TypeCode, dict{"language": workflow.LangJavaScript, "inputs": inputs, "source": fileProps + `const pick = (v, key) => inputs.file ? prop(v, key) : v
+let items = files.filter(v => inputs.conditions.every(c => test(pick(v, c.key), c.op, dot(c))))
+if (inputs.sort) { const { key, desc } = inputs.sort; items.sort((a, b) => { a = pick(a, key); b = pick(b, key); return (a < b ? -1 : a > b ? 1 : 0) * (desc ? -1 : 1) }) }
+if (inputs.serial !== null) {
+  const n = Number(inputs.serial)
+  if (!(n >= 1 && n <= items.length)) throw new Error('没有第 ' + inputs.serial + ' 项，一共 ' + items.length + ' 项')
+  items = [items[n - 1]]
+}
+const count = items.length
+if (inputs.limit > 0) items = items.slice(0, inputs.limit)
+return { items, count, first: items[0] ?? null, last: items[items.length - 1] ?? null }`}
+}
+
+func (c *converter) plainList(at string, d dict) dict {
 	out := dict{"items": c.ref(at, strs(d["variable"]))}
 	if f := m(d["filter_by"]); b(f["enabled"]) {
 		conditions := []any{}
@@ -592,9 +767,7 @@ func (c *converter) listOperator(at string, d dict) dict {
 	if l := m(d["limit"]); b(l["enabled"]) && num(l["size"]) > 0 {
 		out["limit"] = int(num(l["size"]))
 	}
-	if e := m(d["extract_by"]); b(e["enabled"]) {
-		c.report(at, LevelTodo, "「取第 %s 项」没有对应，可用 first / last 或下标引用", str(e["serial"]))
-	}
+
 	return out
 }
 
@@ -693,6 +866,11 @@ func (c *converter) tool(at string, d dict) (string, any) {
 		}
 	}
 	source := provider + "/" + name
+	if c.opts.Tools[source] == "" && str(d["provider_type"]) != "workflow" && str(d["provider_type"]) != "mcp" && str(d["provider_type"]) != "api" {
+		if typ, config, ok := c.plugin(at, provider, name, args); ok {
+			return typ, config
+		}
+	}
 	c.res.Tools = append(c.res.Tools, source)
 	connection, tool, ok := strings.Cut(c.opts.Tools[source], "/")
 	if !ok {

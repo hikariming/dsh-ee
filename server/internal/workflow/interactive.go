@@ -19,9 +19,11 @@ const (
 	TypeHuman    = "human"
 	TypeTool     = "tool"
 	TypeResearch = "research"
-	TypeDocument = "document"
-	TypeAnswer   = "answer"
-	TypeAssign   = "assign"
+	// TypeAssistant 让模型自己决定调用哪些只读工具，在服务内执行，不需要云端运行时。
+	TypeAssistant = "assistant"
+	TypeDocument  = "document"
+	TypeAnswer    = "answer"
+	TypeAssign    = "assign"
 
 	refSys  = "sys"
 	refConv = "conv"
@@ -35,7 +37,7 @@ const (
 )
 
 // sysKeys 是可以引用的系统变量；当前运行里没有的是 null。
-var sysKeys = []string{"run_id", "workflow_id", "user_id", "user", "time", "source", "query", "files", "conversation_id", "message_id", "turn"}
+var sysKeys = []string{"run_id", "workflow_id", "user_id", "user", "time", "source", "query", "files", "conversation_id", "message_id", "turn", "dialogue_count"}
 
 // Turn 是历史对话里的一轮。
 type Turn struct {
@@ -223,6 +225,23 @@ type ResearchConfig struct {
 	MaxSteps int `json:"max_steps,omitempty"`
 }
 
+// AssistantConfig 只能用会读取数据的工具：模型自己决定的写操作没法在崩溃后判断做没做过。
+type AssistantConfig struct {
+	Model  string          `json:"model"`
+	Prompt string          `json:"prompt"`
+	System string          `json:"system,omitempty"`
+	Memory int             `json:"memory,omitempty"`
+	Tools  []AssistantTool `json:"tools,omitempty"`
+	KBIDs  []int64         `json:"kb_ids,omitempty"`
+	// MaxSteps 是最多调用几次工具，0 表示默认 8。
+	MaxSteps int `json:"max_steps,omitempty"`
+}
+
+type AssistantTool struct {
+	Connection string `json:"connection"`
+	Tool       string `json:"tool"`
+}
+
 // DocumentConfig 把上传的文件转成文本。
 type DocumentConfig struct {
 	Files any `json:"files"`
@@ -288,6 +307,26 @@ func (v *validator) interactiveConfig(n *Node, config func(any) bool, text func(
 			}
 			if c.MaxSteps < 0 || c.MaxSteps > maxResearch {
 				v.add(n.ID, "config.max_steps", "要在 0–%d 之间", maxResearch)
+			}
+		}
+	case TypeAssistant:
+		var c AssistantConfig
+		if config(&c) {
+			text("config.model", c.Model)
+			text("config.prompt", c.Prompt)
+			if hasRef(c.Model) {
+				v.add(n.ID, "config.model", "不能使用引用")
+			}
+			if c.Memory < 0 || c.Memory > MaxMemory {
+				v.add(n.ID, "config.memory", "要在 0–%d 之间", MaxMemory)
+			}
+			if c.MaxSteps < 0 || c.MaxSteps > maxResearch {
+				v.add(n.ID, "config.max_steps", "要在 0–%d 之间", maxResearch)
+			}
+			for i, t := range c.Tools {
+				if t.Connection == "" || t.Tool == "" || hasRef(t.Connection+t.Tool) {
+					v.add(n.ID, fmt.Sprintf("config.tools[%d]", i), "要选连接和工具，不能使用引用")
+				}
 			}
 		}
 	case TypeDocument:
