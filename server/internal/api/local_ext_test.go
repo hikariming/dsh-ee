@@ -62,12 +62,12 @@ func TestLocalExtensionConfirmAndAudit(t *testing.T) {
 	if changed := confirm(aliceTok, req2); changed["approved"] != false {
 		t.Fatalf("参数变了要重新确认：%v", changed)
 	}
-	// DSH 自己有审批卡：默认 non_dsh 时不再确认；切到 always 之后也要确认
+	// DSH 调本机扩展没有审批卡：默认方式下自报 harness=dsh 也要在网页确认
 	req3 := map[string]any{"extension": "acme/legacy-oa", "tool": "submit_leave", "args": map[string]any{"days": 9}, "harness": "dsh"}
-	if dsh := confirm(aliceTok, req3); dsh["approved"] != true {
-		t.Fatalf("DSH 里默认不用服务端再确认：%v", dsh)
+	if dsh := confirm(aliceTok, req3); dsh["approved"] != false || !strings.Contains(fmt.Sprint(dsh["url"]), "/confirm/") {
+		t.Fatalf("DSH 里默认也要确认：%v", dsh)
 	}
-	// 但快捷语义只认令牌属性：third_party 令牌就算自报 harness=dsh 也要人工确认
+	// third_party 令牌一样
 	code, body = alice.do("POST", "/api/me/tokens", map[string]any{
 		"name": "third-party", "scopes": []string{"hub", "connections"}, "client_kind": "third_party",
 	}, nil)
@@ -81,6 +81,12 @@ func TestLocalExtensionConfirmAndAudit(t *testing.T) {
 	expect(t, "改成一律确认", code, 200, body)
 	if dsh := confirm(aliceTok, req3); dsh["approved"] != false {
 		t.Fatalf("always 时 DSH 里也要确认：%v", dsh)
+	}
+	// 管理员关掉确认：直接放行
+	code, body = f.admin.do("PUT", "/api/admin/write-confirm", map[string]string{"mode": "off"}, nil)
+	expect(t, "关掉确认", code, 200, body)
+	if off := confirm(aliceTok, req3); off["approved"] != true {
+		t.Fatalf("off 时不用确认：%v", off)
 	}
 
 	// 回报调用摘要

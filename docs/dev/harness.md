@@ -97,7 +97,7 @@ curl -fsS "$BASE/mcp" \
 DSH 走接入插件：首次接入由 `setup.sh` 在浏览器里确认登录，之后令牌失效时在 DSH 对话框输入 `/ee-login` 重新确认。登录一次后，模型、技能、企业连接按令牌的能力范围直接可用；令牌由 DSH 的凭据库保管，不写进 `.env` 或项目配置。
 
 - 接入插件的安装与更新由 DSH 负责，dsh-ee 只提供登录确认和能力下发。
-- DSH 自己有审批卡；端侧扩展的写操作确认在 `non_dsh` 档下对 DSH 不再重复确认，见 [extension-local.md](../extension-local.md)。
+- 企业连接的写操作在 DSH 里弹审批卡；端侧扩展没有审批卡，`non_dsh` 档下在 DSH 里也要网页确认，见 [extension-local.md](../extension-local.md)。
 - 插件源码在 [`dsh-plugin/`](../../dsh-plugin)；它和 dsh-ee 服务端同仓维护，接口随版本变化。产品设计见 [agent-connect-product.md](../agent-connect-product.md)。
 
 ## 6. 第三方 Harness 的中立契约与边界

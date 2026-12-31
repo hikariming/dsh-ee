@@ -10,7 +10,7 @@ export interface EEOptions {
   url?: string;
   /** 员工的接入令牌；默认取环境变量 DSH_EE_TOKEN */
   token?: string;
-  /** 调用方是哪个 Agent：dsh / claude-code / codex …；默认取环境变量 DSH_EE_HARNESS。DSH 自己有审批卡 */
+  /** 调用方是哪个 Agent：dsh / claude-code / codex …；默认取环境变量 DSH_EE_HARNESS。只作参考，不影响要不要确认 */
   harness?: string;
   /** 测试用 */
   fetch?: typeof fetch;

@@ -46,7 +46,7 @@ export default defineExtension({
 |---|---|
 | `DSH_EE_URL` | dsh-ee 的地址 |
 | `DSH_EE_TOKEN` | 员工的接入令牌（dsh-ee「我的令牌」里建） |
-| `DSH_EE_HARNESS` | 调用方：`dsh` / `claude-code` / `codex`。DSH 自己有审批卡，默认设置下不再要服务端确认 |
+| `DSH_EE_HARNESS` | 调用方：`dsh` / `claude-code` / `codex`。只作参考，不影响要不要确认 |
 | `DSH_EE_LOCAL_HOME` | cookie 存在哪，默认 `~/.dsh-ee/local` |
 
 ## 命令

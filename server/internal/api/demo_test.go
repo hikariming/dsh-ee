@@ -350,7 +350,9 @@ func TestDemoImport(t *testing.T) {
 	}
 
 	// 30 天模拟使用数据：月度报告与运营数据一打开就有内容
-	code, body = admin.do("GET", "/api/admin/report/monthly?month="+time.Now().UTC().Add(8*time.Hour).Format("2006-01")+"&tz=480", nil, nil)
+	// 查 15 天前所在的月份：月初几天「本月」还没有多少模拟数据
+	month := time.Now().UTC().Add(8*time.Hour).AddDate(0, 0, -15).Format("2006-01")
+	code, body = admin.do("GET", "/api/admin/report/monthly?month="+month+"&tz=480", nil, nil)
 	expect(t, "月度报告", code, 200, body)
 	var rep struct {
 		Report struct {
@@ -440,7 +442,7 @@ func TestDemoImport(t *testing.T) {
 			}
 		}
 	}
-	code, body = admin.do("GET", "/api/admin/report/monthly?month="+time.Now().UTC().Add(8*time.Hour).Format("2006-01")+"&tz=480", nil, nil)
+	code, body = admin.do("GET", "/api/admin/report/monthly?month="+month+"&tz=480", nil, nil)
 	_ = json.Unmarshal(body, &rep)
 	if rep.Report.AppRuns != 0 {
 		t.Fatalf("清除后模拟数据应一起删掉：%s", body)

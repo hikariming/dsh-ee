@@ -39,8 +39,7 @@ type localCallReq struct {
 	Version   string          `json:"version"`
 	Tool      string          `json:"tool"`
 	Args      json.RawMessage `json:"args"`
-	// 调用方是哪个 harness：dsh 自己有审批卡，write_confirm 为 non_dsh 时不用再确认。
-	// 但只认令牌属性（client_kind=dsh），third_party 令牌即使自报 dsh 也要人工确认（和 /mcp 一致）。
+	// 调用方自报的 harness，只作参考，不影响要不要确认。
 	Harness string `json:"harness"`
 	// 回报用
 	OK         *bool  `json:"ok"`
@@ -77,8 +76,8 @@ func (s *Server) handleLocalConfirm(w http.ResponseWriter, r *http.Request) {
 	}
 	ctx := r.Context()
 	u := currentUser(r)
-	switch mode := s.writeConfirmMode(ctx); {
-	case mode == confirmOff, mode == confirmNonDSH && q.Harness == "dsh" && currentClientKind(r) == store.ClientKindDSH:
+	// DSH 直接调本机扩展，不经过接入插件，也就没有审批卡；自报的 harness 证明不了员工同意过，所以默认方式下同样要确认
+	if s.writeConfirmMode(ctx) == confirmOff {
 		writeJSON(w, http.StatusOK, map[string]any{"approved": true})
 		return
 	}
