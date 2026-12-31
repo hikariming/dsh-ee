@@ -3,7 +3,7 @@ import { useParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import { ErrorNote, LoadState } from "../components/api-ui";
 import { ChatMarkdown } from "../components/chat-markdown";
-import { Button, Card, Spinner } from "../components/ui";
+import { Button, Card, Spinner, buttonCls } from "../components/ui";
 import { ChatView } from "../components/workflow/chat-view";
 import { FieldsForm, UploadContext, fieldDefaults, fieldsReady } from "../components/workflow/fields";
 import { FileLinks, JsonBlock } from "../components/workflow/run-view";
@@ -74,15 +74,25 @@ export default function WorkflowSite() {
   const { token = "" } = useParams();
   const api = useMemo(() => siteApi(token), [token]);
   const info = useApi(() => api.info());
-  const name = info.data?.name;
+  const d = info.data && !("blocked" in info.data) ? info.data : null;
+  const blocked = info.data && "blocked" in info.data ? info.data : null;
+  const name = d?.name;
   useEffect(() => {
     if (name) document.title = name;
   }, [name]);
-  const d = info.data;
   return (
     <UploadContext value={api.upload}>
       <main className="mx-auto flex h-dvh max-w-4xl flex-col gap-4 p-4 sm:p-6">
-        {!d ? (
+        {blocked ? (
+          <Card className="mx-auto mt-16 w-full max-w-md space-y-4 p-6 text-center">
+            <p className="text-sm leading-6">{blocked.blocked === "login" ? t("workflow.siteLogin") : blocked.message}</p>
+            {blocked.blocked === "login" && (
+              <a href={`/login?next=${encodeURIComponent(`/w/${token}`)}`} className={buttonCls("primary")}>
+                {t("workflow.siteLoginButton")}
+              </a>
+            )}
+          </Card>
+        ) : !d ? (
           <LoadState loading={info.loading} error={info.error && t("workflow.siteGone")} onRetry={info.reload}>
             {null}
           </LoadState>

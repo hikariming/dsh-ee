@@ -62,6 +62,13 @@ func (s *Server) sitePublic(h func(*siteCall, http.ResponseWriter, *http.Request
 			s.internalErr(w, r, err)
 			return
 		}
+		if !c.open(w, r) {
+			return
+		}
+		if c.user != "" { // 登录的人按账号认，不看访客标识
+			h(c, w, r)
+			return
+		}
 		if visitor := r.Header.Get("X-Visitor"); visitor != "" {
 			if !siteVisitor.MatchString(visitor) {
 				writeErr(w, http.StatusBadRequest, "访客标识无效")
@@ -71,6 +78,42 @@ func (s *Server) sitePublic(h func(*siteCall, http.ResponseWriter, *http.Request
 		}
 		h(c, w, r)
 	}
+}
+
+// open 判断这个人能不能打开网页。每个请求都检查，范围一改马上生效；要登录的网页顺便认出是谁。
+func (c *siteCall) open(w http.ResponseWriter, r *http.Request) bool {
+	if c.wf.Suspended {
+		writeErr(w, http.StatusForbidden, "这个页面已被管理员停用")
+		return false
+	}
+	if c.site.Access == store.SitePublic {
+		p, err := c.workflowPolicy(r.Context())
+		if err != nil {
+			c.internalErr(w, r, err)
+			return false
+		}
+		if !p.PublicSites {
+			writeErr(w, http.StatusForbidden, "管理员关闭了免登录网页")
+			return false
+		}
+		return true
+	}
+	u := c.sessionUser(r)
+	if u == nil {
+		writeErrCode(w, http.StatusUnauthorized, "site.login_required", nil, "要登录后才能打开")
+		return false
+	}
+	access, err := c.store.UserAccess(r.Context(), u.ID)
+	if err != nil {
+		c.internalErr(w, r, err)
+		return false
+	}
+	if c.site.Access != store.SiteOrg && !(viewer{user: u, access: access}).inScope(c.site.Scope) {
+		writeErr(w, http.StatusForbidden, "这个页面没有开放给你，请联系提供方")
+		return false
+	}
+	c.user = "user:" + formatID(u.ID)
+	return true
 }
 
 func (s *Server) workflowSiteRoutes() []route {
@@ -124,6 +167,10 @@ func (c *siteCall) error(w http.ResponseWriter, r *http.Request, err error) {
 		writeErr(w, http.StatusBadRequest, invalid.Error())
 	case notFound(err):
 		writeErr(w, http.StatusNotFound, "内容不存在或已删除")
+	case errors.Is(err, store.ErrWorkflowSuspended):
+		writeErr(w, http.StatusForbidden, "这个页面已被管理员停用")
+	case errors.Is(err, store.ErrWorkflowMoved):
+		writeErr(w, http.StatusConflict, "请再试一次")
 	case errors.Is(err, errChatBusy), errors.Is(err, store.ErrConflict):
 		writeErr(w, http.StatusConflict, "上一条还没有答完")
 	case errors.Is(err, store.ErrWorkflowQueueFull):
@@ -559,6 +606,9 @@ func (s *Server) handleWorkflowSiteRequest(w http.ResponseWriter, r *http.Reques
 		Version    int      `json:"version"`
 		Origins    []string `json:"origins"`
 		DailyLimit int      `json:"daily_limit"`
+		// Access 不填时是免登录。
+		Access string      `json:"access"`
+		Scope  store.Scope `json:"scope"`
 	}
 	if !readJSON(w, r, &in) {
 		return
@@ -573,6 +623,37 @@ func (s *Server) handleWorkflowSiteRequest(w http.ResponseWriter, r *http.Reques
 	if in.DailyLimit < 1 || in.DailyLimit > siteMaxLimit || len(in.Origins) > 20 {
 		writeErr(w, http.StatusBadRequest, "每日次数要在 1–100000 之间，允许嵌入的网站最多 20 个")
 		return
+	}
+	if in.Access == "" {
+		in.Access = store.SitePublic
+	}
+	in.Scope = in.Scope.Normalize()
+	switch in.Access {
+	case store.SitePublic:
+		p, err := s.workflowPolicy(r.Context())
+		if err != nil {
+			s.workflowError(w, r, err)
+			return
+		}
+		if !p.PublicSites {
+			writeErr(w, http.StatusForbidden, "管理员关闭了免登录网页，请改成登录后可见")
+			return
+		}
+	case store.SiteOrg, store.SiteScope:
+		if sc := in.Scope; in.Access == store.SiteScope && !sc.All && len(sc.Departments)+len(sc.Roles)+len(sc.Users) == 0 {
+			writeErr(w, http.StatusBadRequest, "请选择谁能打开")
+			return
+		}
+		if len(in.Origins) > 0 { // 别的网站里的 iframe 带不上登录状态
+			writeErr(w, http.StatusBadRequest, "要登录的网页不能嵌入别的网站")
+			return
+		}
+	default:
+		writeErr(w, http.StatusBadRequest, "access 只能是 public、org 或 scope")
+		return
+	}
+	if in.Access != store.SiteScope {
+		in.Scope = store.Scope{}.Normalize()
 	}
 	origins := []string{}
 	for _, raw := range in.Origins {
@@ -603,11 +684,11 @@ func (s *Server) handleWorkflowSiteRequest(w http.ResponseWriter, r *http.Reques
 		writeErr(w, http.StatusBadRequest, "公开网页固定在管理员批准的内容，而它调用的其他工作流以后还会变。请把那部分合并进来再申请")
 		return
 	}
-	if err := s.store.RequestWorkflowSite(r.Context(), wf.OwnerID, store.WorkflowSite{WorkflowID: wf.ID, Token: secret.Token(), PendingVersion: in.Version, PendingOrigins: origins, PendingLimit: in.DailyLimit}); err != nil {
+	if err := s.store.RequestWorkflowSite(r.Context(), wf.OwnerID, store.WorkflowSite{WorkflowID: wf.ID, Token: secret.Token(), PendingVersion: in.Version, PendingOrigins: origins, PendingLimit: in.DailyLimit, PendingAccess: in.Access, PendingScope: in.Scope}); err != nil {
 		s.workflowError(w, r, err)
 		return
 	}
-	s.audit(r, "workflow.site.request", formatID(wf.ID), map[string]any{"version": in.Version, "origins": origins, "daily_limit": in.DailyLimit})
+	s.audit(r, "workflow.site.request", formatID(wf.ID), map[string]any{"version": in.Version, "origins": origins, "daily_limit": in.DailyLimit, "access": in.Access, "scope": in.Scope})
 	s.handleWorkflowSite(w, r)
 }
 

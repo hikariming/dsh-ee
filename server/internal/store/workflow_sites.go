@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// WorkflowSite 是一个流程的免登录网页。Version 为 0 表示还没有批准。
+// WorkflowSite 是一个流程的网页。Version 为 0 表示还没有批准。
 type WorkflowSite struct {
 	WorkflowID     int64     `json:"workflow_id"`
 	Token          string    `json:"token"`
@@ -20,17 +20,32 @@ type WorkflowSite struct {
 	PendingLimit   int       `json:"pending_limit"`
 	Note           string    `json:"note"`
 	UpdatedAt      time.Time `json:"updated_at"`
+	// Access 是谁能打开；Scope 只在 SiteScope 时有意义。
+	Access        string `json:"access"`
+	Scope         Scope  `json:"scope"`
+	PendingAccess string `json:"pending_access"`
+	PendingScope  Scope  `json:"pending_scope"`
 }
 
-const workflowSiteColumns = `workflow_id, token, version, origins, daily_limit, pending_version, pending_origins, pending_limit, note, updated_at`
+// 网页的可见范围。
+const (
+	SitePublic = "public" // 拿到网址就能用，不用登录
+	SiteOrg    = "org"    // 登录的员工
+	SiteScope  = "scope"  // 指定的部门、角色或人
+)
+
+const workflowSiteColumns = `workflow_id, token, version, origins, daily_limit, pending_version, pending_origins, pending_limit, note, updated_at, access, scope, pending_access, pending_scope`
 
 func scanWorkflowSite(row interface{ Scan(...any) error }) (*WorkflowSite, error) {
 	var v WorkflowSite
 	var origins, pending string
-	err := row.Scan(&v.WorkflowID, &v.Token, &v.Version, &origins, &v.DailyLimit, &v.PendingVersion, &pending, &v.PendingLimit, &v.Note, &v.UpdatedAt)
+	var scope, pendingScope sql.NullString
+	err := row.Scan(&v.WorkflowID, &v.Token, &v.Version, &origins, &v.DailyLimit, &v.PendingVersion, &pending, &v.PendingLimit, &v.Note, &v.UpdatedAt,
+		&v.Access, &scope, &v.PendingAccess, &pendingScope)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
+	v.Scope, v.PendingScope = parseScope(scope.String), parseScope(pendingScope.String)
 	if err == nil {
 		err = json.Unmarshal([]byte(origins), &v.Origins)
 	}
@@ -72,10 +87,14 @@ func (s *Store) RequestWorkflowSite(ctx context.Context, ownerID int64, v Workfl
 	if err != nil {
 		return err
 	}
+	scope, err := scopeText(v.PendingScope)
+	if err != nil {
+		return err
+	}
 	return s.lockedWorkflow(ctx, v.WorkflowID, ownerID, func(tx *sql.Tx) error {
-		_, err := tx.ExecContext(ctx, `INSERT INTO workflow_sites (workflow_id, token, origins, pending_version, pending_origins, pending_limit, updated_at) VALUES (?,?,'[]',?,?,?,?)
-			ON DUPLICATE KEY UPDATE pending_version=VALUES(pending_version), pending_origins=VALUES(pending_origins), pending_limit=VALUES(pending_limit), note='', updated_at=VALUES(updated_at)`,
-			v.WorkflowID, v.Token, v.PendingVersion, string(origins), v.PendingLimit, now())
+		_, err := tx.ExecContext(ctx, `INSERT INTO workflow_sites (workflow_id, token, origins, pending_version, pending_origins, pending_limit, pending_access, pending_scope, updated_at) VALUES (?,?,'[]',?,?,?,?,?,?)
+			ON DUPLICATE KEY UPDATE pending_version=VALUES(pending_version), pending_origins=VALUES(pending_origins), pending_limit=VALUES(pending_limit), pending_access=VALUES(pending_access), pending_scope=VALUES(pending_scope), note='', updated_at=VALUES(updated_at)`,
+			v.WorkflowID, v.Token, v.PendingVersion, string(origins), v.PendingLimit, v.PendingAccess, scope, now())
 		return err
 	})
 }
@@ -84,7 +103,7 @@ func (s *Store) RequestWorkflowSite(ctx context.Context, ownerID int64, v Workfl
 func (s *Store) ResolveWorkflowSite(ctx context.Context, seen *WorkflowSite, approve bool, note string) error {
 	set := `pending_version=0`
 	if approve {
-		set = `version=pending_version, origins=pending_origins, daily_limit=pending_limit, pending_version=0`
+		set = `version=pending_version, origins=pending_origins, daily_limit=pending_limit, access=pending_access, scope=pending_scope, pending_version=0`
 	}
 	res, err := s.db.ExecContext(ctx, `UPDATE workflow_sites SET `+set+`, note=?, updated_at=? WHERE workflow_id=? AND pending_version=? AND updated_at=?`,
 		note, now(), seen.WorkflowID, seen.PendingVersion, seen.UpdatedAt)

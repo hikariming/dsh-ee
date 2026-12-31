@@ -71,6 +71,14 @@ export interface Workflow {
   share_note?: string;
   updated_at: string;
   can_edit: boolean;
+  /** 只有所有者能发布、管密钥和触发器、对外开放、转让和删除 */
+  is_owner: boolean;
+  /** 所有者想把它转给我 */
+  offered?: boolean;
+  /** 上次发布之后改过草稿的协作者 */
+  draft_editor?: string;
+  suspended: boolean;
+  suspend_note?: string;
   run_version: number;
   fields?: WfField[];
   opening?: string;
@@ -152,7 +160,60 @@ export interface WfKey {
   hint: string;
   created_at: string;
   last_used_at: string | null;
+  expires_at: string | null;
+  per_minute: number;
+  allow_ips: string[] | null;
 }
+export interface KeyLimits {
+  days: number;
+  per_minute: number;
+  allow_ips: string[];
+}
+export interface Member {
+  id: number;
+  name: string;
+  username: string;
+}
+export interface Members {
+  collaborators: Member[] | null;
+  pending_owner: Member | null;
+}
+export interface Transfer {
+  id: number;
+  name: string;
+  owner_name: string;
+  published_version: number;
+  site_version: number;
+  site_access: SiteAccess | "";
+  keys: number;
+  triggers: number;
+  versions: { version: number; use: "published" | "site"; spec: Spec }[] | null;
+}
+export interface WorkflowSummary {
+  id: number;
+  name: string;
+  mode: string;
+  owner_name: string;
+  owner_active: boolean;
+  pending_owner?: string;
+  published_version: number;
+  shared_version: number;
+  site_access?: SiteAccess;
+  keys: number;
+  triggers: number;
+  runs: number;
+  failed: number;
+  last_run_at: string | null;
+  suspended: boolean;
+  suspend_note?: string;
+}
+export interface Policy {
+  creators: Scope;
+  public_sites: boolean;
+  api_keys: boolean;
+  key_max_days: number;
+}
+export type SiteAccess = "public" | "org" | "scope";
 export interface Secret {
   name: string;
   hint: string;
@@ -182,7 +243,7 @@ export interface Catalog {
   runtime: boolean;
   can_run: boolean;
 }
-/** 免登录公开网页：现在生效的版本，和等管理员批准的申请。 */
+/** 网页：现在生效的版本，和等管理员批准的申请。 */
 export interface Site {
   workflow_id: number;
   token: string;
@@ -192,6 +253,10 @@ export interface Site {
   pending_version: number;
   pending_origins: string[] | null;
   pending_limit: number;
+  access: SiteAccess;
+  scope: Scope;
+  pending_access: SiteAccess;
+  pending_scope: Scope;
   note: string;
   updated_at: string;
 }
@@ -241,7 +306,20 @@ const list =
 const seg = encodeURIComponent;
 
 export const wfApi = {
-  list: () => request<{ workflows: Workflow[] }>("GET", "/api/workflows").then(list<"workflows", Workflow>("workflows")),
+  list: () => request<{ workflows: Workflow[] | null; can_create: boolean }>("GET", "/api/workflows").then((r) => ({ workflows: r.workflows ?? [], can_create: r.can_create })),
+  members: (id: number) => request<Members>("GET", `${w(id)}/members`),
+  addMember: (id: number, username: string) => request<void>("POST", `${w(id)}/members`, { username }),
+  removeMember: (id: number, user: number) => request<void>("DELETE", `${w(id)}/members/${user}`),
+  offer: (id: number, username: string) => request<void>("POST", `${w(id)}/transfer`, { username }),
+  cancelOffer: (id: number) => request<void>("DELETE", `${w(id)}/transfer`),
+  transfer: (id: number) => request<Transfer>("GET", `${w(id)}/transfer`),
+  resolveTransfer: (x: Transfer, accept: boolean) => request<void>("POST", `${w(x.id)}/transfer/resolve`, { accept, published_version: x.published_version, site_version: x.site_version }),
+  adminList: (q: string, before: number) => request<{ workflows: WorkflowSummary[] | null; more: boolean; days: number }>("GET", `/api/admin/workflows?${new URLSearchParams({ q, before: String(before) })}`).then((r) => ({ ...r, workflows: r.workflows ?? [] })),
+  adminSpec: (id: number) => request<{ version: number; spec: Spec }>("GET", `/api/admin/workflows/${id}/spec`),
+  adminOffer: (id: number, username: string) => request<void>("POST", `/api/admin/workflows/${id}/transfer`, { username }),
+  suspend: (id: number, suspended: boolean, note: string) => request<void>("POST", `/api/admin/workflows/${id}/suspend`, { suspended, note }),
+  policy: () => request<Policy>("GET", "/api/admin/workflow-policy"),
+  savePolicy: (p: Policy) => request<void>("PUT", "/api/admin/workflow-policy", p),
   get: (id: number) => request<Workflow>("GET", w(id)),
   create: (b: { name: string; description: string; mode: string; draft?: Spec; layout?: Layout }) => request<Workflow>("POST", "/api/workflows", b),
   save: (id: number, b: { name: string; description: string; draft: Spec; layout: Layout; revision: number }) => request<Workflow>("PUT", w(id), b),
@@ -271,7 +349,7 @@ export const wfApi = {
     request<{ trigger: Trigger; url?: string }>(t.id ? "PUT" : "POST", `${w(id)}/triggers${t.id ? `/${t.id}` : ""}`, { kind: t.kind, name: t.name, config: t.config, enabled: t.enabled }),
   deleteTrigger: (id: number, t: number) => request<void>("DELETE", `${w(id)}/triggers/${t}`),
   keys: (id: number) => request<{ keys: WfKey[] }>("GET", `${w(id)}/keys`).then(list<"keys", WfKey>("keys")),
-  createKey: (id: number, name: string, existing: string) => request<{ key: WfKey; secret: string }>("POST", `${w(id)}/keys`, { name, existing }),
+  createKey: (id: number, name: string, existing: string, limits: KeyLimits) => request<{ key: WfKey; secret: string }>("POST", `${w(id)}/keys`, { name, existing, ...limits }),
   deleteKey: (id: number, k: number) => request<void>("DELETE", `${w(id)}/keys/${k}`),
   share: (id: number, version: number, scope: Scope) => request<void>("POST", `${w(id)}/share`, { version, scope }),
   unshare: (id: number) => request<void>("DELETE", `${w(id)}/share`),
@@ -284,7 +362,7 @@ export const wfApi = {
   feedback: (id: number, c: string, m: string, rating: string) => request<void>("POST", `${w(id)}/conversations/${seg(c)}/messages/${seg(m)}/feedback`, { rating }),
   suggested: (id: number, c: string, m: string) => request<{ questions: string[] | null }>("GET", `${w(id)}/conversations/${seg(c)}/messages/${seg(m)}/suggested`).then((r) => r.questions ?? []),
   site: (id: number) => request<{ site: Site | null; url?: string }>("GET", `${w(id)}/site`),
-  requestSite: (id: number, b: { version: number; origins: string[]; daily_limit: number }) => request<{ site: Site | null; url?: string }>("POST", `${w(id)}/site`, b),
+  requestSite: (id: number, b: { version: number; origins: string[]; daily_limit: number; access: SiteAccess; scope: Scope }) => request<{ site: Site | null; url?: string }>("POST", `${w(id)}/site`, b),
   closeSite: (id: number) => request<void>("DELETE", `${w(id)}/site`),
   sites: () => request<{ sites: PendingSite[] }>("GET", "/api/admin/workflow-sites").then(list<"sites", PendingSite>("sites")),
   resolveSite: (s: PendingSite, approve: boolean, note: string) => request<void>("POST", `/api/admin/workflow-sites/${s.workflow_id}`, { pending_version: s.pending_version, updated_at: s.updated_at, approve, note }),
@@ -398,14 +476,14 @@ function visitorId() {
   return visitor;
 }
 
-/** 公开网页的接口。不带登录信息：访客就算登录着，也只当访客。 */
+/** 网页的接口。免登录的网页服务端只看访客标识；要登录的网页按登录的人认。 */
 export function siteApi(token: string) {
   const base = `/api/public/workflow/${seg(token)}`;
   const send = async (method: string, path: string, body?: unknown, signal?: AbortSignal) => {
     const form = body instanceof FormData;
     const res = await fetch(base + path, {
       method,
-      credentials: "omit",
+      credentials: "same-origin",
       signal,
       headers: { "X-Visitor": visitorId(), ...(body !== undefined && !form ? { "Content-Type": "application/json" } : {}) },
       body: body === undefined ? undefined : form ? body : JSON.stringify(body),
@@ -459,7 +537,11 @@ export function siteApi(token: string) {
     watch,
   };
   return {
-    info: () => json<SiteInfo>("GET", ""),
+    info: () =>
+      json<SiteInfo>("GET", "").catch((e): { blocked: "login" | "denied"; message: string } => {
+        if (e instanceof ApiError && (e.status === 401 || e.status === 403)) return { blocked: e.status === 401 ? "login" : "denied", message: e.message };
+        throw e;
+      }),
     run: (inputs: Record<string, Json>) => json<{ id: number }>("POST", "/run", { inputs }),
     upload: (f: File) => {
       const body = new FormData();

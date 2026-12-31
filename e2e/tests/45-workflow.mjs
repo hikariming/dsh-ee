@@ -401,9 +401,10 @@ export default async function (t) {
     await me.goto(`${BASE}/workflows/${open1.data.id}`);
     await publish("");
     await me.getByText("已发布 v1").first().waitFor();
-    await manage("公开网页");
+    await manage("网页");
+    await panel.getByRole("button", { name: "任何人（免登录）" }).click();
     await panel.getByLabel("允许嵌入的网站").fill("https://www.example.com");
-    await panel.getByRole("button", { name: "申请公开版本 1" }).click();
+    await panel.getByRole("button", { name: "申请发布版本 1" }).click();
     await panel.getByText("版本 1 的申请等管理员批准。").waitFor();
     const site = (await api(me, "GET", `/api/workflows/${open1.data.id}/site`)).data;
     const guest = await open(t);
@@ -425,6 +426,100 @@ export default async function (t) {
     await guest.getByRole("button", { name: "杭州", exact: true }).click();
     await guest.getByText("答：杭州").waitFor(); // 同一个浏览器回来还看得到自己的对话
     step("公开网页：批准后免登录使用，推荐追问，刷新后对话还在");
+
+    // ---- 协作、网页可见范围、转让、停用 ----
+    const flow = `${BASE}/workflows/${open1.data.id}`;
+    await manage("协作与转让");
+    await panel.getByLabel("同事的用户名").fill(`user2-${tag}`);
+    await panel.getByRole("button", { name: "添加", exact: true }).click();
+    await panel.locator("[data-members]").getByText(`user2-${tag}`).waitFor();
+    await other.goto(flow);
+    await other.getByText("由 maker 发布").waitFor();
+    assertEq(await other.getByRole("button", { name: "发布", exact: true }).count(), 0, "协作者没有发布按钮");
+    await other.getByRole("button", { name: "管理", exact: true }).click();
+    assertEq(await other.getByRole("menuitem").count(), 3, "协作者只有运行记录、版本和对比测试");
+    await other.keyboard.press("Escape");
+    await other.locator('[data-node="llm"]').click();
+    await other.locator("aside").last().locator("textarea[aria-label=提示词]").fill("协作者改的 {{sys.query}}");
+    await other.getByRole("status").filter({ hasText: "已保存" }).waitFor();
+    await me.goto(flow);
+    await me.getByRole("button", { name: "发布", exact: true }).click();
+    await me.locator("[data-edited-by]").getByText("user2 改过这份草稿").waitFor();
+    await me.locator("[data-edited-by]").getByText("修改", { exact: false }).last().waitFor();
+    await shot(me, "workflow-edited-by");
+    await me.getByRole("dialog").getByRole("button", { name: "发布", exact: true }).click();
+    await me.getByText("已发布 v2").first().waitFor();
+    step("协作者能改草稿，所有者看清改动后才发布");
+
+    await manage("网页");
+    await panel.getByRole("button", { name: "指定范围" }).click();
+    await shot(me, "workflow-site-scope");
+    await panel.getByRole("button", { name: "全体员工" }).click();
+    assertEq(await panel.getByLabel("允许嵌入的网站").count(), 0, "要登录的网页不能嵌入");
+    await panel.getByRole("button", { name: "申请发布版本 2" }).click();
+    await panel.getByText("版本 2 的申请等管理员批准。").waitFor();
+    await page.goto(`${BASE}/workflows?tab=shares`);
+    await page.locator("[data-site]").getByText("全体员工").waitFor();
+    await page.locator("[data-site]").getByRole("button", { name: "同意" }).click();
+    await page.locator("[data-site]").waitFor({ state: "detached" });
+    await guest.reload();
+    await guest.getByText("这个页面只对公司员工开放").waitFor();
+    await shot(guest, "workflow-site-login");
+    await guest.getByRole("link", { name: "登录" }).click();
+    await guest.waitForURL(/\/login\?next=/);
+    await login(guest, `user2-${tag}`, "workflow-pass-1");
+    await guest.goto(site.url.replace(/^https?:\/\/[^/]+/, BASE));
+    await guest.getByText("想去哪里？").waitFor();
+    assertEq(await guest.getByRole("button", { name: "杭州", exact: true }).count(), 0, "登录后看不到匿名访客的对话");
+    await guest.getByLabel("消息").fill("苏州");
+    await guest.getByLabel("消息").press("Enter");
+    await guest.getByText("答：协作者改的 苏州").waitFor();
+    step("网页改成全体员工：没登录的要先登录，对话按人分开");
+
+    await manage("协作与转让");
+    await panel.getByLabel("新所有者的用户名").fill(`user2-${tag}`);
+    await panel.getByRole("button", { name: "转让", exact: true }).click();
+    await me.getByRole("alertdialog").getByRole("button").last().click();
+    await panel.getByText("等 user2 接受").waitFor();
+    await other.goto(`${BASE}/workflows`);
+    const offer = other.locator("[data-offer]");
+    await offer.getByText("maker 想把「旅行问答」转给你").waitFor();
+    await offer.getByText("正式版本 v2").click();
+    await shot(other, "workflow-offer");
+    await offer.getByRole("button", { name: "接受" }).click();
+    await offer.waitFor({ state: "detached" });
+    assertEq((await api(other, "GET", `/api/workflows/${open1.data.id}`)).data.is_owner, true, "接受后成为所有者");
+    assertEq((await api(me, "GET", `/api/workflows/${open1.data.id}`)).status, 404, "原所有者不再能看");
+    await guest.reload();
+    await guest.getByRole("button", { name: "苏州", exact: true }).waitFor(); // 对话跟着转过去
+
+    await page.goto(`${BASE}/workflows?tab=manage`);
+    await page.getByLabel("搜索名称或所有者").fill("旅行");
+    await page.getByRole("button", { name: "搜索", exact: true }).click();
+    const row = page.locator(`[data-admin-workflow="${open1.data.id}"]`);
+    await row.getByText("来自 user2").waitFor();
+    await row.getByRole("button", { name: "停用", exact: true }).click();
+    await row.getByLabel("停用原因，所有者看得到").fill("先核查");
+    await row.getByRole("button", { name: "确认停用" }).click();
+    await page.getByRole("alertdialog").getByRole("button").last().click();
+    await row.getByText("先核查").waitFor();
+    await shot(page, "workflow-admin");
+    await guest.reload();
+    await guest.getByText("这个页面已被管理员停用").waitFor();
+    await other.goto(flow);
+    await other.getByText("管理员停用了这个工作流").waitFor();
+    await row.getByRole("button", { name: "恢复" }).click();
+    await row.getByRole("button", { name: "停用", exact: true }).waitFor();
+
+    const policy = page.locator("[data-policy]");
+    await policy.getByRole("group", { name: "用 API 密钥调用" }).getByRole("button", { name: "禁止" }).click();
+    await policy.getByRole("button", { name: "保存" }).click();
+    await page.getByText("规则已保存").first().waitFor();
+    assertEq((await api(page, "GET", "/api/admin/workflow-policy")).data.api_keys, false, "规则已生效");
+    await policy.getByRole("group", { name: "用 API 密钥调用" }).getByRole("button", { name: "允许" }).click();
+    await policy.getByRole("button", { name: "保存" }).click();
+    for (let i = 0; !(await api(page, "GET", "/api/admin/workflow-policy")).data.api_keys; i++) assert(i < 50, "改回允许"), await page.waitForTimeout(100);
+    step("转让要对方接受；管理员能停用、恢复和改全公司规则");
 
     // ---- 让 AI 写连接器 ----
     await page.goto(`${BASE}/assets/new?kind=connection&mode=script&need=orders`);

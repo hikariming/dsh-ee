@@ -40,6 +40,12 @@ const (
 // workflowTriggered 是不由员工本人当场发起的来源。
 var workflowTriggered = []string{WorkflowSourceTimer, WorkflowSourceHook, WorkflowSourceKey, WorkflowSourceSite, WorkflowSourceSub}
 
+// ErrWorkflowSuspended 表示管理员停用了这个工作流。
+var ErrWorkflowSuspended = errors.New("workflow suspended")
+
+// ErrWorkflowMoved 表示准备运行的这一刻换了所有者，重新发起就好。
+var ErrWorkflowMoved = errors.New("workflow owner changed")
+
 // ErrWorkflowQueueFull 表示这位员工未结束的运行已达上限。
 var ErrWorkflowQueueFull = errors.New("workflow run limit reached")
 
@@ -163,6 +169,22 @@ func (s *Store) createWorkflowRun(ctx context.Context, r WorkflowRun, also func(
 			}
 			if !errors.Is(err, ErrNotFound) {
 				return err
+			}
+		}
+		// 停用和转让都先锁这一行，所以这里读到的状态在提交前不会变。
+		if r.WorkflowID > 0 {
+			var suspended bool
+			var current int64
+			err := tx.QueryRowContext(ctx, `SELECT suspended, owner_id FROM workflows WHERE id=? FOR UPDATE`, r.WorkflowID).Scan(&suspended, &current)
+			switch {
+			case errors.Is(err, sql.ErrNoRows):
+				return ErrNotFound
+			case err != nil:
+				return err
+			case suspended:
+				return ErrWorkflowSuspended
+			case r.Source != WorkflowSourceSub && slices.Contains(workflowTriggered, r.Source) && current != r.OwnerID:
+				return ErrWorkflowMoved // 不能再用原来那位的身份运行
 			}
 		}
 		// 人在网页上发起的和系统触发的分开计数：触发积压时，本人仍然能调试。

@@ -176,7 +176,7 @@ func (s *Server) fireSchedule(ctx context.Context, t *store.WorkflowTrigger) err
 // isUserProblem 是重试也没用、要所有者处理的错误。
 func isUserProblem(err error) bool {
 	var invalid workflow.ValidationError
-	return errors.As(err, &invalid) || errors.Is(err, errWorkflowOwner) || errors.Is(err, errNotPublished)
+	return errors.As(err, &invalid) || errors.Is(err, errWorkflowOwner) || errors.Is(err, errNotPublished) || errors.Is(err, store.ErrWorkflowSuspended)
 }
 
 var errNotPublished = errors.New("工作流还没有发布过版本")
@@ -235,7 +235,7 @@ func (s *Server) handleWorkflowHook(w http.ResponseWriter, r *http.Request) {
 		s.log.Warn("记录 webhook 触发失败", "trigger", t.ID, "err", ferr)
 	}
 	switch {
-	case errors.Is(err, errWorkflowOwner), errors.Is(err, errNotPublished):
+	case errors.Is(err, errWorkflowOwner), errors.Is(err, errNotPublished), errors.Is(err, store.ErrWorkflowSuspended):
 		writeErr(w, http.StatusConflict, "工作流当前不能运行")
 	case err != nil:
 		s.workflowError(w, r, err)

@@ -5,6 +5,8 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"strconv"
+	"strings"
 	"time"
 )
 
@@ -31,8 +33,15 @@ type Workflow struct {
 	PendingScope     *Scope          `json:"pending_scope,omitempty"`
 	PendingVersion   int             `json:"pending_version,omitempty"`
 	ShareNote        string          `json:"share_note,omitempty"`
-	CreatedAt        time.Time       `json:"created_at"`
-	UpdatedAt        time.Time       `json:"updated_at"`
+	// Editors 是协作者；DraftEditor 是上次发布之后改过草稿的那位协作者。
+	Editors     []int64 `json:"-"`
+	DraftEditor string  `json:"draft_editor,omitempty"`
+	// PendingOwner 是等对方接受的转让，0 表示没有。
+	PendingOwner int64     `json:"-"`
+	Suspended    bool      `json:"suspended"`
+	SuspendNote  string    `json:"suspend_note,omitempty"`
+	CreatedAt    time.Time `json:"created_at"`
+	UpdatedAt    time.Time `json:"updated_at"`
 }
 
 // WorkflowVersion 是一次发布，写入后不再修改。
@@ -54,16 +63,19 @@ type WorkflowSecret struct {
 }
 
 const workflowColumns = `w.id, w.owner_id, COALESCE(u.display_name,''), w.mode, w.name, w.description, w.draft, w.layout, w.revision, w.published_version,
-	w.scope, w.shared_version, w.pending_scope, w.pending_version, w.share_note, w.created_at, w.updated_at`
+	w.scope, w.shared_version, w.pending_scope, w.pending_version, w.share_note, w.created_at, w.updated_at,
+	COALESCE((SELECT GROUP_CONCAT(c.user_id) FROM workflow_collaborators c WHERE c.workflow_id=w.id),''),
+	COALESCE((SELECT e.display_name FROM users e WHERE e.id=w.draft_editor),''), w.pending_owner, w.suspended, w.suspend_note`
 
 const workflowFrom = ` FROM workflows w LEFT JOIN users u ON u.id=w.owner_id `
 
 func scanWorkflow(row interface{ Scan(...any) error }) (*Workflow, error) {
 	var w Workflow
-	var draft, layout, scope string
+	var draft, layout, scope, editors string
 	var pending sql.NullString
 	err := row.Scan(&w.ID, &w.OwnerID, &w.OwnerName, &w.Mode, &w.Name, &w.Description, &draft, &layout, &w.Revision, &w.PublishedVersion,
-		&scope, &w.SharedVersion, &pending, &w.PendingVersion, &w.ShareNote, &w.CreatedAt, &w.UpdatedAt)
+		&scope, &w.SharedVersion, &pending, &w.PendingVersion, &w.ShareNote, &w.CreatedAt, &w.UpdatedAt,
+		&editors, &w.DraftEditor, &w.PendingOwner, &w.Suspended, &w.SuspendNote)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -71,6 +83,11 @@ func scanWorkflow(row interface{ Scan(...any) error }) (*Workflow, error) {
 		return nil, err
 	}
 	w.Draft, w.Layout, w.Scope = json.RawMessage(draft), json.RawMessage(layout), parseScope(scope)
+	for _, id := range strings.Split(editors, ",") {
+		if n, err := strconv.ParseInt(id, 10, 64); err == nil {
+			w.Editors = append(w.Editors, n)
+		}
+	}
 	if pending.Valid && w.PendingVersion > 0 {
 		s := parseScope(pending.String)
 		w.PendingScope = &s
@@ -101,9 +118,10 @@ func (s *Store) Workflow(ctx context.Context, id int64) (*Workflow, error) {
 	return scanWorkflow(s.db.QueryRowContext(ctx, `SELECT `+workflowColumns+workflowFrom+`WHERE w.id=?`, id))
 }
 
-// Workflows 返回自己的和已经共享出来的工作流；共享范围由调用方再过滤。
-func (s *Store) Workflows(ctx context.Context, ownerID int64) ([]*Workflow, error) {
-	return s.listWorkflows(ctx, `WHERE w.owner_id=? OR w.shared_version>0 ORDER BY w.updated_at DESC, w.id DESC`, ownerID)
+// Workflows 返回自己的、协作的、等自己接手的和已经共享出来的工作流；共享范围由调用方再过滤。
+func (s *Store) Workflows(ctx context.Context, userID int64) ([]*Workflow, error) {
+	return s.listWorkflows(ctx, `WHERE w.owner_id=? OR w.pending_owner=? OR w.shared_version>0 OR w.id IN (SELECT workflow_id FROM workflow_collaborators WHERE user_id=?)
+		ORDER BY w.updated_at DESC, w.id DESC`, userID, userID, userID)
 }
 
 // PendingWorkflowShares 返回等管理员处理的共享申请。
@@ -128,10 +146,10 @@ func (s *Store) listWorkflows(ctx context.Context, where string, args ...any) ([
 	return out, rows.Err()
 }
 
-// SaveWorkflow 保存草稿；revision 不是最新时返回 ErrConflict，避免两个窗口互相覆盖。
-func (s *Store) SaveWorkflow(ctx context.Context, w *Workflow) error {
-	res, err := s.db.ExecContext(ctx, `UPDATE workflows SET name=?, description=?, draft=?, layout=?, revision=revision+1, updated_at=?
-		WHERE id=? AND owner_id=? AND revision=?`, w.Name, w.Description, string(w.Draft), string(w.Layout), now(), w.ID, w.OwnerID, w.Revision)
+// SaveWorkflow 保存草稿；revision 不是最新时返回 ErrConflict，避免两个窗口互相覆盖。editor 是保存的人，由调用方确认能编辑。
+func (s *Store) SaveWorkflow(ctx context.Context, w *Workflow, editor int64) error {
+	res, err := s.db.ExecContext(ctx, `UPDATE workflows SET name=?, description=?, draft=?, layout=?, revision=revision+1, updated_at=?, draft_editor=IF(owner_id=?, draft_editor, ?)
+		WHERE id=? AND owner_id=? AND revision=?`, w.Name, w.Description, string(w.Draft), string(w.Layout), now(), editor, editor, w.ID, w.OwnerID, w.Revision)
 	return runtimeAffected(res, err)
 }
 
@@ -152,7 +170,7 @@ func (s *Store) PublishWorkflow(ctx context.Context, id, ownerID, revision int64
 			SELECT id, ?, draft, layout, ?, ?, ? FROM workflows WHERE id=?`, version, note, ownerID, t, id); err != nil {
 			return err
 		}
-		_, err := tx.ExecContext(ctx, `UPDATE workflows SET published_version=?, updated_at=? WHERE id=?`, version, t, id)
+		_, err := tx.ExecContext(ctx, `UPDATE workflows SET published_version=?, draft_editor=0, updated_at=? WHERE id=?`, version, t, id)
 		return err
 	})
 	return version, err
@@ -251,6 +269,7 @@ func (s *Store) DeleteWorkflow(ctx context.Context, id, ownerID int64) error {
 			`DELETE FROM workflow_triggers WHERE workflow_id=?`,
 			`DELETE FROM workflow_api_keys WHERE workflow_id=?`,
 			`DELETE FROM workflow_sites WHERE workflow_id=?`,
+			`DELETE FROM workflow_collaborators WHERE workflow_id=?`,
 			`DELETE FROM workflow_messages WHERE conversation_id IN (SELECT id FROM workflow_conversations WHERE workflow_id=?)`,
 			`DELETE FROM workflow_conversations WHERE workflow_id=?`,
 			`DELETE FROM workflows WHERE id=?`,

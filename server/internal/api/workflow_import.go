@@ -124,7 +124,7 @@ func (s *Server) handleWorkflowCatalog(w http.ResponseWriter, r *http.Request) {
 
 // handleWorkflowImport 导入 Dify 的 DSL。preview 为真时只返回报告，不保存任何东西。
 func (s *Server) handleWorkflowImport(w http.ResponseWriter, r *http.Request) {
-	if !s.workflowAvailable(w) {
+	if !s.workflowAvailable(w) || !s.canCreateWorkflow(w, r) {
 		return
 	}
 	var in struct {
@@ -310,7 +310,7 @@ func (s *Server) handleWorkflowAssist(w http.ResponseWriter, r *http.Request) {
 	if !readJSONLimit(w, r, &in, 1<<20) {
 		return
 	}
-	wf, ok := s.ownWorkflow(w, r)
+	wf, ok := s.editableWorkflow(w, r)
 	if !ok {
 		return
 	}
@@ -346,7 +346,7 @@ func (s *Server) handleWorkflowAssist(w http.ResponseWriter, r *http.Request) {
 		ask += "\n\n导入报告：" + string(report)
 	}
 	messages = append(messages, map[string]any{"role": "user", "content": ask + "\n\n对话类型：" + wf.Mode + "\n\n现在的草稿：\n" + string(in.Draft)})
-	c := &flowConverter{s: s, llm: workflowLLM{s: s, gateway: s.Handler()}, owner: wf.OwnerID, model: in.Model}
+	c := &flowConverter{s: s, llm: workflowLLM{s: s, gateway: s.Handler()}, owner: currentUser(r).ID, model: in.Model}
 	draft, summary, changed := in.Draft, "", false
 	problem, err := c.retry(ctx, messages, func(text string) error {
 		out, err := jsonIn(text)

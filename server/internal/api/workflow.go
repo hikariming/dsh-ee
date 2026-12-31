@@ -33,6 +33,10 @@ func (s *Server) workflowError(w http.ResponseWriter, r *http.Request, err error
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "流程无效：" + invalid.Error(), "problems": invalid})
 	case notFound(err):
 		writeErr(w, http.StatusNotFound, "工作流、运行或节点不存在")
+	case errors.Is(err, store.ErrWorkflowSuspended):
+		writeErr(w, http.StatusForbidden, suspendedText)
+	case errors.Is(err, store.ErrWorkflowMoved):
+		writeErr(w, http.StatusConflict, "工作流刚换了所有者，请重试")
 	case errors.Is(err, store.ErrConflict):
 		writeErr(w, http.StatusConflict, "运行状态已变化，或幂等键已用于其他内容")
 	case errors.Is(err, store.ErrWorkflowQueueFull):
@@ -51,6 +55,9 @@ func (s *Server) handleWorkflowSubmit(w http.ResponseWriter, r *http.Request) {
 	if !readJSONLimit(w, r, &in, 2<<20) {
 		return
 	}
+	if !s.canCreateWorkflow(w, r) {
+		return
+	}
 	s.startWorkflow(w, r, store.WorkflowRun{Spec: in.Spec, Inputs: in.Inputs, IdempotencyKey: in.IdempotencyKey})
 }
 
@@ -66,6 +73,8 @@ func (s *Server) startWorkflow(w http.ResponseWriter, r *http.Request, run store
 	created.Spec = nil // 使用者不该从这里看到别人共享的流程内容
 	writeJSON(w, http.StatusAccepted, created)
 }
+
+const suspendedText = "管理员停用了这个工作流"
 
 var errWorkflowOwner = errors.New("只有拥有模型权限的普通员工账号可以运行工作流")
 
@@ -101,6 +110,16 @@ func (s *Server) prepareWorkflow(ctx context.Context, run store.WorkflowRun) (*s
 	}
 	if err := s.checkWorkflowSecrets(ctx, run.WorkflowID, spec); err != nil {
 		return nil, err
+	}
+	// 草稿可以随便改，协作者能把密钥发到任何地址；所以用到密钥的草稿只有所有者能试运行。
+	if run.WorkflowID > 0 && run.Source == store.WorkflowSourceDebug && len(spec.Secrets()) > 0 {
+		wf, err := s.store.Workflow(ctx, run.WorkflowID)
+		if err != nil {
+			return nil, err
+		}
+		if wf.OwnerID != run.OwnerID {
+			return nil, workflow.ValidationError{{Field: "secret", Message: "流程用到了所有者的密钥，只有所有者能试运行草稿。不用密钥的节点可以单独调试"}}
+		}
 	}
 	if _, err := s.runtimeEmployee(ctx, run.OwnerID); err != nil {
 		if notFound(err) {
@@ -171,7 +190,7 @@ func (s *Server) handleWorkflowRun(w http.ResponseWriter, r *http.Request) {
 			s.workflowError(w, r, err)
 			return
 		}
-		if err != nil || wf.OwnerID != run.OwnerID {
+		if err != nil || wf.OwnerID != run.OwnerID && !(run.Source == store.WorkflowSourceDebug && canEditWorkflow(wf, run.OwnerID)) {
 			run.Spec = nil
 			for i := range nodes {
 				nodes[i].Input, nodes[i].Output = nil, nil

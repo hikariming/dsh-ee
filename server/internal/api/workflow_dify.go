@@ -45,7 +45,9 @@ func (s *Server) difyError(w http.ResponseWriter, r *http.Request, err error) {
 		writeDify(w, http.StatusBadRequest, "invalid_param", invalid.Error())
 	case notFound(err):
 		writeDify(w, http.StatusNotFound, "not_found", "对话、消息或运行不存在")
-	case errors.Is(err, errChatBusy), errors.Is(err, store.ErrConflict):
+	case errors.Is(err, store.ErrWorkflowSuspended):
+		writeDify(w, http.StatusForbidden, "app_unavailable", suspendedText)
+	case errors.Is(err, errChatBusy), errors.Is(err, store.ErrConflict), errors.Is(err, store.ErrWorkflowMoved):
 		writeDify(w, http.StatusConflict, "conflict", err.Error())
 	case errors.Is(err, store.ErrWorkflowQueueFull):
 		writeDify(w, http.StatusTooManyRequests, "too_many_requests", "未结束的运行已达上限")
@@ -69,13 +71,24 @@ func (s *Server) dify(h func(*difyCall, http.ResponseWriter, *http.Request)) htt
 			writeDify(w, http.StatusUnauthorized, "unauthorized", "Authorization 要写成 Bearer 加密钥")
 			return
 		}
-		wf, err := s.store.WorkflowByKey(r.Context(), secret.Hash(strings.TrimSpace(key)))
-		if notFound(err) {
-			writeDify(w, http.StatusUnauthorized, "unauthorized", "密钥无效")
+		k, err := s.store.WorkflowKeyByHash(r.Context(), secret.Hash(strings.TrimSpace(key)))
+		if notFound(err) || err == nil && k.ExpiresAt != nil && !time.Now().Before(*k.ExpiresAt) {
+			writeDify(w, http.StatusUnauthorized, "unauthorized", "密钥无效或已过期")
 			return
+		}
+		var wf *store.Workflow
+		if err == nil {
+			wf, err = s.store.Workflow(r.Context(), k.WorkflowID)
 		}
 		if err != nil {
 			s.difyError(w, r, err)
+			return
+		}
+		if !s.keyAllowed(w, r, k) {
+			return
+		}
+		if wf.Suspended {
+			s.difyError(w, r, store.ErrWorkflowSuspended)
 			return
 		}
 		if wf.PublishedVersion == 0 {
@@ -89,6 +102,40 @@ func (s *Server) dify(h func(*difyCall, http.ResponseWriter, *http.Request)) htt
 		}
 		h(c, w, r)
 	}
+}
+
+// keyAllowed 检查全公司开关、来源地址和频率，并记下使用时间。
+func (s *Server) keyAllowed(w http.ResponseWriter, r *http.Request, k *store.WorkflowKey) bool {
+	p, err := s.workflowPolicy(r.Context())
+	if err != nil {
+		s.difyError(w, r, err)
+		return false
+	}
+	if !p.APIKeys {
+		writeDify(w, http.StatusForbidden, "app_unavailable", "管理员关闭了 API 调用")
+		return false
+	}
+	if !ipAllowed(k.AllowIPs, s.clientIP(r)) {
+		writeDify(w, http.StatusForbidden, "forbidden", "这个来源地址不能使用该密钥")
+		return false
+	}
+	if k.PerMinute > 0 {
+		got, err := s.store.TakeSharedRateLimit(r.Context(), "workflow-key:"+formatID(k.ID), time.Now().UTC().Truncate(time.Minute), time.Minute, k.PerMinute)
+		if err != nil {
+			s.difyError(w, r, err)
+			return false
+		}
+		if !got.Allowed {
+			w.Header().Set("Retry-After", "60")
+			writeDify(w, http.StatusTooManyRequests, "too_many_requests", "超过了这个密钥每分钟的次数")
+			return false
+		}
+	}
+	if err := s.store.UseWorkflowKey(r.Context(), k.ID); err != nil {
+		s.difyError(w, r, err)
+		return false
+	}
+	return true
 }
 
 func (s *Server) workflowPublicRoutes() []route {
@@ -876,8 +923,11 @@ func (s *Server) handleWorkflowKeys(w http.ResponseWriter, r *http.Request) {
 // handleWorkflowKeyCreate 新建密钥，或把原来在 Dify 用的密钥登记进来，调用方就不用改。明文只返回这一次。
 func (s *Server) handleWorkflowKeyCreate(w http.ResponseWriter, r *http.Request) {
 	var in struct {
-		Name     string `json:"name"`
-		Existing string `json:"existing"`
+		Name      string   `json:"name"`
+		Existing  string   `json:"existing"`
+		Days      int      `json:"days"`
+		PerMinute int      `json:"per_minute"`
+		AllowIPs  []string `json:"allow_ips"`
 	}
 	if !readJSON(w, r, &in) {
 		return
@@ -894,7 +944,16 @@ func (s *Server) handleWorkflowKeyCreate(w http.ResponseWriter, r *http.Request)
 		writeErr(w, http.StatusBadRequest, "沿用的密钥至少 20 个字符，只含字母、数字、下划线和连字符")
 		return
 	}
-	k := &store.WorkflowKey{WorkflowID: runtimeID(r, "id"), Name: in.Name, Hint: secret.Hint(key)}
+	k := &store.WorkflowKey{WorkflowID: runtimeID(r, "id"), Name: in.Name, Hint: secret.Hint(key), PerMinute: in.PerMinute}
+	if err := s.keyLimits(r.Context(), k, in.Days, in.AllowIPs); err != nil {
+		var invalid workflow.ValidationError
+		if errors.As(err, &invalid) {
+			writeErr(w, http.StatusBadRequest, invalid[0].Message)
+			return
+		}
+		s.workflowError(w, r, err)
+		return
+	}
 	err := s.store.CreateWorkflowKey(r.Context(), currentUser(r).ID, k, secret.Hash(key))
 	if errors.Is(err, store.ErrConflict) {
 		writeErr(w, http.StatusConflict, "这个密钥已经登记过")
@@ -904,7 +963,7 @@ func (s *Server) handleWorkflowKeyCreate(w http.ResponseWriter, r *http.Request)
 		s.workflowError(w, r, err)
 		return
 	}
-	s.audit(r, "workflow.key.create", r.PathValue("id"), map[string]any{"key": k.ID, "existing": in.Existing != ""})
+	s.audit(r, "workflow.key.create", r.PathValue("id"), map[string]any{"key": k.ID, "existing": in.Existing != "", "expires_at": k.ExpiresAt, "per_minute": k.PerMinute, "allow_ips": k.AllowIPs})
 	writeJSON(w, http.StatusCreated, map[string]any{"key": k, "secret": key})
 }
 

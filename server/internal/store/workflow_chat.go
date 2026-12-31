@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 )
 
@@ -230,6 +231,10 @@ type WorkflowKey struct {
 	Hint       string     `json:"hint"`
 	CreatedAt  time.Time  `json:"created_at"`
 	LastUsedAt *time.Time `json:"last_used_at"`
+	ExpiresAt  *time.Time `json:"expires_at"`
+	// PerMinute 是每分钟最多请求数，0 表示不限；AllowIPs 为空表示不限来源。
+	PerMinute int      `json:"per_minute"`
+	AllowIPs  []string `json:"allow_ips"`
 }
 
 // CreateWorkflowKey 保存密钥摘要；同一个密钥已经用在别处时返回 ErrConflict。
@@ -243,7 +248,8 @@ func (s *Store) CreateWorkflowKey(ctx context.Context, ownerID int64, k *Workflo
 			return ErrConflict
 		}
 		k.CreatedAt = now()
-		res, err := tx.ExecContext(ctx, `INSERT INTO workflow_api_keys (workflow_id, name, hint, key_hash, created_at) VALUES (?,?,?,?,?)`, k.WorkflowID, k.Name, k.Hint, hash, k.CreatedAt)
+		res, err := tx.ExecContext(ctx, `INSERT INTO workflow_api_keys (workflow_id, name, hint, key_hash, created_at, expires_at, per_minute, allow_ips) VALUES (?,?,?,?,?,?,?,?)`,
+			k.WorkflowID, k.Name, k.Hint, hash, k.CreatedAt, k.ExpiresAt, k.PerMinute, strings.Join(k.AllowIPs, ","))
 		if err != nil {
 			return err
 		}
@@ -252,19 +258,33 @@ func (s *Store) CreateWorkflowKey(ctx context.Context, ownerID int64, k *Workflo
 	})
 }
 
+const workflowKeyColumns = `id, workflow_id, name, hint, created_at, last_used_at, expires_at, per_minute, allow_ips`
+
+func scanWorkflowKey(row interface{ Scan(...any) error }) (*WorkflowKey, error) {
+	k, ips := WorkflowKey{AllowIPs: []string{}}, ""
+	err := row.Scan(&k.ID, &k.WorkflowID, &k.Name, &k.Hint, &k.CreatedAt, &k.LastUsedAt, &k.ExpiresAt, &k.PerMinute, &ips)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if ips != "" {
+		k.AllowIPs = strings.Split(ips, ",")
+	}
+	return &k, err
+}
+
 func (s *Store) WorkflowKeys(ctx context.Context, workflowID int64) ([]WorkflowKey, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT id, workflow_id, name, hint, created_at, last_used_at FROM workflow_api_keys WHERE workflow_id=? ORDER BY id`, workflowID)
+	rows, err := s.db.QueryContext(ctx, `SELECT `+workflowKeyColumns+` FROM workflow_api_keys WHERE workflow_id=? ORDER BY id`, workflowID)
 	if err != nil {
 		return nil, err
 	}
 	defer rows.Close()
 	out := []WorkflowKey{}
 	for rows.Next() {
-		var k WorkflowKey
-		if err := rows.Scan(&k.ID, &k.WorkflowID, &k.Name, &k.Hint, &k.CreatedAt, &k.LastUsedAt); err != nil {
+		k, err := scanWorkflowKey(rows)
+		if err != nil {
 			return nil, err
 		}
-		out = append(out, k)
+		out = append(out, *k)
 	}
 	return out, rows.Err()
 }
@@ -276,21 +296,16 @@ func (s *Store) DeleteWorkflowKey(ctx context.Context, workflowID, ownerID, id i
 	})
 }
 
-// WorkflowByKey 按密钥找工作流，并记下使用时间（最多每分钟写一次）。
-func (s *Store) WorkflowByKey(ctx context.Context, hash string) (*Workflow, error) {
-	var id, workflow int64
-	err := s.db.QueryRowContext(ctx, `SELECT id, workflow_id FROM workflow_api_keys WHERE key_hash=?`, hash).Scan(&id, &workflow)
-	if errors.Is(err, sql.ErrNoRows) {
-		return nil, ErrNotFound
-	}
-	if err != nil {
-		return nil, err
-	}
+// WorkflowKeyByHash 不判断过期和来源，由调用方检查。
+func (s *Store) WorkflowKeyByHash(ctx context.Context, hash string) (*WorkflowKey, error) {
+	return scanWorkflowKey(s.db.QueryRowContext(ctx, `SELECT `+workflowKeyColumns+` FROM workflow_api_keys WHERE key_hash=?`, hash))
+}
+
+// UseWorkflowKey 记下使用时间（最多每分钟写一次）。
+func (s *Store) UseWorkflowKey(ctx context.Context, id int64) error {
 	t := now()
-	if _, err := s.db.ExecContext(ctx, `UPDATE workflow_api_keys SET last_used_at=? WHERE id=? AND (last_used_at IS NULL OR last_used_at<?)`, t, id, t.Add(-time.Minute)); err != nil {
-		return nil, err
-	}
-	return s.Workflow(ctx, workflow)
+	_, err := s.db.ExecContext(ctx, `UPDATE workflow_api_keys SET last_used_at=? WHERE id=? AND (last_used_at IS NULL OR last_used_at<?)`, t, id, t.Add(-time.Minute))
+	return err
 }
 
 // ---- 触发器 ----

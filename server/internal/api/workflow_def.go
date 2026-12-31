@@ -81,6 +81,19 @@ func (s *Server) workflowRoutes() []route {
 		usr("GET /api/workflows/{id}/site", s.handleWorkflowSite),
 		usr("POST /api/workflows/{id}/site", s.handleWorkflowSiteRequest),
 		usr("DELETE /api/workflows/{id}/site", s.handleWorkflowSiteClose),
+		usr("GET /api/workflows/{id}/members", s.handleWorkflowMembers),
+		usr("POST /api/workflows/{id}/members", s.handleWorkflowMemberAdd),
+		usr("DELETE /api/workflows/{id}/members/{user}", s.handleWorkflowMemberRemove),
+		usr("GET /api/workflows/{id}/transfer", s.handleWorkflowTransfer),
+		usr("POST /api/workflows/{id}/transfer", s.handleWorkflowOffer),
+		usr("DELETE /api/workflows/{id}/transfer", s.handleWorkflowOfferCancel),
+		usr("POST /api/workflows/{id}/transfer/resolve", s.handleWorkflowTransferResolve),
+		adm("GET /api/admin/workflows", s.handleWorkflowAdminList),
+		adm("GET /api/admin/workflows/{id}/spec", s.handleWorkflowAdminSpec),
+		adm("POST /api/admin/workflows/{id}/suspend", s.handleWorkflowSuspend),
+		adm("POST /api/admin/workflows/{id}/transfer", s.handleWorkflowAdminOffer),
+		adm("GET /api/admin/workflow-policy", s.handleWorkflowPolicy),
+		adm("PUT /api/admin/workflow-policy", s.handleWorkflowPolicySave),
 		usr("POST /api/workflows/{id}/share", s.handleWorkflowShare),
 		usr("DELETE /api/workflows/{id}/share", s.handleWorkflowUnshare),
 		adm("GET /api/admin/workflow-sites", s.handleWorkflowSites),
@@ -112,7 +125,7 @@ func (s *Server) ownWorkflow(w http.ResponseWriter, r *http.Request) (*store.Wor
 
 // usableVersion 是这个人能运行的正式版本；0 表示不能运行。
 func usableVersion(v viewer, wf *store.Workflow) int {
-	if wf.OwnerID == v.user.ID {
+	if canEditWorkflow(wf, v.user.ID) {
 		return wf.PublishedVersion
 	}
 	if wf.SharedVersion > 0 && v.inScope(wf.Scope) {
@@ -124,6 +137,10 @@ func usableVersion(v viewer, wf *store.Workflow) int {
 type workflowView struct {
 	*store.Workflow
 	CanEdit bool `json:"can_edit"`
+	// IsOwner 为真才能发布、管理密钥和触发器、对外开放、转让和删除。
+	IsOwner bool `json:"is_owner"`
+	// Offered 表示所有者想把它转给当前用户。
+	Offered bool `json:"offered,omitempty"`
 	// RunVersion 是点「运行」时用的版本。
 	RunVersion  int                `json:"run_version"`
 	Fields      []workflow.Field   `json:"fields,omitempty"`
@@ -136,10 +153,10 @@ type workflowView struct {
 // viewWorkflow 去掉使用者不该看到的内容：流程本身、共享范围和申请状态只给所有者。
 func viewWorkflow(v viewer, wf *store.Workflow, full bool) workflowView {
 	out := *wf
-	view := workflowView{Workflow: &out, CanEdit: wf.OwnerID == v.user.ID, RunVersion: usableVersion(v, wf)}
+	view := workflowView{Workflow: &out, CanEdit: canEditWorkflow(wf, v.user.ID), IsOwner: wf.OwnerID == v.user.ID, Offered: wf.PendingOwner == v.user.ID, RunVersion: usableVersion(v, wf)}
 	if !view.CanEdit {
 		out.Scope, out.PendingScope, out.PendingVersion, out.ShareNote = store.Scope{}, nil, 0, ""
-		out.PublishedVersion, out.Revision = 0, 0
+		out.PublishedVersion, out.Revision, out.DraftEditor = 0, 0, ""
 	}
 	if !full || !view.CanEdit {
 		out.Draft, out.Layout = nil, nil
@@ -155,11 +172,16 @@ func (s *Server) handleWorkflowList(w http.ResponseWriter, r *http.Request) {
 	}
 	v, out := viewerOf(r), []workflowView{}
 	for _, wf := range list {
-		if wf.OwnerID == v.user.ID || usableVersion(v, wf) > 0 {
+		if canEditWorkflow(wf, v.user.ID) || wf.PendingOwner == v.user.ID || usableVersion(v, wf) > 0 {
 			out = append(out, viewWorkflow(v, wf, false))
 		}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"workflows": out})
+	p, err := s.workflowPolicy(r.Context())
+	if err != nil {
+		s.workflowError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"workflows": out, "can_create": v.inScope(p.Creators)})
 }
 
 type workflowInput struct {
@@ -197,6 +219,9 @@ func (in *workflowInput) clean() string {
 func (s *Server) handleWorkflowCreate(w http.ResponseWriter, r *http.Request) {
 	var in workflowInput
 	if !readJSONLimit(w, r, &in, 1<<20) {
+		return
+	}
+	if !s.canCreateWorkflow(w, r) {
 		return
 	}
 	if in.Mode == "" {
@@ -245,7 +270,7 @@ func (s *Server) handleWorkflowGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	v := viewerOf(r)
-	if wf.OwnerID == v.user.ID {
+	if canEditWorkflow(wf, v.user.ID) {
 		writeJSON(w, http.StatusOK, s.fullWorkflow(v, wf))
 		return
 	}
@@ -279,12 +304,12 @@ func (s *Server) handleWorkflowSave(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	id := runtimeID(r, "id")
-	wf, ok := s.ownWorkflow(w, r)
+	wf, ok := s.editableWorkflow(w, r)
 	if !ok {
 		return
 	}
 	wf.Name, wf.Description, wf.Draft, wf.Layout, wf.Revision = in.Name, in.Description, in.Draft, in.Layout, in.Revision
-	err := s.store.SaveWorkflow(r.Context(), wf)
+	err := s.store.SaveWorkflow(r.Context(), wf, currentUser(r).ID)
 	if errors.Is(err, store.ErrConflict) {
 		writeErr(w, http.StatusConflict, "草稿已在别处修改，请刷新后再保存")
 		return
@@ -380,7 +405,7 @@ func (s *Server) checkWorkflowSecrets(ctx context.Context, id int64, spec *workf
 }
 
 func (s *Server) handleWorkflowVersions(w http.ResponseWriter, r *http.Request) {
-	wf, ok := s.ownWorkflow(w, r)
+	wf, ok := s.editableWorkflow(w, r)
 	if !ok {
 		return
 	}
@@ -393,7 +418,7 @@ func (s *Server) handleWorkflowVersions(w http.ResponseWriter, r *http.Request) 
 }
 
 func (s *Server) handleWorkflowVersion(w http.ResponseWriter, r *http.Request) {
-	wf, ok := s.ownWorkflow(w, r)
+	wf, ok := s.editableWorkflow(w, r)
 	if !ok {
 		return
 	}
@@ -422,12 +447,12 @@ func (s *Server) handleWorkflowStart(w http.ResponseWriter, r *http.Request) {
 	}
 	v := viewerOf(r)
 	run := store.WorkflowRun{WorkflowID: wf.ID, Inputs: in.Inputs, IdempotencyKey: in.IdempotencyKey, Source: store.WorkflowSourceWeb}
-	if in.Draft && wf.OwnerID == v.user.ID {
+	if in.Draft && canEditWorkflow(wf, v.user.ID) {
 		run.Spec, run.Source = wf.Draft, store.WorkflowSourceDebug
 	} else {
 		run.Version = usableVersion(v, wf)
 		if in.Draft || run.Version == 0 {
-			if wf.OwnerID == v.user.ID {
+			if canEditWorkflow(wf, v.user.ID) {
 				writeErr(w, http.StatusConflict, "还没有发布过版本")
 				return
 			}
@@ -452,7 +477,7 @@ func (s *Server) handleWorkflowDebug(w http.ResponseWriter, r *http.Request) {
 	if !readJSONLimit(w, r, &in, 2<<20) {
 		return
 	}
-	wf, ok := s.ownWorkflow(w, r)
+	wf, ok := s.editableWorkflow(w, r)
 	if !ok {
 		return
 	}
@@ -498,7 +523,7 @@ func (s *Server) workflowSecretValues(ctx context.Context, id int64) (map[string
 }
 
 func (s *Server) handleWorkflowSecrets(w http.ResponseWriter, r *http.Request) {
-	wf, ok := s.ownWorkflow(w, r)
+	wf, ok := s.editableWorkflow(w, r)
 	if !ok {
 		return
 	}

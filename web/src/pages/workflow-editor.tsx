@@ -13,11 +13,12 @@ import { FieldsForm, fieldDefaults, fieldsReady } from "../components/workflow/f
 import { Report } from "../components/workflow/import-dialog";
 import { Item, JsonInput, areaCls, iconBtn } from "../components/workflow/inputs";
 import { NodeForm } from "../components/workflow/node-form";
-import { AssistPanel, type AssistStep, KeysPanel, RunsPanel, SecretsPanel, SharePanel, SitePanel, TestsPanel, TriggersPanel, VersionsPanel } from "../components/workflow/panels";
+import { AssistPanel, type AssistStep, Changes, KeysPanel, RunsPanel, SecretsPanel, SharePanel, SitePanel, MembersPanel, TestsPanel, TriggersPanel, VersionsPanel } from "../components/workflow/panels";
 import { RunView } from "../components/workflow/run-view";
 import { useStore } from "../lib/store";
 import { useAction, useApi } from "../lib/use-api";
 import {
+  diffSpecs,
   autoLayout,
   baseId,
   bodyOf,
@@ -56,7 +57,9 @@ interface Doc {
   description: string;
 }
 
-const PANELS = ["runs", "versions", "triggers", "secrets", "keys", "share", "site", "tests"] as const;
+const PANELS = ["runs", "versions", "triggers", "secrets", "keys", "share", "site", "members", "tests"] as const;
+/** 协作者能用的面板；其余的会以所有者的权限生效。 */
+const EDITOR_PANELS: readonly string[] = ["runs", "versions", "tests"];
 type Panel = "node" | "run" | "assist" | (typeof PANELS)[number] | null;
 
 /** 草稿：撤销重做、自动保存。保存一个接一个，不会互相覆盖。 */
@@ -279,7 +282,19 @@ function NodePanel(p: { wf: Workflow; doc: Doc; path: string[]; node: WfNode; ca
   );
 }
 
-function PublishDialog({ wf, problems, flush, onClose, onDone }: { wf: Workflow; problems: Problem[]; flush: () => Promise<boolean>; onClose: () => void; onDone: (v: number) => void }) {
+/** 协作者改过草稿时，所有者发布前先看清改动：发布后会用所有者的权限运行。 */
+function EditedByOther({ wf, spec, layout }: { wf: Workflow; spec: Spec; layout: Layout }) {
+  const { t } = useTranslation();
+  const live = useApi(async () => (wf.published_version > 0 ? (await wfApi.version(wf.id, wf.published_version)).spec : undefined));
+  return (
+    <div className="space-y-2" data-edited-by>
+      <Notice tone="warn">{t("workflow.editedBy", { name: wf.draft_editor })}</Notice>
+      {live.error ? <ErrorNote>{live.error}</ErrorNote> : !live.loading && <div className="max-h-52 overflow-y-auto"><Changes list={diffSpecs(live.data ?? undefined, spec)} layout={layout} /></div>}
+    </div>
+  );
+}
+
+function PublishDialog({ wf, spec, layout, problems, flush, onClose, onDone }: { wf: Workflow; spec: Spec; layout: Layout; problems: Problem[]; flush: () => Promise<boolean>; onClose: () => void; onDone: (v: number) => void }) {
   const { t } = useTranslation();
   const [note, setNote] = useState("");
   const [error, setError] = useState<string | null>(null);
@@ -306,6 +321,7 @@ function PublishDialog({ wf, problems, flush, onClose, onDone }: { wf: Workflow;
             <textarea rows={3} value={note} onChange={(e) => setNote(e.target.value)} className={areaCls} />
           </Field>
         )}
+        {wf.draft_editor && <EditedByOther wf={wf} spec={spec} layout={layout} />}
         {error && <ErrorNote>{error}</ErrorNote>}
         <DialogFooter>
           <Button variant="secondary" onClick={onClose}>
@@ -560,7 +576,7 @@ function Editor({ initial, report }: { initial: Workflow; report: ReportItem[] }
               </Button>
             </DropdownMenuTrigger>
             <DropdownMenuContent align="end">
-              {PANELS.map((k) => (
+              {PANELS.filter((k) => wf.is_owner || EDITOR_PANELS.includes(k)).map((k) => (
                 <DropdownMenuItem key={k} onSelect={() => setPanel(k)}>
                   {t(`workflow.panel.${k}`)}
                 </DropdownMenuItem>
@@ -575,11 +591,16 @@ function Editor({ initial, report }: { initial: Workflow; report: ReportItem[] }
           <Button size="sm" variant="secondary" onClick={() => setPanel("run")}>
             <Play size={13} /> {t(chat ? "workflow.previewChat" : "workflow.tryRun")}
           </Button>
-          <Button size="sm" onClick={() => void flush().then(() => setPublishing(true))}>
-            {t("workflow.publish")}
-          </Button>
+          {wf.is_owner ? (
+            <Button size="sm" onClick={() => void flush().then(() => setPublishing(true))}>
+              {t("workflow.publish")}
+            </Button>
+          ) : (
+            <span className="text-xs text-neutral-500">{t("workflow.ownerPublishes", { name: wf.owner_name })}</span>
+          )}
         </div>
       </div>
+      {wf.suspended && <div className="shrink-0 border-b border-red-500 px-4 py-2 text-[13px]">{t("workflow.suspendedHint", { note: wf.suspend_note || "—" })}</div>}
       {state === "conflict" && (
         <div className="flex shrink-0 flex-wrap items-center gap-3 border-b border-red-500 px-4 py-2 text-[13px]">
           {t("workflow.conflictHint")}
@@ -760,6 +781,7 @@ function Editor({ initial, report }: { initial: Workflow; report: ReportItem[] }
               {panel === "keys" && <KeysPanel wf={wf} />}
               {panel === "share" && <SharePanel key={`${wf.shared_version}/${wf.pending_version}`} wf={wf} onChanged={() => void reload()} />}
               {panel === "site" && <SitePanel wf={wf} />}
+              {panel === "members" && <MembersPanel wf={wf} />}
               {panel === "tests" && <TestsPanel wf={wf} layout={doc.layout} beforeRun={flush} />}
               {panel === "assist" && (
                 <div className="space-y-4">
@@ -778,6 +800,8 @@ function Editor({ initial, report }: { initial: Workflow; report: ReportItem[] }
       {publishing && (
         <PublishDialog
           wf={wf}
+          spec={doc.spec}
+          layout={doc.layout}
           problems={problems}
           flush={flush}
           onClose={() => setPublishing(false)}

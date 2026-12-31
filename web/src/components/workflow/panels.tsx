@@ -5,12 +5,12 @@ import { formatDateTime } from "../../lib/format";
 import { useConfirm } from "../../lib/confirm";
 import { useAction, useApi } from "../../lib/use-api";
 import type { Scope } from "../../lib/api";
-import { diffSpecs, isActive, stable, wfApi, type Catalog, type Change, type Json, type Layout, type ReportItem, type RunSummary, type Spec, type Trigger, type WfVersion, type Workflow } from "../../lib/workflow";
+import { diffSpecs, isActive, stable, wfApi, type Catalog, type Change, type Json, type Layout, type ReportItem, type RunSummary, type SiteAccess, type Spec, type Trigger, type WfVersion, type Workflow } from "../../lib/workflow";
 import { ErrorNote, LoadState } from "../api-ui";
 import { Combobox } from "../pickers";
 import { ScopeEditor } from "../scope-editor";
 import { useScopeOptions } from "../scope-dialog";
-import { Badge, Button, CopyBox, Notice, Spinner, Toggle, cx, inputCls } from "../ui";
+import { Badge, Button, CopyBox, Notice, Segmented, Spinner, Toggle, cx, inputCls } from "../ui";
 import { areaCls, Item, JsonInput, KeyValues, NumberInput, RemoveButton, Select } from "./inputs";
 import { JsonBlock, RunView, StatusBadge } from "./run-view";
 
@@ -306,6 +306,7 @@ export function KeysPanel({ wf }: { wf: Workflow }) {
   const list = useApi(() => wfApi.keys(wf.id));
   const [name, setName] = useState("");
   const [existing, setExisting] = useState("");
+  const [limits, setLimits] = useState<{ days?: number; rate?: number; ips: string }>({ ips: "" });
   const [secret, setSecret] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { busy, run } = useAction();
@@ -323,7 +324,7 @@ export function KeysPanel({ wf }: { wf: Workflow }) {
         className="space-y-2"
         onSubmit={async (e) => {
           e.preventDefault();
-          const r = await run(() => wfApi.createKey(wf.id, name, existing));
+          const r = await run(() => wfApi.createKey(wf.id, name, existing, { days: limits.days ?? 0, per_minute: limits.rate ?? 0, allow_ips: limits.ips.split(/[\s,，]+/).filter(Boolean) }));
           setError(r.ok ? null : r.error);
           if (!r.ok) return;
           setSecret(existing.trim() ? null : r.value.secret);
@@ -334,6 +335,15 @@ export function KeysPanel({ wf }: { wf: Workflow }) {
       >
         <input aria-label={t("workflow.keyName")} placeholder={t("workflow.keyName")} value={name} onChange={(e) => setName(e.target.value)} className={inputCls} />
         <input aria-label={t("workflow.existingKey")} placeholder={t("workflow.existingKey")} type="password" autoComplete="new-password" value={existing} onChange={(e) => setExisting(e.target.value)} className={inputCls} />
+        <div className="flex flex-wrap gap-3">
+          <Item label={t("workflow.keyDays")}>
+            <NumberInput label={t("workflow.keyDays")} min={0} max={3650} placeholder={t("workflow.unlimited")} value={limits.days} onChange={(days) => setLimits({ ...limits, days })} />
+          </Item>
+          <Item label={t("workflow.keyRate")}>
+            <NumberInput label={t("workflow.keyRate")} min={0} max={100000} placeholder={t("workflow.unlimited")} value={limits.rate} onChange={(rate) => setLimits({ ...limits, rate })} />
+          </Item>
+        </div>
+        <input aria-label={t("workflow.keyIps")} placeholder={t("workflow.keyIpsHint")} value={limits.ips} onChange={(e) => setLimits({ ...limits, ips: e.target.value })} className={inputCls} />
         <Button size="sm" type="submit" variant="secondary" disabled={busy || !name.trim()}>
           {t("workflow.createKey")}
         </Button>
@@ -348,7 +358,17 @@ export function KeysPanel({ wf }: { wf: Workflow }) {
       <ul>
         {(list.data ?? []).map((k) => (
           <li key={k.id} className={rowCls}>
-            <span className="min-w-0 flex-1 truncate">{k.name}</span>
+            <span className="min-w-0 flex-1">
+              <span className="block truncate">{k.name}</span>
+              <span className="block text-xs break-all text-neutral-500">
+                {[
+                  k.expires_at && t(new Date(k.expires_at) > new Date() ? "workflow.keyUntil" : "workflow.keyExpired", { time: formatDateTime(k.expires_at) }),
+                  k.per_minute > 0 && t("workflow.keyPerMinute", { n: k.per_minute }),
+                  k.allow_ips?.join("、"),
+                  k.last_used_at ? t("workflow.keyUsed", { time: formatDateTime(k.last_used_at) }) : t("workflow.keyUnused"),
+                ].filter(Boolean).join(" · ")}
+              </span>
+            </span>
             <span className="font-mono text-xs text-neutral-500">{k.hint}</span>
             <RemoveButton
               onClick={async () => {
@@ -399,17 +419,96 @@ export function SharePanel({ wf, onChanged }: { wf: Workflow; onChanged: () => v
   );
 }
 
-/** 免登录的公开网页，也能嵌进别的网站。要管理员批准，固定用批准的那个版本。 */
+/** 协作者和转让。协作者能改草稿，发布仍由所有者决定。 */
+export function MembersPanel({ wf }: { wf: Workflow }) {
+  const { t } = useTranslation();
+  const confirm = useConfirm();
+  const live = useApi(() => wfApi.members(wf.id));
+  const [who, setWho] = useState("");
+  const [next, setNext] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const { busy, run } = useAction();
+  const act = async (fn: () => Promise<unknown>, done?: () => void) => {
+    const r = await run(fn);
+    setError(r.ok ? null : r.error);
+    if (r.ok) done?.();
+    live.reload();
+  };
+  const pending = live.data?.pending_owner;
+  return (
+    <LoadState loading={live.loading && !live.data} error={live.data ? null : live.error} onRetry={live.reload}>
+      <div className="space-y-6">
+        <section className="space-y-3">
+          <p className="text-xs leading-5 text-neutral-500">{t("workflow.membersHint")}</p>
+          <ul data-members>
+            {(live.data?.collaborators ?? []).map((m) => (
+              <li key={m.id} className={rowCls}>
+                <span className="min-w-0 flex-1 truncate">
+                  {m.name} <span className="text-neutral-500">{m.username}</span>
+                </span>
+                <RemoveButton onClick={() => void act(() => wfApi.removeMember(wf.id, m.id))} />
+              </li>
+            ))}
+          </ul>
+          <form
+            className="flex gap-2"
+            onSubmit={(e) => {
+              e.preventDefault();
+              void act(() => wfApi.addMember(wf.id, who), () => setWho(""));
+            }}
+          >
+            <input aria-label={t("workflow.memberName")} placeholder={t("workflow.memberName")} value={who} onChange={(e) => setWho(e.target.value)} className={inputCls} />
+            <Button size="sm" type="submit" variant="secondary" disabled={busy || !who.trim()}>
+              {t("workflow.addMember")}
+            </Button>
+          </form>
+        </section>
+        <section className="space-y-3">
+          <h3 className="text-[13px] font-medium">{t("workflow.transfer")}</h3>
+          <p className="text-xs leading-5 text-neutral-500">{t("workflow.transferHint")}</p>
+          {pending ? (
+            <>
+              <Notice>{t("workflow.transferPending", { name: pending.name })}</Notice>
+              <Button size="sm" variant="secondary" disabled={busy} onClick={() => void act(() => wfApi.cancelOffer(wf.id))}>
+                {t("workflow.cancelTransfer")}
+              </Button>
+            </>
+          ) : (
+            <form
+              className="flex gap-2"
+              onSubmit={async (e) => {
+                e.preventDefault();
+                if (await confirm({ kind: "run", description: t("workflow.transferConfirm", { name: next.trim() }) })) void act(() => wfApi.offer(wf.id, next), () => setNext(""));
+              }}
+            >
+              <input aria-label={t("workflow.nextOwner")} placeholder={t("workflow.nextOwner")} value={next} onChange={(e) => setNext(e.target.value)} className={inputCls} />
+              <Button size="sm" type="submit" variant="secondary" disabled={busy || !next.trim()}>
+                {t("workflow.transfer")}
+              </Button>
+            </form>
+          )}
+        </section>
+        {error && <ErrorNote>{error}</ErrorNote>}
+      </div>
+    </LoadState>
+  );
+}
+
+/** 网页：选谁能打开。免登录的还能嵌进别的网站。要管理员批准，固定用批准的那个版本。 */
 export function SitePanel({ wf }: { wf: Workflow }) {
   const { t } = useTranslation();
   const confirm = useConfirm();
   const live = useApi(() => wfApi.site(wf.id));
-  const [draft, setDraft] = useState<{ origins: string; limit?: number } | null>(null);
+  const opts = useScopeOptions();
+  const [draft, setDraft] = useState<{ origins: string; limit?: number; access: SiteAccess; scope: Scope } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const { busy, run } = useAction();
   const site = live.data?.site;
   const url = live.data?.url ?? "";
-  const form = draft ?? { origins: ((site?.pending_version ? site.pending_origins : site?.origins) ?? []).join("\n"), limit: (site?.pending_version ? site.pending_limit : site?.daily_limit) || 500 };
+  const form = draft ?? { origins: ((site?.pending_version ? site.pending_origins : site?.origins) ?? []).join("\n"), limit: (site?.pending_version ? site.pending_limit : site?.daily_limit) || 500,
+    access: (site?.pending_version ? site.pending_access : site?.access) ?? "org",
+    scope: (site?.pending_version ? site.pending_scope : site?.scope) ?? { all: false, departments: [], roles: [], users: [] },
+  };
   const act = async (fn: () => Promise<unknown>) => {
     const r = await run(fn);
     setError(r.ok ? null : r.error);
@@ -425,7 +524,9 @@ export function SitePanel({ wf }: { wf: Workflow }) {
         <p className="text-xs leading-5 text-neutral-500">{t("workflow.siteHint")}</p>
         {!!site?.version && (
           <>
-            <Notice tone="success">{t("workflow.siteLive", { version: site.version, limit: site.daily_limit })}</Notice>
+            <Notice tone="success">
+              {t("workflow.siteLive", { version: site.version, limit: site.daily_limit })} {t(`workflow.access_.${site.access}`)}
+            </Notice>
             <Item label={t("workflow.siteUrl")}>
               <CopyBox wrap text={url} />
             </Item>
@@ -438,15 +539,21 @@ export function SitePanel({ wf }: { wf: Workflow }) {
         )}
         {!!site?.pending_version && <Notice>{t("workflow.sitePending", { version: site.pending_version })}</Notice>}
         {!!site && !site.pending_version && site.note && <Notice tone="warn">{t("workflow.shareNote", { note: site.note })}</Notice>}
-        <Item label={t("workflow.siteOrigins")} hint={t("workflow.siteOriginsHint")}>
+        <div role="group" aria-label={t("workflow.access")} className="space-y-2">
+          <div className="text-[13px] font-medium">{t("workflow.access")}</div>
+          <Segmented value={form.access} onChange={(access) => setDraft({ ...form, access })} options={(["org", "scope", "public"] as const).map((value) => ({ value, label: t(`workflow.access_.${value}`) }))} />
+          <p className="text-xs leading-5 text-neutral-500">{t(`workflow.accessHint_.${form.access}`)}</p>
+          {form.access === "scope" && <ScopeEditor value={form.scope} onChange={(scope) => setDraft(scope.all ? { ...form, access: "org" } : { ...form, scope })} roles={opts.roles} users={opts.users} departments={opts.departments} noneHint={t("workflow.accessNobody")} />}
+        </div>
+        {form.access === "public" && <Item label={t("workflow.siteOrigins")} hint={t("workflow.siteOriginsHint")}>
           <textarea aria-label={t("workflow.siteOrigins")} rows={3} placeholder="https://www.example.com" value={form.origins} onChange={(e) => setDraft({ ...form, origins: e.target.value })} className={areaCls} />
-        </Item>
+        </Item>}
         <Item label={t("workflow.siteLimit")} hint={t("workflow.siteLimitHint")}>
           <NumberInput label={t("workflow.siteLimit")} min={1} max={100000} value={form.limit} onChange={(limit) => setDraft({ ...form, limit })} />
         </Item>
         {error && <ErrorNote>{error}</ErrorNote>}
         <div className="flex flex-wrap gap-2">
-          <Button size="sm" variant="secondary" disabled={busy || !form.limit} onClick={() => void act(() => wfApi.requestSite(wf.id, { version: wf.published_version, origins: form.origins.split("\n").map((x) => x.trim()).filter(Boolean), daily_limit: form.limit! }))}>
+          <Button size="sm" variant="secondary" disabled={busy || !form.limit} onClick={() => void act(() => wfApi.requestSite(wf.id, { version: wf.published_version, origins: form.access === "public" ? form.origins.split("\n").map((x) => x.trim()).filter(Boolean) : [], daily_limit: form.limit!, access: form.access, scope: form.scope }))}>
             {t("workflow.requestSite", { version: wf.published_version })}
           </Button>
           {site && (

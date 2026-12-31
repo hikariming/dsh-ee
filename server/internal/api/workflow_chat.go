@@ -26,7 +26,7 @@ type workflowCaller struct {
 	owner   int64
 	endUser string
 	source  string
-	// draft 表示用草稿对话，只有所有者能用。
+	// draft 表示用草稿对话，只有所有者和协作者能用。
 	draft   bool
 	version int
 }
@@ -384,7 +384,7 @@ func (s *Server) webCaller(w http.ResponseWriter, r *http.Request, draft bool) (
 	}
 	v := viewerOf(r)
 	c := workflowCaller{wf: wf, owner: v.user.ID, source: store.WorkflowSourceWeb, version: usableVersion(v, wf)}
-	if draft && wf.OwnerID == v.user.ID {
+	if draft && canEditWorkflow(wf, v.user.ID) {
 		c.draft, c.version, c.source = true, 0, store.WorkflowSourceDebug
 	} else if c.version == 0 {
 		s.workflowError(w, r, store.ErrNotFound)

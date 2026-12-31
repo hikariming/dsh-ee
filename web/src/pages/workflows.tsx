@@ -7,6 +7,7 @@ import { ErrorNote, LoadState } from "../components/api-ui";
 import { Badge, Button, Card, Empty, Field, Notice, PageHeader, Segmented, buttonCls, inputCls } from "../components/ui";
 import { ImportDialog } from "../components/workflow/import-dialog";
 import { Changes } from "../components/workflow/panels";
+import { OfferCard, WorkflowAdmin } from "../components/workflow/governance";
 import { JsonBlock, PromptForm } from "../components/workflow/run-view";
 import { useAuth } from "../lib/auth";
 import { useConfirm } from "../lib/confirm";
@@ -87,13 +88,15 @@ function Row({ w, onDeleted }: { w: Workflow; onDeleted: () => void }) {
           </Link>
           <Badge>{t(w.mode === "chat" ? "workflow.modeChat" : "workflow.modeFlow")}</Badge>
           {w.can_edit && (w.published_version > 0 ? <Badge tone="green">v{w.published_version}</Badge> : <Badge>{t("workflow.draft")}</Badge>)}
+          {w.can_edit && !w.is_owner && <Badge>{t("workflow.collaborating")}</Badge>}
+          {w.suspended && <Badge tone="red">{t("workflow.suspended")}</Badge>}
           {w.can_edit && w.shared_version > 0 && <Badge>{t("workflow.shared")}</Badge>}
           {!!w.pending_version && <Badge tone="amber">{t("workflow.pending")}</Badge>}
         </div>
-        <div className="mt-0.5 truncate text-[13px] text-neutral-600">{w.description || (w.can_edit ? t("workflow.updated", { time: formatDateTime(w.updated_at) }) : t("workflow.by", { name: w.owner_name }))}</div>
+        <div className="mt-0.5 truncate text-[13px] text-neutral-600">{w.description || (w.is_owner ? t("workflow.updated", { time: formatDateTime(w.updated_at) }) : t("workflow.by", { name: w.owner_name }))}</div>
       </div>
       <div className="flex shrink-0 items-center gap-2">
-        {w.run_version > 0 && (
+        {w.run_version > 0 && !w.suspended && (
           <Link to={`/workflows/${w.id}/use`} className={buttonCls("secondary", "sm")}>
             {t(w.mode === "chat" ? "workflow.openChat" : "workflow.run")}
           </Link>
@@ -103,7 +106,7 @@ function Row({ w, onDeleted }: { w: Workflow; onDeleted: () => void }) {
             <Link to={`/workflows/${w.id}`} className={buttonCls("secondary", "sm")}>
               {t("workflow.edit")}
             </Link>
-            <Button
+            {w.is_owner && <Button
               size="sm"
               variant="danger"
               disabled={busy}
@@ -115,7 +118,7 @@ function Row({ w, onDeleted }: { w: Workflow; onDeleted: () => void }) {
               }}
             >
               {t("workflow.delete")}
-            </Button>
+            </Button>}
           </>
         )}
       </div>
@@ -236,8 +239,8 @@ function Shares() {
             data-site={s.workflow_id}
             name={`${s.name} · ${t("workflow.panel.site")}`}
             owner={s.owner_name}
-            detail={`v${s.pending_version} · ${t("workflow.siteDetail", { limit: s.pending_limit, origins: s.pending_origins?.join("、") || t("workflow.siteNoEmbed") })}`}
-            hint={t("workflow.approveSiteHint")}
+            detail={`v${s.pending_version} · ${s.pending_access === "scope" ? scopeSummary(t, s.pending_scope, opts.roleName) : t(`workflow.access_.${s.pending_access}`)} · ${t("workflow.siteDetail", { limit: s.pending_limit, origins: s.pending_origins?.join("、") || t("workflow.siteNoEmbed") })}`}
+            hint={t(s.pending_access === "public" ? "workflow.approveSiteHint" : "workflow.approveSiteStaffHint")}
             current={s.current}
             spec={s.spec}
             decide={(ok, note) => wfApi.resolveSite(s, ok, note)}
@@ -257,6 +260,8 @@ export default function Workflows() {
   const [params, setParams] = useSearchParams();
   const tab = params.get("tab") ?? "list";
   const list = useApi(wfApi.list);
+  // 还没接手、自己又用不了的只显示在上面的卡片里
+  const mine = list.data?.workflows.filter((w) => w.can_edit || w.run_version > 0);
   const [dialog, setDialog] = useState<"create" | "import" | null>(null);
   return (
     <div>
@@ -265,10 +270,10 @@ export default function Workflows() {
         desc={t("pageDesc.workflows")}
         actions={
           <>
-            <Button variant="secondary" onClick={() => setDialog("import")}>
+            <Button variant="secondary" disabled={!list.data?.can_create} onClick={() => setDialog("import")}>
               <FileInput size={15} /> {t("workflow.importDify")}
             </Button>
-            <Button onClick={() => setDialog("create")}>
+            <Button disabled={!list.data?.can_create} onClick={() => setDialog("create")}>
               <Plus size={15} /> {t("workflow.create")}
             </Button>
           </>
@@ -281,7 +286,7 @@ export default function Workflows() {
           options={[
             { value: "list", label: t("workflow.tabList") },
             { value: "tasks", label: t("workflow.tabTasks") },
-            ...(can("plugins.manage") ? [{ value: "shares", label: t("workflow.tabShares") }] : []),
+            ...(can("plugins.manage") ? [{ value: "shares", label: t("workflow.tabShares") }, { value: "manage", label: t("workflow.tabManage") }] : []),
           ]}
         />
       </div>
@@ -289,14 +294,24 @@ export default function Workflows() {
         <Tasks />
       ) : tab === "shares" ? (
         <Shares />
+      ) : tab === "manage" ? (
+        <WorkflowAdmin />
       ) : (
         <LoadState loading={list.loading && !list.data} error={list.data ? null : list.error} onRetry={list.reload}>
+          {list.data && !list.data.can_create && (
+            <div className="mb-4">
+              <Notice>{t("workflow.cannotCreate")}</Notice>
+            </div>
+          )}
+          {(list.data?.workflows ?? []).filter((w) => w.offered).map((w) => (
+            <OfferCard key={w.id} id={w.id} onDone={list.reload} />
+          ))}
           <Card>
-            {list.data?.length === 0 ? (
+            {mine?.length === 0 ? (
               <Empty icon={WorkflowIcon}>{t("workflow.empty")}</Empty>
             ) : (
               <ul>
-                {(list.data ?? []).map((w) => (
+                {(mine ?? []).map((w) => (
                   <Row key={w.id} w={w} onDeleted={list.reload} />
                 ))}
               </ul>

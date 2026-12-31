@@ -293,7 +293,7 @@ func (s *Server) flowTools(ctx context.Context, v viewer, limit int, nodes bool)
 		return nil, err
 	}
 	for _, wf := range list {
-		if wf.Mode != store.WorkflowModeFlow || usableVersion(v, wf) == 0 {
+		if wf.Mode != store.WorkflowModeFlow || wf.Suspended || usableVersion(v, wf) == 0 {
 			continue
 		}
 		_, _, spec, _, err := s.callable(ctx, v, wf.ID)
@@ -347,6 +347,8 @@ func (s *Server) flowCall(r *http.Request, v viewer, name string, raw json.RawMe
 		switch {
 		case notFound(err):
 			return mcp.TextResult("没有这次运行", true)
+		case errors.Is(err, store.ErrWorkflowSuspended):
+			return mcp.TextResult(suspendedText, true)
 		case errors.Is(err, errWorkflowOwner), errors.Is(err, store.ErrWorkflowQueueFull), errors.As(err, &invalid), workflow.IsPermanent(err):
 			return mcp.TextResult(err.Error(), true)
 		}
