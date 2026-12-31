@@ -54,10 +54,11 @@ DSH_EE_BOOTSTRAP_ADMIN_PASSWORD="$admin_pw" \
 DSH_EE_ADDR=127.0.0.1:18080 \
 DSH_EE_DATA_DIR="$data" \
 DSH_EE_WORKFLOW=on \
+DSH_EE_EMBED_CROSS_SITE=1 DSH_EE_EMBED_ORIGINS=http://localhost:8099 \
   ./dist/dsh-ee > "$data/server.log" 2>&1 &
 server_pid=$!
 for i in $(seq 1 60); do curl -fs http://127.0.0.1:18080/healthz >/dev/null && break; sleep 2; done
 curl -fs http://127.0.0.1:18080/healthz >/dev/null || { tail -40 "$data/server.log"; exit 1; }
 
 echo "· 浏览器端到端测试"
-(cd e2e && npm ci --no-audit --no-fund >/dev/null && E2E_BASE=http://127.0.0.1:18080 ADMIN_PW="$admin_pw" node run.mjs) || { tail -60 "$data/server.log"; exit 1; }
+(cd e2e && npm ci --no-audit --no-fund >/dev/null && E2E_BASE=http://127.0.0.1:18080 E2E_DSN="$dsn_base" E2E_DB=dsh_ee_e2e E2E_DATA_DIR="$data" ADMIN_PW="$admin_pw" node run.mjs) || { tail -60 "$data/server.log"; exit 1; }
