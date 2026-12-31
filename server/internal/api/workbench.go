@@ -301,6 +301,12 @@ func validateWidget(w *wbWidget, deps wbDeps) string {
 					return "表单字段 " + f.Name + " 不是表「" + target.Title + "」里能填的字段"
 				}
 			}
+			// 漏了必填字段的表单永远交不上去，保存时就拦下来
+			for _, tf := range target.Fields {
+				if tf.Required && tf.Default == "" && !tf.Hidden && tf.Kind != "user" && !names[tf.Name] {
+					return "表「" + target.Title + "」的字段「" + tf.Title + "」（" + tf.Name + "）是必填的，表单里也要有；不想让人填就给它一个默认值（default）"
+				}
+			}
 		}
 		if msg := validateAction(w.Submit, "form", names); msg != "" {
 			return "提交按钮：" + msg
@@ -782,7 +788,7 @@ func formFieldsOf(t *appTable) []wbField {
 		case "bool":
 			kind, options = "select", []string{"是", "否"}
 		}
-		out = append(out, wbField{Name: f.Name, Label: f.Title, Kind: kind, Required: f.Required, Options: options})
+		out = append(out, wbField{Name: f.Name, Label: f.Title, Kind: kind, Required: f.Required && f.Default == "", Options: options})
 	}
 	return out
 }

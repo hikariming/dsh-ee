@@ -68,7 +68,7 @@ var specSchema = map[string]any{
 	"description": "内容。skill/prompt：title、description、body（Markdown 正文）必填，skill 可加 when_to_use；" +
 		"app：title、description、persona 必填，可加 icon（一个 emoji）、starters、skills、plugins、connections、knowledge、" +
 		"tables（自带数据表）和 workbench（右侧工作台）。表：{name, title, visibility: own 各自填写 | shared 共同维护 | author 作者发布, " +
-		"fields: [{name, title, kind: text|number|money|date|select|bool|user, options, required}]}。" +
+		"fields: [{name, title, kind: text|number|money|date|select|bool|user, options, required, default 没填时的初始值}]}。" +
 		"工作台的数据源可以写 {\"table\": 表名}（统计写 {\"table\": 表名, \"args\": {\"group_by\": 字段}}，返回 items 里的 count），" +
 		"表单的 submit 写 {\"label\": …, \"table\": 表名} 直接插入一行（不写 fields 就按表生成）；" +
 		"表格的行按钮写 {\"label\": …, \"table\": 表名, \"set\": {字段: 值}} 改这一行，或 {\"label\": …, \"table\": 表名, \"delete\": true} 删除这一行。" +

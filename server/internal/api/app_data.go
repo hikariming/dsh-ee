@@ -63,8 +63,28 @@ type appField struct {
 	Kind     string   `json:"kind"`
 	Options  []string `json:"options,omitempty"`
 	Required bool     `json:"required,omitempty"`
+	// 新增一行时没填就用它，例如状态字段的初始状态；user 字段不能有
+	Default string `json:"default,omitempty"`
 	// 不再用的字段改成隐藏：数据保留，不再显示、不能再写
 	Hidden bool `json:"hidden,omitempty"`
+}
+
+// defaultValue 把默认值按字段类型转成能存的值。
+func (f *appField) defaultValue() (any, string) {
+	switch f.Kind {
+	case "number", "money":
+		n, err := strconv.ParseFloat(f.Default, 64)
+		if err != nil {
+			return nil, "要是数字"
+		}
+		return cleanValue(f, n)
+	case "bool":
+		if f.Default != "true" && f.Default != "false" {
+			return nil, "只能是 true / false"
+		}
+		return f.Default == "true", ""
+	}
+	return cleanValue(f, f.Default)
 }
 
 func (t *appTable) field(name string) *appField {
@@ -150,7 +170,12 @@ func validateTables(tables []appTable) string {
 				f.Options = nil
 			}
 			if f.Kind == "user" {
-				f.Required = false
+				f.Required, f.Default = false, ""
+			}
+			if f.Default = strings.TrimSpace(f.Default); f.Default != "" {
+				if _, msg := f.defaultValue(); msg != "" {
+					return fw + "：默认值" + msg
+				}
 			}
 		}
 	}
@@ -311,7 +336,8 @@ func cleanRow(t *appTable, in map[string]any, full bool, who *store.User) (map[s
 		if f.Kind == "user" {
 			continue
 		}
-		if val == nil {
+		// 新增时留空的字段有默认值，后面补上
+		if val == nil || (full && f.Default != "" && val == "") {
 			out[k] = nil
 			continue
 		}
@@ -326,6 +352,9 @@ func cleanRow(t *appTable, in map[string]any, full bool, who *store.User) (map[s
 			if f.Kind == "user" && !f.Hidden {
 				out[f.Name] = displayOf(who)
 				continue
+			}
+			if v := out[f.Name]; f.Default != "" && !f.Hidden && (v == nil || v == "") {
+				out[f.Name], _ = f.defaultValue()
 			}
 			if f.Required && !f.Hidden {
 				if v, ok := out[f.Name]; !ok || v == nil || v == "" {

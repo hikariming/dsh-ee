@@ -202,7 +202,7 @@ function TableData({ slug, table, admin, embed, onChanged }: { slug: string; tab
         {(table.can_insert || editing) && editable.length > 0 && (
           <form onSubmit={add} className={cx("grid gap-3 rounded-md border border-dashed p-3 sm:grid-cols-2", editing ? "border-brand-300 bg-brand-50/40" : "border-neutral-300")}>
             {editing && <p className="text-sm font-medium text-neutral-800 sm:col-span-2">{t("appData.editing", { id: editing.id })}</p>}
-            {editable.map((f) => (
+            {editable.map((f) => (editing || !f.default ? f : { ...f, required: false })).map((f) => (
               <label key={f.name} className="block text-sm">
                 <span className="mb-1 block text-neutral-700">{f.title}{f.required && " *"}</span>
                 {inputFor(f, draft[f.name] ?? "", (v) => setDraft((d) => ({ ...d, [f.name]: v })))}

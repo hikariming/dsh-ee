@@ -392,7 +392,7 @@ export function appsGallery(createElement: (...args: any[]) => any, state: AppsV
 
 export function appsSection(createElement: (...args: any[]) => any, state: AppsViewState, actions: AppsViewActions) {
   if (!state.loggedIn) {
-    return createElement("section", { "data-dsh-ee-ui": "apps", style: { padding: "10px 12px", fontSize: 13 } },
+    return createElement("section", { "data-dsh-ee-ui": "apps", style: { padding: "10px 12px", fontSize: 13, flex: "1 1 100%", minWidth: 0, boxSizing: "border-box" } },
       createElement("div", { style: { marginBottom: 8 } }, t("appsView.loginToSee")),
       createElement("button", { type: "button", onClick: actions.login, style: { ...buttonStyle, border: "1px solid currentColor", borderRadius: 6, padding: "5px 10px" } }, t("common.login")));
   }
@@ -416,7 +416,7 @@ export function appsSection(createElement: (...args: any[]) => any, state: AppsV
       type: "button", onClick: () => actions.setSidebarHidden!(true), title: t("appsView.hideSidebar"),
       style: { ...buttonStyle, fontSize: 11.5, opacity: 0.5, padding: "2px 4px" },
     }, t("common.hide")) : null);
-  return createElement("section", { "data-dsh-ee-ui": "apps", style: { padding: "10px 12px", fontSize: 13 } },
+  return createElement("section", { "data-dsh-ee-ui": "apps", style: { padding: "10px 12px", fontSize: 13, flex: "1 1 100%", minWidth: 0, boxSizing: "border-box" } },
     header,
     state.collapsed ? null : [
       createElement("div", { key: "list", style: { display: "grid", gap: 2 } }, ...shown.map((app) => appRow(createElement, app, actions, state.statuses?.[app.name], state.confirmDisable === app.name, state.menuFor === app.name && !state.galleryOpen, state.menuAnchor))),

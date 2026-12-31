@@ -3122,6 +3122,142 @@ function lookup(lang, key) {
   return typeof node2 === "string" ? node2 : void 0;
 }
 
+// src/host-session.ts
+function subService(ctx, parent, child) {
+  const get = (name) => {
+    try {
+      return typeof ctx?.get === "function" ? ctx.get(name) : void 0;
+    } catch {
+      return void 0;
+    }
+  };
+  const own2 = get(`${parent}:${child}`);
+  if (own2 !== void 0) return own2;
+  try {
+    return (get(parent) ?? ctx?.[parent])?.[child];
+  } catch {
+    return void 0;
+  }
+}
+function remoteServiceKey(ctx) {
+  return ctx.get("remote:dshEE") !== void 0 ? "remote:dshEE" : "remote.dshEE";
+}
+function currentSessionOf(snapshot) {
+  if (typeof snapshot?.current === "string") return snapshot.current;
+  const rows = Object.values(snapshot?.byId ?? {});
+  return rows.find((row) => (row?.retainedBy?.mainView ?? 0) > 0)?.id ?? "";
+}
+async function openSession(ctx, id) {
+  const ui = typeof ctx?.get === "function" ? ctx.get("uiWorkspace") : void 0;
+  if (typeof ui?.openSession === "function") {
+    await ui.openSession(id);
+    return;
+  }
+  if (typeof ctx?.sessions?.open === "function") {
+    await ctx.sessions.open(id);
+    return;
+  }
+  throw new Error(t("hostSession.switchUnsupported"));
+}
+function currentWorkspaceId(ctx) {
+  const items = ctx?.workspaces?.list?.getSnapshot?.()?.items;
+  if (!Array.isArray(items) || items.length === 0) return void 0;
+  const snapshot = ctx.sessions?.list?.getSnapshot?.();
+  const id = currentSessionOf(snapshot);
+  const cwd = snapshot?.byId?.[id]?.cwd;
+  const hit = items.find((w) => id && Array.isArray(w?.sessionIds) && w.sessionIds.includes(id)) ?? items.find((w) => cwd && w?.path === cwd) ?? items[0];
+  return typeof hit?.workspaceId === "string" && hit.workspaceId ? hit.workspaceId : void 0;
+}
+async function createSession(ctx) {
+  let workspaceId = currentWorkspaceId(ctx);
+  if (!workspaceId) {
+    let workspace;
+    if (typeof ctx?.workspaces?.initializeDefault === "function") {
+      workspace = await ctx.workspaces.initializeDefault();
+    } else if (typeof ctx?.workspaces?.create === "function") {
+      const snapshot = ctx.sessions?.list?.getSnapshot?.();
+      const id = currentSessionOf(snapshot);
+      const cwd = snapshot?.byId?.[id]?.cwd;
+      if (!cwd) throw new Error(t("hostSession.noCwd"));
+      workspace = await ctx.workspaces.create({ path: cwd });
+    } else {
+      throw new Error(t("hostSession.createWorkspaceUnsupported"));
+    }
+    workspaceId = typeof workspace?.workspaceId === "string" && workspace.workspaceId ? workspace.workspaceId : void 0;
+  }
+  if (!workspaceId) throw new Error(t("hostSession.noWorkspace"));
+  const ui = typeof ctx?.get === "function" ? ctx.get("uiWorkspace") : void 0;
+  if (typeof ui?.connectWorkspace === "function") return ui.connectWorkspace(workspaceId);
+  if (typeof ctx?.sessions?.create !== "function") throw new Error(t("hostSession.createSessionUnsupported"));
+  return ctx.sessions.create({ workspaceId });
+}
+function checkSendResult(result) {
+  if (result?.kind === "error" || result?.ok === false) {
+    throw new Error(result.text || result.error?.message || result.error?.code || t("hostSession.rejected"));
+  }
+}
+async function sendToSession(ctx, id, text) {
+  const sessions = ctx?.sessions;
+  const send = async (session2) => {
+    if (session2 && typeof ctx?.conversation?.sendSession === "function") {
+      checkSendResult(await ctx.conversation.sendSession(session2, text, [], "queue"));
+      return;
+    }
+    if (session2 && typeof session2.prompt === "function") {
+      checkSendResult(await session2.prompt([{ type: "text", text }], "queue"));
+      return;
+    }
+    throw new Error(t("hostSession.sendUnsupported"));
+  };
+  if (typeof sessions?.using === "function") {
+    await sessions.using(id, { source: "dshEEApps" }, async (ref) => {
+      const binding = await ref.ready;
+      await send(binding.session);
+    });
+    return;
+  }
+  let session;
+  for (let i = 0; i < 10; i++) {
+    session = sessions?.binding?.(id)?.session;
+    if (session) break;
+    await new Promise((resolve) => setTimeout(resolve, 200));
+  }
+  await send(session);
+}
+function fillInput(ctx, text) {
+  try {
+    const resolver = subService(ctx, "conversation", "input");
+    if (typeof resolver?.for !== "function") return false;
+    const snapshot = ctx.sessions?.list?.getSnapshot?.();
+    const id = currentSessionOf(snapshot);
+    const scope = id ? ctx.sessions?.scope?.(id) : null;
+    if (!scope) return false;
+    const input2 = resolver.for(scope);
+    const state = input2?.state?.getSnapshot?.();
+    if (!state || typeof state.draft !== "string" || !Number.isInteger(state.draftRev) || !["plain", "claimed"].includes(state.phase) || !Array.isArray(state.occurrences)) return false;
+    const compactReferences = typeof snapshot?.current !== "string";
+    let end = state.draft.length;
+    let previousEnd = 0;
+    for (const item of state.occurrences) {
+      if (!Number.isInteger(item.offset) || !Number.isInteger(item.length) || item.length < 0 || item.offset < previousEnd || item.offset + item.length > state.draft.length) return false;
+      previousEnd = item.offset + item.length;
+      if (compactReferences) end += 1 - item.length;
+    }
+    const span = { start: end, end, draftRev: state.draftRev };
+    const addition = (state.draft.trim() ? "\n\n" : "") + text;
+    const inserted = typeof input2.actions?.insertText === "function" ? input2.actions.insertText(addition, span) === true : scope.bail?.("slash/input-insert-text", { text: addition, span }) === true;
+    if (inserted) {
+      try {
+        input2.focus?.();
+      } catch {
+      }
+    }
+    return inserted;
+  } catch {
+    return false;
+  }
+}
+
 // node_modules/@deepseek-ai/dsh-typert-protocol/lib/index.js
 function createTypertRemoteInfo(spec, zod) {
   return new RemoteInfo(spec, zod);
@@ -23858,7 +23994,7 @@ function appsSection(createElement7, state, actions) {
   if (!state.loggedIn) {
     return createElement7(
       "section",
-      { "data-dsh-ee-ui": "apps", style: { padding: "10px 12px", fontSize: 13 } },
+      { "data-dsh-ee-ui": "apps", style: { padding: "10px 12px", fontSize: 13, flex: "1 1 100%", minWidth: 0, boxSizing: "border-box" } },
       createElement7("div", { style: { marginBottom: 8 } }, t("appsView.loginToSee")),
       createElement7("button", { type: "button", onClick: actions.login, style: { ...buttonStyle, border: "1px solid currentColor", borderRadius: 6, padding: "5px 10px" } }, t("common.login"))
     );
@@ -23893,7 +24029,7 @@ function appsSection(createElement7, state, actions) {
   );
   return createElement7(
     "section",
-    { "data-dsh-ee-ui": "apps", style: { padding: "10px 12px", fontSize: 13 } },
+    { "data-dsh-ee-ui": "apps", style: { padding: "10px 12px", fontSize: 13, flex: "1 1 100%", minWidth: 0, boxSizing: "border-box" } },
     header2,
     state.collapsed ? null : [
       createElement7("div", { key: "list", style: { display: "grid", gap: 2 } }, ...shown.map((app) => appRow(createElement7, app, actions, state.statuses?.[app.name], state.confirmDisable === app.name, state.menuFor === app.name && !state.galleryOpen, state.menuAnchor))),
@@ -24044,123 +24180,6 @@ function subscribeSidebarMode(listener) {
   return () => {
     listeners2.delete(listener);
   };
-}
-
-// src/host-session.ts
-function currentSessionOf(snapshot) {
-  if (typeof snapshot?.current === "string") return snapshot.current;
-  const rows = Object.values(snapshot?.byId ?? {});
-  return rows.find((row) => (row?.retainedBy?.mainView ?? 0) > 0)?.id ?? "";
-}
-async function openSession(ctx, id) {
-  const ui = typeof ctx?.get === "function" ? ctx.get("uiWorkspace") : void 0;
-  if (typeof ui?.openSession === "function") {
-    await ui.openSession(id);
-    return;
-  }
-  if (typeof ctx?.sessions?.open === "function") {
-    await ctx.sessions.open(id);
-    return;
-  }
-  throw new Error(t("hostSession.switchUnsupported"));
-}
-function currentWorkspaceId(ctx) {
-  const items = ctx?.workspaces?.list?.getSnapshot?.()?.items;
-  if (!Array.isArray(items) || items.length === 0) return void 0;
-  const snapshot = ctx.sessions?.list?.getSnapshot?.();
-  const id = currentSessionOf(snapshot);
-  const cwd = snapshot?.byId?.[id]?.cwd;
-  const hit = items.find((w) => id && Array.isArray(w?.sessionIds) && w.sessionIds.includes(id)) ?? items.find((w) => cwd && w?.path === cwd) ?? items[0];
-  return typeof hit?.workspaceId === "string" && hit.workspaceId ? hit.workspaceId : void 0;
-}
-async function createSession(ctx) {
-  let workspaceId = currentWorkspaceId(ctx);
-  if (!workspaceId) {
-    let workspace;
-    if (typeof ctx?.workspaces?.initializeDefault === "function") {
-      workspace = await ctx.workspaces.initializeDefault();
-    } else if (typeof ctx?.workspaces?.create === "function") {
-      const snapshot = ctx.sessions?.list?.getSnapshot?.();
-      const id = currentSessionOf(snapshot);
-      const cwd = snapshot?.byId?.[id]?.cwd;
-      if (!cwd) throw new Error(t("hostSession.noCwd"));
-      workspace = await ctx.workspaces.create({ path: cwd });
-    } else {
-      throw new Error(t("hostSession.createWorkspaceUnsupported"));
-    }
-    workspaceId = typeof workspace?.workspaceId === "string" && workspace.workspaceId ? workspace.workspaceId : void 0;
-  }
-  if (!workspaceId) throw new Error(t("hostSession.noWorkspace"));
-  const ui = typeof ctx?.get === "function" ? ctx.get("uiWorkspace") : void 0;
-  if (typeof ui?.connectWorkspace === "function") return ui.connectWorkspace(workspaceId);
-  if (typeof ctx?.sessions?.create !== "function") throw new Error(t("hostSession.createSessionUnsupported"));
-  return ctx.sessions.create({ workspaceId });
-}
-function checkSendResult(result) {
-  if (result?.kind === "error" || result?.ok === false) {
-    throw new Error(result.text || result.error?.message || result.error?.code || t("hostSession.rejected"));
-  }
-}
-async function sendToSession(ctx, id, text) {
-  const sessions = ctx?.sessions;
-  const send = async (session2) => {
-    if (session2 && typeof ctx?.conversation?.sendSession === "function") {
-      checkSendResult(await ctx.conversation.sendSession(session2, text, [], "queue"));
-      return;
-    }
-    if (session2 && typeof session2.prompt === "function") {
-      checkSendResult(await session2.prompt([{ type: "text", text }], "queue"));
-      return;
-    }
-    throw new Error(t("hostSession.sendUnsupported"));
-  };
-  if (typeof sessions?.using === "function") {
-    await sessions.using(id, { source: "dshEEApps" }, async (ref) => {
-      const binding = await ref.ready;
-      await send(binding.session);
-    });
-    return;
-  }
-  let session;
-  for (let i = 0; i < 10; i++) {
-    session = sessions?.binding?.(id)?.session;
-    if (session) break;
-    await new Promise((resolve) => setTimeout(resolve, 200));
-  }
-  await send(session);
-}
-function fillInput(ctx, text) {
-  try {
-    const resolver = ctx?.conversation?.input;
-    if (typeof resolver?.for !== "function") return false;
-    const snapshot = ctx.sessions?.list?.getSnapshot?.();
-    const id = currentSessionOf(snapshot);
-    const scope = id ? ctx.sessions?.scope?.(id) : null;
-    if (!scope) return false;
-    const input2 = resolver.for(scope);
-    const state = input2?.state?.getSnapshot?.();
-    if (!state || typeof state.draft !== "string" || !Number.isInteger(state.draftRev) || !["plain", "claimed"].includes(state.phase) || !Array.isArray(state.occurrences)) return false;
-    const compactReferences = typeof snapshot?.current !== "string";
-    let end = state.draft.length;
-    let previousEnd = 0;
-    for (const item of state.occurrences) {
-      if (!Number.isInteger(item.offset) || !Number.isInteger(item.length) || item.length < 0 || item.offset < previousEnd || item.offset + item.length > state.draft.length) return false;
-      previousEnd = item.offset + item.length;
-      if (compactReferences) end += 1 - item.length;
-    }
-    const span = { start: end, end, draftRev: state.draftRev };
-    const addition = (state.draft.trim() ? "\n\n" : "") + text;
-    const inserted = typeof input2.actions?.insertText === "function" ? input2.actions.insertText(addition, span) === true : scope.bail?.("slash/input-insert-text", { text: addition, span }) === true;
-    if (inserted) {
-      try {
-        input2.focus?.();
-      } catch {
-      }
-    }
-    return inserted;
-  } catch {
-    return false;
-  }
 }
 
 // src/app-launcher.ts
@@ -24389,10 +24408,20 @@ function registerApps(ctx, remote, useOverview, unwrapRemote2) {
     }, 6e4);
     return () => clearInterval(timer);
   });
-  const readSessions = () => adaptSessions(ctx.sessions?.list?.getSnapshot?.(), ctx.get("uiSession")?.sessionStatus);
+  const sessionStatus = () => subService(ctx, "uiSession", "sessionStatus");
+  const readSessions = () => adaptSessions(ctx.sessions?.list?.getSnapshot?.(), sessionStatus());
+  const syncSessions = () => update({ sessionSnapshot: readSessions() });
   ctx.effect(() => {
-    update({ sessionSnapshot: readSessions() });
-    const disposals = [ctx.sessions?.list?.subscribe?.(() => update({ sessionSnapshot: readSessions() })), ctx.get("uiSession")?.sessionStatus?.subscribe?.(() => update({ sessionSnapshot: readSessions() }))];
+    syncSessions();
+    const early = sessionStatus();
+    const disposals = [ctx.sessions?.list?.subscribe?.(syncSessions), early?.subscribe?.(syncSessions)];
+    if (!early) ctx.inject?.(["uiSession:sessionStatus"], (scope) => {
+      scope.effect(() => {
+        syncSessions();
+        return sessionStatus()?.subscribe?.(syncSessions) ?? (() => {
+        });
+      });
+    });
     return () => {
       for (const dispose of disposals) if (typeof dispose === "function") dispose();
     };
@@ -27288,8 +27317,9 @@ async function apply(ctx) {
   ctx.effect(() => brandStore.subscribe(() => saveCachedBrand(brandStore.get())));
   ctx.effect(() => registerBrand(ctx, brandStore, { createElement: import_react6.createElement, useState: import_react6.useState, useEffect: import_react6.useEffect }));
   await ctx.remote.$mount(clientRemote);
-  ctx.inject(["remote.dshEE"], async (remoteCtx) => {
-    const remote = remoteCtx.remote.dshEE;
+  const remoteKey = remoteServiceKey(ctx);
+  ctx.inject([remoteKey], async (remoteCtx) => {
+    const remote = remoteCtx.get(remoteKey);
     const overview = createOverviewStore(remote);
     registerServerSettings(ctx, { createElement: import_react6.createElement, useState: import_react6.useState, useEffect: import_react6.useEffect, remote, unwrapRemote, label: "dsh-ee", onSaved: () => void overview.refresh() });
     const useOverview = (_remote) => overview.use();

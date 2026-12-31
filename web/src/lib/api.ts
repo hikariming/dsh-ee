@@ -895,6 +895,8 @@ export interface AppField {
   kind: "text" | "number" | "money" | "date" | "select" | "bool" | "user";
   options?: string[];
   required?: boolean;
+  /** 新增时没填就用它 */
+  default?: string;
   hidden?: boolean;
 }
 

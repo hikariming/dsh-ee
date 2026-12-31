@@ -1,4 +1,5 @@
-import { Remote, TypertRemoteService } from "@deepseek-ai/dsh-typert-protocol";
+import { Service } from "@deepseek-ai/cordis";
+import { Remote } from "@deepseek-ai/dsh-typert-protocol";
 import type { DshContext } from "./dsh.js";
 
 export interface ClientServiceActions {
@@ -35,7 +36,13 @@ export interface ClientServiceActions {
   vote: (request: { app: string; session: string; message: string; vote: 1 | -1; note: string }) => Promise<any>;
 }
 
-export class DshEEClientService extends TypertRemoteService {
+/**
+ * 不继承 TypertRemoteService：它的构造函数要读 ctx.root，DSH 0.4 的 cordis 已经去掉这个属性，
+ * 新版协议包改读的符号旧 DSH 又没有。网关只认 typertRemote 这三个字段，自己写上，新旧 DSH 都能用。
+ */
+export class DshEEClientService extends Service {
+  readonly typertRemote = Object.freeze({ service: this, serviceKey: "dshEE", namespace: "dshEE" });
+
   constructor(ctx: DshContext, private readonly actions: ClientServiceActions) {
     super(ctx as any, "dshEE");
   }

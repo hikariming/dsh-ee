@@ -42,6 +42,7 @@ var __decorateElement = (array, flags, name2, decorators, target, extra) => {
   }
   return k || __decoratorMetadata(array, target), desc && __defProp(target, name2, desc), p ? k ^ 4 ? extra : desc : target;
 };
+var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
 var __accessCheck = (obj, member, msg) => member.has(obj) || __typeError("Cannot " + msg);
 var __privateIn = (member, obj) => Object(obj) !== obj ? __typeError('Cannot use the "in" operator on this value') : member.has(obj);
 var __privateGet = (obj, member, getter) => (__accessCheck(obj, member, "read from private field"), getter ? getter.call(obj) : member.get(obj));
@@ -3774,6 +3775,22 @@ import { createHash as createHash2 } from "node:crypto";
 import { setTimeout as sleep } from "node:timers/promises";
 
 // src/host-session.ts
+function subService(ctx, parent, child) {
+  const get = (name2) => {
+    try {
+      return typeof ctx?.get === "function" ? ctx.get(name2) : void 0;
+    } catch {
+      return void 0;
+    }
+  };
+  const own = get(`${parent}:${child}`);
+  if (own !== void 0) return own;
+  try {
+    return (get(parent) ?? ctx?.[parent])?.[child];
+  } catch {
+    return void 0;
+  }
+}
 function currentSessionOf(snapshot) {
   if (typeof snapshot?.current === "string") return snapshot.current;
   const rows = Object.values(snapshot?.byId ?? {});
@@ -4024,7 +4041,7 @@ var BotChatRelay = class {
       signal.throwIfAborted();
       this.active = { id: message.id, sessionId, replied: false };
       const adapt = createSessionSnapshotAdapter();
-      const statuses = this.ctx.get("uiSession")?.sessionStatus;
+      const statuses = subService(this.ctx, "uiSession", "sessionStatus");
       const rowNow = () => adapt(this.ctx.sessions?.list?.getSnapshot?.(), statuses)?.byId?.[sessionId];
       while (rowNow()?.running === true) await this.delay(200, signal);
       let running = false;
@@ -6738,36 +6755,6 @@ function isTypertRemoteSegment(value) {
   return value !== "." && value !== ".." && TYPERT_REMOTE_SEGMENT_PATTERN.test(value);
 }
 var REMOTE_METHOD_DESCRIPTOR = "@deepseek-ai/dsh-typert-protocol/remote-methods";
-function bindTypertRemote(service, serviceKey, options = {}) {
-  validateName("service key", serviceKey);
-  const namespace = options.namespace ?? serviceKey;
-  validateName("namespace", namespace);
-  const ctx = Reflect.get(service, "ctx");
-  if (Context.is(ctx)) provideInvocationAccessor(ctx);
-  return Object.freeze({
-    service,
-    serviceKey,
-    namespace
-  });
-}
-var TypertRemoteService = class extends Service {
-  /** Visible binding consumed by the Gateway's source-mode discovery. */
-  typertRemote;
-  /**
-  * Register the Service and bind the same key to Typert Gateway.
-  * @param ctx - owning Cordis Context.
-  * @param serviceKey - exact Cordis service key and default wire namespace.
-  * @param options - optional wire namespace.
-  */
-  constructor(ctx, serviceKey, options = {}) {
-    super(ctx, serviceKey);
-    this.typertRemote = bindTypertRemote(this, this.name, options);
-  }
-};
-function provideInvocationAccessor(ctx) {
-  if (Object.hasOwn(ctx.root.reflect.props, "invocation")) return;
-  ctx.root.accessor("invocation", { get: () => void 0 });
-}
 function Remote(methodExportOrOptions, context) {
   if (typeof methodExportOrOptions === "string") {
     validateName("Remote export name", methodExportOrOptions);
@@ -6860,11 +6847,12 @@ function validateName(subject, value) {
 
 // src/brand.ts
 var _vote_dec, _writeTableRow_dec, _insertFormRow_dec, _webLink_dec, _openDesktopUpdate_dec, _downloadDesktopUpdate_dec, _desktopUpdate_dec, _updatePlugin_dec, _saveServer_dec, _testServer_dec, _serverSettings_dec, _doctor_dec, _login_dec, _overview_dec, _turnWrites_dec, _kbDoc_dec, _setChecklist_dec, _checklists_dec, _board_dec, _workbenchData_dec, _unbindApp_dec, _bindApp_dec, _appBindings_dec, _setSubscription_dec, _center_dec, _disableApp_dec, _enableApp_dec, _availableApps_dec, _apps_dec, _brand_dec, _a, _init;
-var DshEEClientService = class extends (_a = TypertRemoteService, _brand_dec = [Remote], _apps_dec = [Remote], _availableApps_dec = [Remote], _enableApp_dec = [Remote], _disableApp_dec = [Remote], _center_dec = [Remote], _setSubscription_dec = [Remote], _appBindings_dec = [Remote], _bindApp_dec = [Remote], _unbindApp_dec = [Remote], _workbenchData_dec = [Remote], _board_dec = [Remote], _checklists_dec = [Remote], _setChecklist_dec = [Remote], _kbDoc_dec = [Remote], _turnWrites_dec = [Remote], _overview_dec = [Remote], _login_dec = [Remote], _doctor_dec = [Remote], _serverSettings_dec = [Remote], _testServer_dec = [Remote], _saveServer_dec = [Remote], _updatePlugin_dec = [Remote], _desktopUpdate_dec = [Remote], _downloadDesktopUpdate_dec = [Remote], _openDesktopUpdate_dec = [Remote], _webLink_dec = [Remote], _insertFormRow_dec = [Remote], _writeTableRow_dec = [Remote], _vote_dec = [Remote], _a) {
+var DshEEClientService = class extends (_a = Service, _brand_dec = [Remote], _apps_dec = [Remote], _availableApps_dec = [Remote], _enableApp_dec = [Remote], _disableApp_dec = [Remote], _center_dec = [Remote], _setSubscription_dec = [Remote], _appBindings_dec = [Remote], _bindApp_dec = [Remote], _unbindApp_dec = [Remote], _workbenchData_dec = [Remote], _board_dec = [Remote], _checklists_dec = [Remote], _setChecklist_dec = [Remote], _kbDoc_dec = [Remote], _turnWrites_dec = [Remote], _overview_dec = [Remote], _login_dec = [Remote], _doctor_dec = [Remote], _serverSettings_dec = [Remote], _testServer_dec = [Remote], _saveServer_dec = [Remote], _updatePlugin_dec = [Remote], _desktopUpdate_dec = [Remote], _downloadDesktopUpdate_dec = [Remote], _openDesktopUpdate_dec = [Remote], _webLink_dec = [Remote], _insertFormRow_dec = [Remote], _writeTableRow_dec = [Remote], _vote_dec = [Remote], _a) {
   constructor(ctx, actions) {
     super(ctx, "dshEE");
     this.actions = actions;
     __runInitializers(_init, 5, this);
+    __publicField(this, "typertRemote", Object.freeze({ service: this, serviceKey: "dshEE", namespace: "dshEE" }));
   }
   actions;
   async brand() {

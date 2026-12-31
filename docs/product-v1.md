@@ -489,7 +489,7 @@ dsh-ee 只有开源版，全部功能都开源，不规划商业版，目前是�
 }]
 ```
 
-字段类型先只支持 text、number、money、date、select、bool、user（自动填当前员工）、ref（引用中台数据集的编号）。
+字段类型先只支持 text、number、money、date、select、bool、user（自动填当前员工）、ref（引用中台数据集的编号）。字段可以写 `default`：新增时没填就用它，适合「状态」这类不放进表单的字段。
 
 **谁能看到哪些行**（`visibility`，三选一，覆盖绝大多数场景）：
 

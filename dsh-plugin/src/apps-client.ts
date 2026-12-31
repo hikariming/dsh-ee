@@ -2,7 +2,7 @@ import { createElement, useEffect, useRef, useState } from "react";
 import { t } from "./i18n/index.js";
 import { appsGallery, appsSection, heroStrip, inProgressItems, inProgressView, type AppsViewActions, type GalleryTab, type MenuAnchor, type StripPlace } from "./apps-view.js";
 import { readSidebarMode, setSidebarMode, subscribeSidebarMode, type SidebarAppsMode } from "./sidebar-pref.js";
-import { fillInput, openSession } from "./host-session.js";
+import { fillInput, openSession, subService } from "./host-session.js";
 import { createLauncher, resumableSession, singleFlight } from "./app-launcher.js";
 import type { CatalogApp, CenterData } from "./skills.js";
 import type { AppBindingMap } from "./app-bindings.js";
@@ -77,10 +77,17 @@ export function registerApps(ctx: any, remote: any, useOverview: () => any, unwr
     const timer = setInterval(() => { if (started) void refresh(); }, 60_000);
     return () => clearInterval(timer);
   });
-  const readSessions = () => adaptSessions(ctx.sessions?.list?.getSnapshot?.(), ctx.get("uiSession")?.sessionStatus);
+  const sessionStatus = () => subService(ctx, "uiSession", "sessionStatus");
+  const readSessions = () => adaptSessions(ctx.sessions?.list?.getSnapshot?.(), sessionStatus());
+  const syncSessions = () => update({ sessionSnapshot: readSessions() });
   ctx.effect(() => {
-    update({ sessionSnapshot: readSessions() });
-    const disposals = [ctx.sessions?.list?.subscribe?.(() => update({ sessionSnapshot: readSessions() })), ctx.get("uiSession")?.sessionStatus?.subscribe?.(() => update({ sessionSnapshot: readSessions() }))];
+    syncSessions();
+    const early = sessionStatus();
+    const disposals = [ctx.sessions?.list?.subscribe?.(syncSessions), early?.subscribe?.(syncSessions)];
+    // 会话状态服务可能比本插件晚启动：等它出现再订阅（旧 DSH 没有这个服务名，会一直等着，不影响其它功能）
+    if (!early) ctx.inject?.(["uiSession:sessionStatus"], (scope: any) => {
+      scope.effect(() => { syncSessions(); return sessionStatus()?.subscribe?.(syncSessions) ?? (() => {}); });
+    });
     return () => { for (const dispose of disposals) if (typeof dispose === "function") dispose(); };
   });
   const useApps = () => {

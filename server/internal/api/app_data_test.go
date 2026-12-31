@@ -75,6 +75,7 @@ func TestAppData(t *testing.T) {
 	workbench := map[string]any{"panes": []map[string]any{{"id": "main", "type": "panel", "title": "报名", "widgets": []map[string]any{
 		{"type": "form", "title": "我要报名", "submit": map[string]any{"label": "报名", "table": "signups"}},
 		{"type": "chart", "title": "各场次人数", "chart": "pie", "source": map[string]any{"table": "signups", "args": map[string]any{"group_by": "session"}}, "rows": "items", "x": "session", "y": []map[string]any{{"field": "count", "title": "人数"}}},
+		{"type": "metric", "title": "周六上午（人）", "source": map[string]any{"table": "signups", "args": map[string]any{"filter": map[string]any{"session": "周六上午"}, "limit": 1}}, "field": "total", "format": "number"},
 		{"type": "table", "title": "我的报名", "source": map[string]any{"table": "signups"}, "rows": "items", "columns": []map[string]any{{"field": "session", "title": "场次"}}},
 	}}}}
 	spec := func(tables any, wb any) map[string]any {
@@ -96,6 +97,14 @@ func TestAppData(t *testing.T) {
 	}}}}
 	code, body = admin.do("POST", "/api/hub", map[string]any{"kind": "app", "slug": "bad-app", "spec": spec(tables, badWB)}, nil)
 	expect(t, "数据源的表不存在", code, 400, body)
+	badWB = map[string]any{"panes": []map[string]any{{"id": "main", "type": "panel", "title": "x", "widgets": []map[string]any{
+		{"type": "form", "title": "x", "fields": []map[string]any{{"name": "diet", "label": "忌口", "kind": "text"}}, "submit": map[string]any{"label": "报名", "table": "signups"}},
+	}}}}
+	code, body = admin.do("POST", "/api/hub", map[string]any{"kind": "app", "slug": "bad-app", "spec": spec(tables, badWB)}, nil)
+	expect(t, "表单漏了必填字段", code, 400, body)
+	if !strings.Contains(string(body), "「场次」（session）是必填的") {
+		t.Fatalf("要说清楚漏了哪个字段：%s", body)
+	}
 	code, body = admin.do("POST", "/api/hub", map[string]any{"kind": "connection", "slug": "app", "spec": map[string]any{"title": "x", "type": "mcp", "url": "http://127.0.0.1:1/mcp"}}, nil)
 	expect(t, "标识 app 是保留的", code, 400, body)
 
