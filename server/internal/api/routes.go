@@ -126,10 +126,6 @@ func (s *Server) routes() []route {
 		prmt("GET /api/me/dingtalk-chat", s.handleDingTalkChatStatus),
 		agt("GET /api/me/dingtalk-chat/next", s.handleDingTalkChatNext),
 		agt("POST /api/me/dingtalk-chat/{id}/reply", s.handleDingTalkChatReply),
-		usr("POST /api/workflow/runs", s.handleWorkflowSubmit),
-		usr("GET /api/workflow/runs/{id}", s.handleWorkflowRun),
-		usr("POST /api/workflow/runs/{id}/cancel", s.handleWorkflowCancel),
-		usr("POST /api/workflow/runs/{id}/nodes/{node}/resolve", s.handleWorkflowResolve),
 		usr("POST /api/runtime/tasks", s.handleRuntimeSubmit),
 		usr("GET /api/runtime/tasks", s.handleRuntimeTasks),
 		usr("GET /api/runtime/tasks/{id}", s.handleRuntimeTask),
@@ -605,6 +601,7 @@ func (s *Server) routes() []route {
 		pub("GET /v1/skills", s.handleNeutralSkills),
 		pub("GET /v1/skills/{name}", s.handleNeutralSkill),
 	}
+	rs = append(rs, s.workflowRoutes()...)
 	for i := range rs {
 		rs[i].agent = agentSpecs[rs[i].pattern]
 	}

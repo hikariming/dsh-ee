@@ -100,6 +100,8 @@ type Engine struct {
 	PollEvery  time.Duration
 	// Backoff 是第 n 次失败后的等待时间。
 	Backoff func(attempt int) time.Duration
+	// Secrets 取出流程保存的密钥。只在节点执行的那一刻读，不进数据库里的节点输入。
+	Secrets func(ctx context.Context, workflowID int64) (map[string]string, error)
 }
 
 // New 用默认时间参数创建引擎。executors 只需要给出 llm / code / agent 这类外部节点。
@@ -253,7 +255,11 @@ func (x *execution) drive() error {
 	if err != nil {
 		return err
 	}
-	x.spec, x.inputs, x.outputs = spec, x.run.Inputs, map[string]any{}
+	masked := map[string]any{}
+	for _, name := range spec.Secrets() {
+		masked[name] = secretMask
+	}
+	x.spec, x.inputs, x.outputs = spec, x.run.Inputs, map[string]any{refSecret: masked}
 	x.journal = &journal{nodes: make(map[string]store.WorkflowNode, len(saved))}
 	for _, n := range saved {
 		x.journal.nodes[n.NodeID] = n
@@ -438,7 +444,7 @@ func (x *execution) start(n *Node, st *store.WorkflowNode, delay time.Duration) 
 	}
 	attached := st.Status == store.WorkflowRunning
 	var scope map[string]any
-	if isContainer(n) {
+	if isContainer(n) || usesSecret(n) {
 		scope = maps.Clone(x.outputs)
 	}
 	go func() {
@@ -458,7 +464,11 @@ func (x *execution) start(n *Node, st *store.WorkflowNode, delay time.Duration) 
 			return
 		}
 		if !isContainer(n) {
-			r.output, r.err = x.execute(n, &next, config)
+			if scope == nil {
+				r.output, r.err = x.execute(n, &next, config)
+			} else {
+				r.output, r.err = x.executeWithSecrets(n, &next, scope)
+			}
 			return
 		}
 		r.output, r.waiting, r.err = x.container(n, &next, config, scope)
@@ -467,6 +477,51 @@ func (x *execution) start(n *Node, st *store.WorkflowNode, delay time.Duration) 
 			r.err, r.fatal = nil, stopped.error
 		}
 	}()
+}
+
+// executeWithSecrets 用真实密钥重新展开一遍配置再执行。存进数据库的输入里仍是掩码；
+// 从原始配置展开而不是替换存下来的输入，上游内容里写的 {{secret.x}} 才不会被当成引用。
+func (x *execution) executeWithSecrets(n *Node, st *store.WorkflowNode, scope map[string]any) (any, error) {
+	if x.engine.Secrets == nil {
+		return nil, Permanent(errors.New("这次运行不能使用密钥"))
+	}
+	saved, err := x.engine.Secrets(x.ctx, x.run.WorkflowID)
+	if err != nil {
+		return nil, fmt.Errorf("读取密钥: %w", err)
+	}
+	secrets := map[string]any{}
+	for name, value := range saved {
+		secrets[name] = value
+	}
+	for _, ref := range configRefs(n) {
+		if name, ok := secretName(ref); ok && secrets[name] == nil {
+			return nil, Permanent(fmt.Errorf("没有设置密钥 %s", name))
+		}
+	}
+	scope[refSecret] = secrets
+	config, err := resolveConfig(n, scope)
+	if err != nil {
+		return nil, Permanent(err)
+	}
+	output, err := x.execute(n, st, config)
+	if err != nil {
+		clean := errors.New(redact(err.Error(), secrets))
+		var permanent permanentError
+		if errors.As(err, &permanent) {
+			return nil, Permanent(clean)
+		}
+		return nil, clean
+	}
+	// 对方可能把请求头原样返回，存下来之前先抹掉。
+	raw, err := json.Marshal(output)
+	if err != nil {
+		return nil, Permanent(err)
+	}
+	var v any
+	if err := decodeStrict(raw, &v); err != nil {
+		return nil, Permanent(err)
+	}
+	return walkStrings(v, func(s string) (any, error) { return redact(s, secrets), nil })
 }
 
 func (x *execution) execute(n *Node, st *store.WorkflowNode, config json.RawMessage) (output any, err error) {

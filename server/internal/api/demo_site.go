@@ -83,10 +83,6 @@ var demoSiteBlocked = map[string]bool{
 	"POST /api/admin/dsh-releases/{id}/mirror": true,
 	// 云任务 / 云电脑在 demo 一律关闭：会创建真实的 OpenSandbox 沙箱并产生账单。
 	// runtimeAvailable() 在演示模式下也整体关掉（404），这里是第二道保险。
-	"POST /api/workflow/runs":                            true,
-	"GET /api/workflow/runs/{id}":                        true,
-	"POST /api/workflow/runs/{id}/cancel":                true,
-	"POST /api/workflow/runs/{id}/nodes/{node}/resolve":  true,
 	"POST /api/runtime/tasks":                            true,
 	"GET /api/runtime/tasks":                             true,
 	"GET /api/runtime/tasks/{id}":                        true,

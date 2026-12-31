@@ -27,7 +27,7 @@ func (s *Server) runWorkflows(ctx context.Context) {
 }
 
 func (s *Server) newWorkflowEngine() *workflow.Engine {
-	return workflow.New(s.store, map[string]workflow.Executor{
+	e := workflow.New(s.store, map[string]workflow.Executor{
 		workflow.TypeLLM:   workflowLLM{s, s.Handler()},
 		workflow.TypeCode:  workflowCode{s},
 		workflow.TypeAgent: workflowAgent{s, time.Second},
@@ -37,6 +37,8 @@ func (s *Server) newWorkflowEngine() *workflow.Engine {
 		workflow.TypeKnowledge: workflowKnowledge{s},
 		workflow.TypeHTTP:      newWorkflowHTTP(s.opts.WorkflowHTTPHosts),
 	}, s.log)
+	e.Secrets = s.workflowSecretValues
+	return e
 }
 
 // WaitWorkflows 停机时等工作流让出租约，其他实例可以马上接手；最多等到 ctx 结束。

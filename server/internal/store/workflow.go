@@ -20,6 +20,11 @@ const (
 	WorkflowCanceled  = "canceled"
 	WorkflowSkipped   = "skipped"
 
+	// 运行是怎么发起的。
+	WorkflowSourceAPI   = "api"
+	WorkflowSourceDebug = "debug"
+	WorkflowSourceWeb   = "web"
+
 	// WorkflowActiveLimit 是每位员工未结束的运行上限。
 	WorkflowActiveLimit = 20
 )
@@ -31,8 +36,11 @@ var ErrWorkflowQueueFull = errors.New("workflow run limit reached")
 type WorkflowRun struct {
 	ID             int64           `json:"id"`
 	OwnerID        int64           `json:"-"`
+	WorkflowID     int64           `json:"workflow_id"`
+	Version        int             `json:"version"`
+	Source         string          `json:"source"`
 	Status         string          `json:"status"`
-	Spec           json.RawMessage `json:"spec"`
+	Spec           json.RawMessage `json:"spec,omitempty"`
 	Inputs         json.RawMessage `json:"inputs"`
 	Outputs        json.RawMessage `json:"outputs"`
 	Error          string          `json:"error"`
@@ -41,6 +49,8 @@ type WorkflowRun struct {
 	CreatedAt      time.Time       `json:"created_at"`
 	UpdatedAt      time.Time       `json:"updated_at"`
 	FinishedAt     *time.Time      `json:"finished_at,omitempty"`
+	// Mocks 只在创建时用：这些节点直接当作已完成，不会执行。
+	Mocks map[string]json.RawMessage `json:"-"`
 }
 
 // WorkflowNode 是运行里一个节点的当前状态。
@@ -65,13 +75,13 @@ type WorkflowEvent struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
-const workflowRunColumns = `id, owner_id, status, spec, inputs, outputs, error, COALESCE(idempotency_key,''), epoch, created_at, updated_at, finished_at`
+const workflowRunColumns = `id, owner_id, workflow_id, version, source, status, spec, inputs, outputs, error, COALESCE(idempotency_key,''), epoch, created_at, updated_at, finished_at`
 
 func scanWorkflowRun(row interface{ Scan(...any) error }) (*WorkflowRun, error) {
 	var r WorkflowRun
 	var spec, inputs string
 	var outputs sql.NullString
-	err := row.Scan(&r.ID, &r.OwnerID, &r.Status, &spec, &inputs, &outputs, &r.Error, &r.IdempotencyKey, &r.Epoch, &r.CreatedAt, &r.UpdatedAt, &r.FinishedAt)
+	err := row.Scan(&r.ID, &r.OwnerID, &r.WorkflowID, &r.Version, &r.Source, &r.Status, &spec, &inputs, &outputs, &r.Error, &r.IdempotencyKey, &r.Epoch, &r.CreatedAt, &r.UpdatedAt, &r.FinishedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -99,6 +109,9 @@ func jsonParam(v json.RawMessage) any {
 // CreateWorkflowRun 提交一次运行。同一幂等键重复提交同样的内容返回原来那条，内容不同返回 ErrConflict。
 func (s *Store) CreateWorkflowRun(ctx context.Context, r WorkflowRun) (*WorkflowRun, error) {
 	var id int64
+	if r.Source == "" {
+		r.Source = WorkflowSourceAPI
+	}
 	err := s.workflowTx(ctx, func(tx *sql.Tx) error {
 		// 锁住员工这一行，让同一个人的并发提交串行，上限和幂等判断才准确。
 		var owner int64
@@ -112,7 +125,7 @@ func (s *Store) CreateWorkflowRun(ctx context.Context, r WorkflowRun) (*Workflow
 			old, err := scanWorkflowRun(tx.QueryRowContext(ctx, `SELECT `+workflowRunColumns+` FROM workflow_runs
 				WHERE owner_id=? AND idempotency_key=? FOR UPDATE`, r.OwnerID, r.IdempotencyKey))
 			if err == nil {
-				if string(old.Spec) != string(r.Spec) || string(old.Inputs) != string(r.Inputs) {
+				if old.WorkflowID != r.WorkflowID || string(old.Spec) != string(r.Spec) || string(old.Inputs) != string(r.Inputs) {
 					return ErrConflict
 				}
 				id = old.ID
@@ -131,13 +144,19 @@ func (s *Store) CreateWorkflowRun(ctx context.Context, r WorkflowRun) (*Workflow
 			return ErrWorkflowQueueFull
 		}
 		t := now()
-		res, err := tx.ExecContext(ctx, `INSERT INTO workflow_runs (owner_id, status, spec, inputs, error, idempotency_key, created_at, updated_at)
-			VALUES (?,?,?,?,'',NULLIF(?,''),?,?)`, r.OwnerID, WorkflowQueued, string(r.Spec), string(r.Inputs), r.IdempotencyKey, t, t)
+		res, err := tx.ExecContext(ctx, `INSERT INTO workflow_runs (owner_id, workflow_id, version, source, status, spec, inputs, error, idempotency_key, created_at, updated_at)
+			VALUES (?,?,?,?,?,?,?,'',NULLIF(?,''),?,?)`, r.OwnerID, r.WorkflowID, r.Version, r.Source, WorkflowQueued, string(r.Spec), string(r.Inputs), r.IdempotencyKey, t, t)
 		if err != nil {
 			return err
 		}
 		if id, err = res.LastInsertId(); err != nil {
 			return err
+		}
+		for node, output := range r.Mocks {
+			if _, err := tx.ExecContext(ctx, `INSERT INTO workflow_node_runs (run_id, node_id, status, attempt, output, error, finished_at) VALUES (?,?,?,0,?,'',?)`,
+				id, node, WorkflowSucceeded, string(output), t); err != nil {
+				return err
+			}
 		}
 		return appendWorkflowEvent(ctx, tx, id, "", WorkflowQueued, 0, 0)
 	})

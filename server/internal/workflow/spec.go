@@ -91,6 +91,11 @@ type AgentConfig struct {
 	Prompt string `json:"prompt"`
 }
 
+// StartConfig 声明运行时要填的输入；不声明时接受任意字段。
+type StartConfig struct {
+	Fields []Field `json:"fields,omitempty"`
+}
+
 type EndConfig struct {
 	Outputs map[string]any `json:"outputs"`
 }
@@ -143,7 +148,7 @@ func Parse(raw []byte) (*Spec, error) {
 	if err := decodeStrict(raw, &s); err != nil {
 		return nil, ValidationError{{Field: "spec", Message: err.Error()}}
 	}
-	v := &validator{spec: &s, nodes: map[string]bool{}}
+	v := &validator{spec: &s, nodes: map[string]bool{}, inputs: s.Fields()}
 	v.run()
 	if len(v.problems) > 0 {
 		return nil, v.problems
@@ -172,6 +177,7 @@ type validator struct {
 	spec     *Spec
 	nodes    map[string]bool
 	total    int
+	inputs   []Field
 	problems ValidationError
 }
 
@@ -199,8 +205,8 @@ func (v *validator) collect(nodes []Node, edges []Edge, owner, path string, dept
 	count, local := map[string]int{}, map[string]*Node{}
 	for i := range nodes {
 		n := &nodes[i]
-		if !nodeID.MatchString(n.ID) || n.ID == refIter || n.ID == refLoop {
-			v.add(n.ID, "id", "第 %d 个节点的 id 无效：以字母开头，只含字母、数字、下划线和连字符，最长 64，且不能是 iter 或 loop", i+1)
+		if !nodeID.MatchString(n.ID) || slices.Contains(reservedIDs, n.ID) {
+			v.add(n.ID, "id", "第 %d 个节点的 id 无效：以字母开头，只含字母、数字、下划线和连字符，最长 64，且不能是 %s", i+1, strings.Join(reservedIDs, " / "))
 			continue
 		}
 		if v.nodes[n.ID] {
@@ -250,7 +256,10 @@ func (v *validator) node(n *Node, depth int) {
 	}
 	switch n.Type {
 	case TypeStart:
-		config(&struct{}{})
+		var c StartConfig
+		if config(&c) {
+			v.fields(n.ID, c.Fields, depth)
+		}
 	case TypeEnd:
 		config(&EndConfig{})
 	case TypeLLM:
@@ -403,7 +412,7 @@ func (v *validator) graph(nodes []Node, edges []Edge, outer map[string]bool) {
 		n := &nodes[i]
 		visible := maps.Clone(upstream[n.ID])
 		maps.Copy(visible, outer)
-		v.refs(n.ID, configRefs(n), visible)
+		v.refs(n.ID, v.secretRefs(n, configRefs(n)), visible)
 		b := body(n)
 		if b == nil {
 			continue
@@ -427,6 +436,8 @@ func (v *validator) refs(node string, refs []string, visible map[string]bool) {
 			v.add(node, "config", "引用 {{%s}} 要写成 {{节点.字段}}", ref)
 		case !visible[id]:
 			v.add(node, "config", "引用 {{%s}} 指向的不是上游节点", ref)
+		case len(v.inputs) > 0 && id == v.start() && !v.declared(ref):
+			v.add(node, "config", "引用 {{%s}}：开始节点没有声明这个输入", ref)
 		}
 	}
 }
