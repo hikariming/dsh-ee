@@ -363,7 +363,7 @@ export default function Knowledge() {
               {items.map((b) => (
                 <Card key={b.id} className={cx("relative flex h-full flex-col p-5", cardHover)}>
                   <div className="flex items-start gap-3">
-                    <span className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-600 dark:bg-brand-500/15 dark:text-brand-300">
+                    <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-md border border-(--rule-strong) text-(--ink-1)">
                       <BookOpen size={18} aria-hidden />
                     </span>
                     <div className="min-w-0 flex-1">

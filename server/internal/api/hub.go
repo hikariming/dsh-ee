@@ -43,7 +43,7 @@ type assetSpec struct {
 	Plugins     []string `json:"plugins,omitempty"`
 	// 微应用：绑定的知识库（标识），指令里会带上查知识库的规则
 	Knowledge []string `json:"knowledge,omitempty"`
-	// 微应用：在 DSH 里显示的图标（一个 emoji，留空用名字首字）
+	// 微应用：在 DSH 里显示的图标（线条图标名或一个 emoji，留空用名字首字）
 	Icon string `json:"icon,omitempty"`
 	// 微应用：点开时怎么开始 —— "new"（每次新会话，默认）或 "resume"（回到上次的会话）
 	Launch string `json:"launch,omitempty"`
@@ -94,6 +94,9 @@ type connAuth struct {
 
 func limitRunes(s string, n int) bool { return len([]rune(s)) <= n }
 
+// 超过 8 个字符的线条图标名（见 dsh-plugin/src/app-icon.ts）。别的长文字放进图标框会撑坏版面。
+var longIconNames = []string{"warehouse", "milestone", "timesheet", "dependency", "compliance"}
+
 // validateSpec 检查并规范化版本内容，返回给提交人看的错误。
 func validateSpec(kind string, sp *assetSpec) string {
 	sp.Title = strings.TrimSpace(sp.Title)
@@ -138,8 +141,8 @@ func validateSpec(kind string, sp *assetSpec) string {
 			return "说明必填"
 		}
 		sp.Icon = strings.TrimSpace(sp.Icon)
-		if !limitRunes(sp.Icon, 8) {
-			return "图标最多 8 个字符"
+		if !limitRunes(sp.Icon, 8) && !slices.Contains(longIconNames, sp.Icon) {
+			return "图标填一个 emoji 或图标名，最多 8 个字符"
 		}
 		sp.Launch = strings.TrimSpace(sp.Launch)
 		if sp.Launch != "" && sp.Launch != "new" && sp.Launch != "resume" {

@@ -70,7 +70,7 @@ test("状态点 need 黄、busy 蓝、done 灰，菜单支持重开与解绑", (
   const view = appsSection(createElement, { apps: [app(1)], loggedIn: true, statuses: { "app-1": "done" }, menuFor: "app-1", menuAnchor: { up: true, right: 8, bottom: 64 } }, actions);
   const text = JSON.stringify(view);
   assert.match(text, /本轮结束/);
-  assert.match(text, /#737373/);
+  assert.match(text, /currentColor 64%/);
   assert.match(text, /新开一个会话/);
   assert.match(text, /解除绑定/);
   assert.doesNotMatch(text, /成功/);

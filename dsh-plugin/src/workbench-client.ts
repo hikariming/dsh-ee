@@ -1,8 +1,9 @@
 // 业务工作台的前端：在官方右侧栏注册标签页类型，打开应用时按配置打开窗格。
 import { createElement, useEffect, useRef, useState } from "react";
 import { sendUnknownNotice } from "./app-launcher.js";
-import { currentSessionOf, sendToSession } from "./host-session.js";
+import { currentSessionOf, sendToSession, subService } from "./host-session.js";
 import { t } from "./i18n/index.js";
+import { onSessionIdle } from "./session-status.js";
 import type { CatalogApp } from "./skills.js";
 import { checklistKey, docWindow, fillPrompt, kbDocUrl, parseWorkbenchAddress, rowWriteOf, scopeText, workbenchAddress, workbenchScheme, type Board, type Citation, type KBaseItem, type WorkbenchAction, type WorkbenchPane } from "./workbench.js";
 import { openWorkbench } from "./workbench-open.js";
@@ -117,13 +118,15 @@ export function registerWorkbench(ctx: any, deps: WorkbenchDeps) {
     const sessionRef = useRef("");
     if (!sessionRef.current) sessionRef.current = onScreenSession(ctx);
 
-    const load = async (index: number) => {
-      setData((current) => ({ ...current, [index]: { status: "loading" } }));
+    // quiet：已有数据时先不变成「正在读取」，读失败也保留原来的
+    const load = async (index: number, quiet = false) => {
+      if (!quiet) setData((current) => ({ ...current, [index]: { status: "loading" } }));
       try {
         const result = unwrapRemote(await remote.workbenchData({ app: app.name, pane: pane.id, widget: index }));
         const state: WidgetState = result?.forbidden ? { status: "forbidden" } : result?.error ? { status: "error", error: String(result.error) } : { status: "ready", value: result?.value };
-        setData((current) => ({ ...current, [index]: state }));
+        setData((current) => (quiet && state.status !== "ready" && current[index] ? current : { ...current, [index]: state }));
       } catch (error) {
+        if (quiet) return;
         setData((current) => ({ ...current, [index]: { status: "error", error: error instanceof Error ? error.message : t("workbenchClient.networkError") } }));
       }
     };
@@ -160,8 +163,10 @@ export function registerWorkbench(ctx: any, deps: WorkbenchDeps) {
         .catch(() => setNotice(t("workbenchClient.checkNotSaved")));
     };
 
-    // 打开标签页或配置变化时取一次数；不做定时刷新，组件上有刷新按钮
+    // 打开标签页或配置变化时取一次数；AI 干完一轮活再取一次（它可能写了表）；不做定时刷新，组件上有刷新按钮
     useEffect(loadAll, [app.name, app.version, pane.id]);
+    useEffect(() => onSessionIdle(ctx.sessions?.list, subService(ctx, "uiSession", "sessionStatus"), () => onScreenSession(ctx),
+      () => (pane.widgets ?? []).forEach((widget, index) => { if (widget.source?.table) void load(index, true); })), [app.name, app.version, pane.id]);
     useEffect(() => { void loadDocBase(); }, [app.name]);
     // 看板与清单：标签页可见时每 3 秒读一次本机文件（AI 会更新它们），不可见时停止
     useEffect(() => {

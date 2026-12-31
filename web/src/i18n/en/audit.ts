@@ -41,6 +41,7 @@ export default {
       audit: "Audit",
       access_review: "Access reviews",
       scim: "SCIM",
+      workflow: "Workflows",
     },
     colTime: "Time",
     colActor: "Actor",
@@ -59,6 +60,13 @@ export default {
     exportJsonl: "Export JSONL",
     empty: "No matching records.",
     actions: {
+      workflow: {
+        create: "Created workflow", import: "Imported workflow", delete: "Deleted workflow", publish: "Published workflow", assist: "Edited workflow with AI", suspend: "Suspended or resumed workflow",
+        run: { create: "Ran workflow", cancel: "Stopped run" }, trigger: { save: "Saved trigger", delete: "Deleted trigger" }, secret: { save: "Saved workflow secret", delete: "Deleted workflow secret" },
+        key: { create: "Created API key", delete: "Deleted API key" }, share: { request: "Requested workflow sharing", resolve: "Reviewed workflow sharing", stop: "Stopped sharing workflow" },
+        site: { request: "Requested workflow page", resolve: "Reviewed workflow page", close: "Closed workflow page" }, transfer: { offer: "Offered workflow transfer", resolve: "Answered workflow transfer", cancel: "Canceled workflow transfer" },
+        collaborator: { add: "Added collaborator", remove: "Removed collaborator" }, node: { resolve: "Resolved interrupted step", respond: "Answered human step" }, tool: { run: "Ran workflow as a tool" }, policy: { save: "Changed workflow policy" }, admin: { view: "Viewed an employee's workflow" },
+      },
       auth: { login: "Signed in", login_failed: "Sign-in failed", password_change: "Changed password", mfa_enable: "Enabled multi-factor authentication", mfa_disable: "Disabled multi-factor authentication", mfa_reset: "Reset multi-factor authentication" },
       user: { create: "Created user", update: "Updated user", roles: "Assigned roles", quota: "Changed quota", create_bot: "Created bot", roles_mapping_dropped: "Skipped exclusive mapped roles" },
       role: { create: "Created role", update: "Updated role", delete: "Deleted role" },

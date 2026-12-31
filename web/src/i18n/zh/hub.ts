@@ -166,6 +166,8 @@ export default {
     sampleSql: "SELECT 客户 AS name, 年合同额 AS arr\nFROM customers\nWHERE 负责人 = :me_name\nORDER BY arr DESC",
   },
   appWeb: {
+    unavailable: "打不开这个应用",
+    unavailableHint: "需要用的话，请联系应用的负责人或管理员。",
     dataTab: "数据",
     back: "返回企业应用",
     manage: "管理",
@@ -253,7 +255,7 @@ export default {
     personaHint: "这个微应用扮演谁、按什么步骤工作、输出什么格式。",
     starters: "示例问题（每行一个，最多 6 个）",
     icon: "图标（可选）",
-    iconHint: "一个 emoji，留空用名字首字。",
+    iconHint: "图标名（factory、machine、invoice、ledger…）或一个 emoji，留空用名字首字。",
     launch: "打开方式",
     launchNew: "每次新会话",
     launchResume: "回到上次会话",

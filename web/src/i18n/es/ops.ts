@@ -200,6 +200,7 @@ export default {
           "title": "Xinghe Tech",
           "summary": "Empresa de software: conocimiento, sistemas y aplicaciones para empleados."
         },
+        factory: { title: "Henggong Precision", summary: "Fábrica de 10 personas: presupuestos, producción, calidad e inventario." },
         "novel": {
           "title": "Shanhai Studio",
           "summary": "Equipo de escritura: referencias, colaboración y revisión experta."

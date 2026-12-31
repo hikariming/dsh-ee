@@ -5990,8 +5990,8 @@ var Doc = class {
     const lines = content.split("\n").filter((x) => x);
     const minIndent = Math.min(...lines.map((x) => x.length - x.trimStart().length));
     const dedented = lines.map((x) => x.slice(minIndent)).map((x) => " ".repeat(this.indent * 2) + x);
-    for (const line of dedented) {
-      this.content.push(line);
+    for (const line2 of dedented) {
+      this.content.push(line2);
     }
   }
   compile() {
@@ -23600,26 +23600,123 @@ function registerEnterpriseStatus(ctx, org, EnterprisePanel, EnterpriseHeader) {
 // src/apps-client.ts
 var import_react = require("react");
 
+// src/app-icon.ts
+var appIcons = {
+  home: ["M3.5 11.5L12 4l8.5 7.5M5.5 9.75V20.5h13V9.75", "M10 14h4v6.5h-4Z"],
+  factory: ["M3.5 20.5V10l5 3.5V10l5 3.5v-10H18l2.5 17Z", "M7.25 15.5h3v3h-3Z"],
+  machine: ["M6 17V3.5h12.5v5.25H11V17M14.75 8.75v2.5M3.5 17h17v3.5h-17Z", "M12.5 13.25h4.5v3.75h-4.5Z"],
+  warehouse: ["M3.5 20.5V9L12 3.5 20.5 9v11.5M7.5 20.5v-8h9v8", "M10 16h4v4.5h-4Z"],
+  gauge: ["M5.6 18.9A9 9 0 1 1 18.4 18.9M12 12.5L15.75 8M12 3.5v2M3 12.5h2M19 12.5h2", "M10.25 10.75h3.5v3.5h-3.5Z"],
+  gear: ["M10.16 5.35L10.44 2.93L13.56 2.93L13.84 5.35L15.4 6L17.31 4.49L19.51 6.69L18 8.6L18.65 10.16L21.07 10.44L21.07 13.56L18.65 13.84L18 15.4L19.51 17.31L17.31 19.51L15.4 18L13.84 18.65L13.56 21.07L10.44 21.07L10.16 18.65L8.6 18L6.69 19.51L4.49 17.31L6 15.4L5.35 13.84L2.93 13.56L2.93 10.44L5.35 10.16L6 8.6L4.49 6.69L6.69 4.49L8.6 6Z", "M9.75 9.75h4.5v4.5h-4.5Z"],
+  caliper: ["M3.5 4.5h17v4.25H8.25L5.5 19.5h-2ZM11.5 4.5v1.75M14.5 4.5v1.75M17.5 4.5v1.75", "M10.5 10.25h7V13h-4l-3 6.5Z"],
+  forklift: ["M4.5 17h-1v-6.5h4V4H12l2.5 7v5.5M8.5 17.5h2.5M4.5 18.25a2 2 0 1 0 4 0a2 2 0 1 0 -4 0ZM11 18.25a2 2 0 1 0 4 0a2 2 0 1 0 -4 0ZM17.5 3.5v16.75h3.5", "M18.75 13h3v5h-3Z"],
+  gantt: ["M3.5 3.5v17h17M6.5 4h6.5v3h-6.5ZM14 14.5h6.5v3h-6.5Z", "M9.5 9h7.5v3.5h-7.5Z"],
+  milestone: ["M3 18h5.5M15.5 18H21M12 13V3.5l7 3-7 3", "M12 14.5l3.5 3.5-3.5 3.5L8.5 18Z"],
+  kanban: ["M3.5 3.5h4.5v17h-4.5ZM9.75 3.5h4.5v12h-4.5ZM16 3.5h4.5v6.5h-4.5Z", "M15.5 13h5.5v7.5h-5.5Z"],
+  timesheet: ["M8.5 3.5h7l5 5v7l-5 5h-7l-5 -5v-7ZM12 7v5l4 2.5", "M10.5 10.5h3v3h-3Z"],
+  workload: ["M4.75 7.25a3.25 3.25 0 1 0 6.5 0a3.25 3.25 0 1 0 -6.5 0ZM3 20.5v-3l2.5-3h5l2.5 3v3M16 20.5V13", "M18 7h3.25v14.25h-3.25Z"],
+  risk: ["M10.5 3.75h3L21 17.5l-1.5 3h-15L3 17.5ZM12 8.5v5", "M10.75 15.75h2.5v2.5h-2.5Z"],
+  dependency: ["M5 3.5h5l1.5 1.5v4l-1.5 1.5h-5l-1.5 -1.5v-4ZM7.5 10.5v6.25h4.75M10 14l2.75 2.75L10 19.5", "M14.75 13.25h6.25v7h-6.25Z"],
+  delivery: ["M12 3l8.25 4.4v9.2L12 21l-8.25-4.4V7.4ZM3.75 7.4L12 12l8.25-4.6M12 12v9", "M14.25 14l3.75-2.1v3.9l-3.75 2.1Z"],
+  ticket: ["M3.5 5.5h17V10a2 2 0 0 0 0 4v4.5h-17V14a2 2 0 0 0 0-4ZM7.5 9.5h4M7.5 14.5h4", "M13.5 10h4v4h-4Z"],
+  funds: ["M3 12a9 9 0 1 0 18 0a9 9 0 1 0 -18 0Z", "M9 9h6v6h-6Z"],
+  ledger: ["M6 3.5h12l2 2v13l-2 2h-12l-2 -2v-13ZM8 3.5v17M11.25 8h5.5M11.25 11.5h5.5", "M13.5 14.25h3.25v3.25h-3.25Z"],
+  invoice: ["M5 3.5h14v17l-2.33-2-2.34 2-2.33-2-2.33 2-2.34-2L5 20.5ZM8.5 7.5h7M8.5 11h2.5", "M12.5 10.75h3.5v3.5h-3.5Z"],
+  card: ["M5 5h14l2 2v10l-2 2h-14l-2 -2v-10ZM3 9.5h18M14 15h3.5", "M6 12.75h4.5v3.5h-4.5Z"],
+  budget: ["M10.5 4.6a8.5 8.5 0 1 0 8.9 8.9h-8.9Z", "M13.25 3a7.9 7.9 0 0 1 7.75 7.75h-7.75Z"],
+  returns: ["M3.5 20.5h17M3.5 16l5.5-6 4 3.5L17.5 8", "M16.25 3.75h4.5v4.5h-4.5Z"],
+  balance: ["M12 3.5v17M7.5 20.5h9M5 6.5h14M5.5 6.5L3 13.5h5ZM18.5 6.5l-2.5 7h5ZM3 13.5l1.25 2.5h2.5L8 13.5", "M15.5 13h6l-1.5 3.75h-3Z"],
+  approval: ["M11.5 20.5h-6L4 19V5l1.5-1.5H13L17.5 8v3M7.5 9h4.5M7.5 13h3.5", "M14 14h7v7h-7Z"],
+  audit: ["M3.5 10.5a7 7 0 1 0 14 0a7 7 0 1 0 -14 0ZM15.6 15.6l5 5M7.25 8.5h6.5", "M7.25 10.75h3.5v3.5h-3.5Z"],
+  contract: ["M6.5 3.5h11l2 2v13l-2 2h-11l-2 -2v-13ZM8 7.5h8M8 11h8M7.75 17c.8-2.4 1.8-2.4 2.2-.6.3 1.3 1.2 1.2 1.8-.2", "M13.5 14.5h3.5v3.5h-3.5Z"],
+  change: ["M10 7.5h10.5M17 4l3.5 3.5L17 11M20.5 16.5h-17M7 13l-3.5 3.5L7 20", "M3.5 5.5h4v4h-4Z"],
+  compliance: ["M12 3l7.5 2.5V12c0 4-3.25 6.75-7.5 9-4.25-2.25-7.5-5-7.5-9V5.5Z", "M9.75 9h4.5v4.5h-4.5Z"]
+};
+var emojiIcons = {
+  "🏠": "home",
+  "🏭": "factory",
+  "⚙": "gear",
+  "🛠": "gear",
+  "🔧": "machine",
+  "🔩": "machine",
+  "📏": "caliper",
+  "📐": "caliper",
+  "📦": "warehouse",
+  "🏬": "warehouse",
+  "🚚": "delivery",
+  "🚛": "delivery",
+  "📅": "gantt",
+  "🗓": "gantt",
+  "🎯": "milestone",
+  "🏁": "milestone",
+  "🗂": "kanban",
+  "📋": "kanban",
+  "✅": "approval",
+  "⏰": "timesheet",
+  "⏱": "timesheet",
+  "🕒": "timesheet",
+  "🧑‍🤝‍🧑": "workload",
+  "👥": "workload",
+  "🤝": "contract",
+  "⚠": "risk",
+  "🚨": "risk",
+  "🧭": "dependency",
+  "🧳": "ticket",
+  "🎫": "ticket",
+  "✈": "ticket",
+  "🏕": "milestone",
+  "💰": "funds",
+  "💵": "funds",
+  "📖": "ledger",
+  "📚": "ledger",
+  "📒": "ledger",
+  "🧾": "invoice",
+  "💳": "card",
+  "🥧": "budget",
+  "📈": "returns",
+  "📊": "returns",
+  "⚖": "balance",
+  "🔍": "audit",
+  "🔎": "audit",
+  "✒": "change",
+  "✏": "change",
+  "📝": "change",
+  "📄": "contract",
+  "📃": "contract",
+  "🛡": "compliance"
+};
+function appIconId(icon) {
+  const key = (icon ?? "").replace(/\uFE0F/g, "").trim();
+  return Object.hasOwn(appIcons, key) ? key : emojiIcons[key];
+}
+function appGlyph(h, icon, title, size = 20) {
+  const id = appIconId(icon);
+  if (!id) return icon?.trim() || Array.from(title.trim())[0]?.toUpperCase() || "?";
+  const [line2, seal] = appIcons[id];
+  return h(
+    "svg",
+    { viewBox: "0 0 24 24", width: size, height: size, fill: "none", "aria-hidden": true, "data-app-icon": id, style: { display: "block" } },
+    h("path", { d: line2, stroke: "currentColor", strokeWidth: 1.5, strokeLinecap: "square", strokeLinejoin: "miter" }),
+    h("path", { d: seal, fill: "var(--ee-a, #b04c06)" })
+  );
+}
+
 // src/apps-view.ts
 var buttonStyle = { border: 0, background: "transparent", color: "inherit", cursor: "pointer", padding: 0, textAlign: "left" };
-var tileHues = ["#4d6bfe", "#00a3bf", "#16a34a", "#f59e0b", "#db2777", "#8b5cf6", "#0ea5e9", "#ef4444"];
-function tileHue(name) {
-  let hash2 = 0;
-  for (const ch of name) hash2 = hash2 * 31 + ch.charCodeAt(0) >>> 0;
-  return tileHues[hash2 % tileHues.length];
-}
+var accent = "light-dark(#b04c06, #ee9550)";
+var accentText = "light-dark(#fff, #1a1c21)";
+var alert = "light-dark(#c4124a, #f2587a)";
+var line = "color-mix(in srgb, currentColor 11%, transparent)";
+var lineStrong = "color-mix(in srgb, currentColor 19%, transparent)";
+var quiet = "color-mix(in srgb, currentColor 64%, transparent)";
 function appTileIcon(createElement7, app, size = 40) {
-  const hue = tileHue(app.name);
   return createElement7("span", {
     "aria-hidden": true,
-    style: { width: size, height: size, flex: `0 0 ${size}px`, display: "inline-flex", alignItems: "center", justifyContent: "center", borderRadius: Math.round(size * 0.28), fontSize: Math.round(size * 0.5), background: `linear-gradient(135deg, color-mix(in srgb, ${hue} 20%, transparent), color-mix(in srgb, ${hue} 7%, transparent))`, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${hue} 18%, transparent)` }
-  }, app.icon || Array.from(app.title)[0] || "?");
+    style: { "--ee-a": accent, width: size, height: size, flex: `0 0 ${size}px`, display: "inline-flex", alignItems: "center", justifyContent: "center", borderRadius: 6, boxSizing: "border-box", border: `1px solid ${lineStrong}`, fontSize: Math.round(size * 0.45), fontWeight: 500 }
+  }, appGlyph(createElement7, app.icon, app.title, Math.round(size * 0.56)));
 }
 function appIcon(createElement7, app) {
-  return createElement7("span", {
-    "aria-hidden": true,
-    style: { width: 30, height: 30, flex: "0 0 30px", display: "inline-flex", alignItems: "center", justifyContent: "center", borderRadius: "50%", background: "color-mix(in srgb, currentColor 10%, transparent)", fontSize: 16 }
-  }, app.icon || Array.from(app.title)[0] || "?");
+  return appTileIcon(createElement7, app, 28);
 }
 function appTile(createElement7, app, onOpen) {
   return createElement7(
@@ -23638,7 +23735,7 @@ function starterItems(createElement7, app, actions, close) {
   const starters = (app.starters ?? []).filter(Boolean).slice(0, 6);
   if (!starters.length || !actions.startWith) return [];
   return [
-    createElement7("div", { key: "starters-title", style: { padding: "7px 7px 3px", fontSize: 11, opacity: 0.6, borderTop: "1px solid color-mix(in srgb, currentColor 12%, transparent)", marginTop: 4 } }, t("appsView.startersTitle")),
+    createElement7("div", { key: "starters-title", style: { padding: "7px 7px 3px", fontSize: 12, opacity: 0.6, borderTop: "1px solid color-mix(in srgb, currentColor 12%, transparent)", marginTop: 4 } }, t("appsView.startersTitle")),
     ...starters.map((starter, index) => createElement7("button", {
       key: `starter-${index}`,
       type: "button",
@@ -23655,7 +23752,7 @@ function disableItem(createElement7, app, actions, confirming, close) {
   if (app.delivery !== "optional" || !actions.disable) return null;
   return createElement7("button", {
     type: "button",
-    style: { ...buttonStyle, display: "block", width: "100%", padding: 7, color: confirming ? "#b91c1c" : "inherit" },
+    style: { ...buttonStyle, display: "block", width: "100%", padding: 7, color: confirming ? alert : "inherit" },
     onClick: () => {
       close();
       actions.disable(app, confirming);
@@ -23722,7 +23819,7 @@ function appMenu(createElement7, app, actions, confirming = false, open2 = false
 }
 function missingBadge(createElement7, app, actions) {
   if (!app.missing?.length) return null;
-  const style = { fontSize: 11, color: "#d97706", whiteSpace: "nowrap" };
+  const style = { fontSize: 12, color: accent, whiteSpace: "nowrap" };
   const title = t("appsView.missingList", { missing: app.missing.join(t("common.listSeparator")) });
   if (!actions.details || !app.detail_url) return createElement7("span", { title, style }, t("appsView.missing"));
   return createElement7("button", {
@@ -23737,7 +23834,7 @@ function missingBadge(createElement7, app, actions) {
     style: { ...buttonStyle, ...style, padding: 0, textDecoration: "underline" }
   }, t("appsView.missingApply"));
 }
-var statusViewOf = (status) => status === "need" ? { label: t("common.pendingDecision"), color: "#d97706" } : status === "busy" ? { label: t("common.working"), color: "#2563eb" } : status === "done" ? { label: t("common.turnEnded"), color: "#737373" } : void 0;
+var statusViewOf = (status) => status === "need" ? { label: t("common.pendingDecision"), color: accent } : status === "busy" ? { label: t("common.working"), color: quiet } : status === "done" ? { label: t("common.turnEnded"), color: quiet } : void 0;
 function appRow(createElement7, app, actions, status, confirming = false, menuOpen = false, anchor2) {
   const statusView = statusViewOf(status);
   return createElement7(
@@ -23751,21 +23848,21 @@ function appRow(createElement7, app, actions, status, confirming = false, menuOp
 }
 var matchesQuery = (app, query) => !query || `${app.title} ${app.description} ${app.name}`.toLowerCase().includes(query);
 var galleryCss = [
-  ".dshee-gcard{transition:border-color .15s,box-shadow .15s,transform .15s}",
-  ".dshee-gcard:hover{border-color:color-mix(in srgb,#4d6bfe 45%,transparent)!important;box-shadow:0 10px 24px -12px color-mix(in srgb,#4d6bfe 45%,transparent),0 2px 6px -2px color-mix(in srgb,currentColor 10%,transparent)!important;transform:translateY(-2px)}",
-  ".dshee-gcard:focus-visible{outline:2px solid #4d6bfe;outline-offset:2px}",
-  ".dshee-gsearch:focus{outline:none;border-color:#4d6bfe!important;box-shadow:0 0 0 3px color-mix(in srgb,#4d6bfe 18%,transparent)}",
-  "@keyframes dshee-pop{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}",
+  ".dshee-gcard{transition:border-color .15s,background .15s}",
+  ".dshee-gcard:hover{border-color:color-mix(in srgb,currentColor 38%,transparent)!important}",
+  `.dshee-gcard:focus-visible{outline:2px solid ${accent};outline-offset:2px}`,
+  `.dshee-gsearch:focus{outline:none;border-color:${accent}!important;box-shadow:0 0 0 3px color-mix(in srgb,${accent} 15%,transparent)}`,
+  "@keyframes dshee-pop{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}",
   "@keyframes dshee-fade{from{opacity:0}to{opacity:1}}"
 ].join("");
-var badgeStyle = (color) => ({ fontSize: 10.5, fontWeight: 600, padding: "1px 7px", borderRadius: 999, color, background: `color-mix(in srgb, ${color} 13%, transparent)`, whiteSpace: "nowrap" });
+var badgeStyle = (color = quiet) => ({ display: "inline-flex", alignItems: "center", height: 20, boxSizing: "border-box", fontSize: 12, lineHeight: 1, padding: "0 6px", borderRadius: 4, color, border: `1px solid ${lineStrong}`, whiteSpace: "nowrap" });
 function cardBadges(createElement7, app, status) {
   const statusView = statusViewOf(status);
   const todo = app.todo;
   return [
     statusView ? createElement7("span", { key: "status", style: badgeStyle(statusView.color) }, statusView.label) : null,
-    todo ? createElement7("span", { key: "todo", style: badgeStyle("#2563eb") }, t("appsView.todoBadge", { count: todo })) : null,
-    app.new ? createElement7("span", { key: "new", style: badgeStyle("#d97706") }, t("common.newBadge")) : null
+    todo ? createElement7("span", { key: "todo", style: badgeStyle(accent) }, t("appsView.todoBadge", { count: todo })) : null,
+    app.new ? createElement7("span", { key: "new", style: badgeStyle(accent) }, t("common.newBadge")) : null
   ].filter(Boolean);
 }
 function galleryCard(createElement7, app, state, actions) {
@@ -23790,7 +23887,7 @@ function galleryCard(createElement7, app, state, actions) {
           open2();
         }
       },
-      style: { position: "relative", display: "flex", flexDirection: "column", gap: 10, padding: 14, borderRadius: 14, border: "1px solid color-mix(in srgb, currentColor 11%, transparent)", background: "color-mix(in srgb, currentColor 1.5%, Canvas)", boxShadow: "0 1px 2px color-mix(in srgb, currentColor 5%, transparent)", cursor: "pointer", minWidth: 0, textAlign: "left" }
+      style: { position: "relative", display: "flex", flexDirection: "column", gap: 10, padding: 16, borderRadius: 8, border: `1px solid ${line}`, background: "transparent", cursor: "pointer", minWidth: 0, textAlign: "left" }
     },
     createElement7(
       "div",
@@ -23801,13 +23898,13 @@ function galleryCard(createElement7, app, state, actions) {
     createElement7(
       "div",
       { style: { minWidth: 0 } },
-      createElement7("div", { style: { fontSize: 14, fontWeight: 600, letterSpacing: "0.01em", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, app.title),
+      createElement7("div", { style: { fontSize: 14, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, app.title),
       createElement7("div", { style: { marginTop: 4, fontSize: 12, lineHeight: 1.55, opacity: 0.62, minHeight: 37, overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" } }, app.description || app.starters?.[0] || "")
     ),
     createElement7(
       "div",
       { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, marginTop: "auto" }, onClick: (event) => event?.stopPropagation?.() },
-      app.missing?.length ? missingBadge(createElement7, app, actions) : createElement7("button", { type: "button", onClick: open2, style: { ...buttonStyle, fontSize: 12, fontWeight: 600, color: "#4d6bfe" } }, t("appsView.openArrow")),
+      app.missing?.length ? missingBadge(createElement7, app, actions) : createElement7("button", { type: "button", onClick: open2, style: { ...buttonStyle, fontSize: 12, fontWeight: 600, color: accent } }, t("appsView.openArrow")),
       actions.toggleMenu ? appMenu(createElement7, app, actions, state.confirmDisable === app.name, state.menuFor === app.name, state.menuAnchor) : null
     )
   );
@@ -23818,20 +23915,20 @@ function availableCard(createElement7, app, actions) {
     {
       key: app.name,
       "data-dsh-ee-available": app.name,
-      style: { display: "flex", alignItems: "center", gap: 10, padding: 12, borderRadius: 12, border: "1px dashed color-mix(in srgb, currentColor 18%, transparent)", minWidth: 0 }
+      style: { display: "flex", alignItems: "center", gap: 10, padding: 12, borderRadius: 8, border: `1px dashed ${lineStrong}`, minWidth: 0 }
     },
     appTileIcon(createElement7, app, 34),
     createElement7(
       "span",
       { style: { flex: 1, minWidth: 0 } },
       createElement7("span", { style: { display: "block", fontSize: 13, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, app.title),
-      app.description ? createElement7("span", { style: { display: "block", fontSize: 11.5, opacity: 0.6, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, title: app.description }, app.description) : null
+      app.description ? createElement7("span", { style: { display: "block", fontSize: 12, opacity: 0.6, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, title: app.description }, app.description) : null
     ),
-    createElement7("button", { type: "button", onClick: () => actions.enable(app), style: { ...buttonStyle, border: "1px solid #4d6bfe", color: "#4d6bfe", borderRadius: 8, padding: "3px 10px", fontSize: 12, fontWeight: 600, flex: "0 0 auto" } }, t("appsView.enable"))
+    createElement7("button", { type: "button", onClick: () => actions.enable(app), style: { ...buttonStyle, border: `1px solid ${accent}`, color: accent, borderRadius: 6, padding: "4px 10px", fontSize: 12, fontWeight: 600, flex: "0 0 auto" } }, t("appsView.enable"))
   );
 }
-var capButton = (primary) => ({ ...buttonStyle, border: primary ? "1px solid #4d6bfe" : "1px solid color-mix(in srgb, currentColor 18%, transparent)", color: primary ? "#4d6bfe" : "inherit", borderRadius: 8, padding: "3px 10px", fontSize: 12, fontWeight: 600, flex: "0 0 auto" });
-var capCardStyle = { display: "flex", flexDirection: "column", gap: 10, padding: 14, borderRadius: 14, border: "1px solid color-mix(in srgb, currentColor 11%, transparent)", background: "color-mix(in srgb, currentColor 1.5%, Canvas)", boxShadow: "0 1px 2px color-mix(in srgb, currentColor 5%, transparent)", minWidth: 0 };
+var capButton = (primary) => ({ ...buttonStyle, border: `1px solid ${primary ? accent : lineStrong}`, background: primary ? accent : "transparent", color: primary ? accentText : "inherit", borderRadius: 6, padding: "4px 10px", fontSize: 12, fontWeight: 500, flex: "0 0 auto" });
+var capCardStyle = { display: "flex", flexDirection: "column", gap: 10, padding: 16, borderRadius: 8, border: `1px solid ${line}`, background: "transparent", minWidth: 0 };
 function capabilityCard(createElement7, key, ui, icon, badges, description, footer) {
   return createElement7(
     "div",
@@ -23845,26 +23942,26 @@ function capabilityCard(createElement7, key, ui, icon, badges, description, foot
     createElement7(
       "div",
       { style: { minWidth: 0 } },
-      createElement7("div", { style: { fontSize: 14, fontWeight: 600, letterSpacing: "0.01em", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, icon.title),
+      createElement7("div", { style: { fontSize: 14, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, icon.title),
       createElement7("div", { style: { marginTop: 4, fontSize: 12, lineHeight: 1.55, opacity: 0.62, minHeight: 37, overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" } }, description)
     ),
     createElement7("div", { style: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginTop: "auto" } }, ...footer.filter(Boolean))
   );
 }
 function capStatus(createElement7, enabled, delivery) {
-  return enabled ? createElement7("span", { key: "status", style: badgeStyle("#16a34a") }, delivery === "auto" ? t("appsView.statusAuto") : t("appsView.statusEnabled")) : createElement7("span", { key: "status", style: badgeStyle("#737373") }, t("appsView.statusOff"));
+  return enabled ? createElement7("span", { key: "status", style: badgeStyle() }, delivery === "auto" ? t("appsView.statusAuto") : t("appsView.statusEnabled")) : createElement7("span", { key: "status", style: badgeStyle() }, t("appsView.statusOff"));
 }
 function skillCard(createElement7, k, actions) {
-  const icon = { name: k.name, title: k.title, icon: k.kind === "prompt" ? "💬" : "🧩" };
+  const icon = { name: k.name, title: k.title, icon: k.kind === "prompt" ? "change" : "gear" };
   return capabilityCard(
     createElement7,
     k.name,
     "gallery-skill",
     icon,
-    [k.featured ? createElement7("span", { key: "featured", style: badgeStyle("#d97706") }, t("appsView.featured")) : null, capStatus(createElement7, k.enabled, k.delivery)],
+    [k.featured ? createElement7("span", { key: "featured", style: badgeStyle(accent) }, t("appsView.featured")) : null, capStatus(createElement7, k.enabled, k.delivery)],
     k.description,
     [
-      createElement7("code", { key: "name", style: { fontSize: 11, opacity: 0.6, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 } }, k.kind === "prompt" ? `/${k.name}` : k.name),
+      createElement7("code", { key: "name", style: { fontSize: 12, opacity: 0.6, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 } }, k.kind === "prompt" ? `/${k.name}` : k.name),
       createElement7("span", { key: "gap", style: { flex: 1 } }),
       k.delivery === "optional" && actions.toggleCapability ? createElement7("button", { key: "toggle", type: "button", style: capButton(!k.enabled), onClick: () => actions.toggleCapability("skills", k.name, !k.enabled, k.title) }, k.enabled ? t("appsView.disable") : t("appsView.enable")) : null,
       k.detail_url && actions.openUrl ? createElement7("button", { key: "preview", type: "button", style: capButton(false), onClick: () => actions.openUrl(k.detail_url) }, t("appsView.preview")) : null
@@ -23873,20 +23970,20 @@ function skillCard(createElement7, k, actions) {
 }
 function connectionCard(createElement7, c, actions) {
   const needsAuth = c.enabled && c.auth === "needs_auth";
-  const icon = { name: c.name, title: c.title, icon: "🔌" };
+  const icon = { name: c.name, title: c.title, icon: "dependency" };
   return capabilityCard(
     createElement7,
     c.name,
     "gallery-connection",
     icon,
     [
-      c.featured ? createElement7("span", { key: "featured", style: badgeStyle("#d97706") }, t("appsView.featured")) : null,
-      needsAuth ? createElement7("span", { key: "status", style: badgeStyle("#dc2626") }, t("appsView.statusNeedsAuth")) : capStatus(createElement7, c.enabled, c.delivery)
+      c.featured ? createElement7("span", { key: "featured", style: badgeStyle(accent) }, t("appsView.featured")) : null,
+      needsAuth ? createElement7("span", { key: "status", style: badgeStyle(alert) }, t("appsView.statusNeedsAuth")) : capStatus(createElement7, c.enabled, c.delivery)
     ],
     c.description,
     [
-      createElement7("span", { key: "tools", style: badgeStyle("#737373") }, t("appsView.toolsCount", { count: c.tools })),
-      createElement7("span", { key: "writes", style: badgeStyle(c.writes ? "#d97706" : "#737373") }, c.writes ? t("appsView.readWrite") : t("appsView.readOnly")),
+      createElement7("span", { key: "tools", style: badgeStyle() }, t("appsView.toolsCount", { count: c.tools })),
+      createElement7("span", { key: "writes", style: badgeStyle(c.writes ? accent : quiet) }, c.writes ? t("appsView.readWrite") : t("appsView.readOnly")),
       createElement7("span", { key: "gap", style: { flex: 1 } }),
       needsAuth && c.detail_url && actions.openUrl ? createElement7("button", { key: "auth", type: "button", style: capButton(true), onClick: () => actions.openUrl(c.detail_url) }, t("appsView.authorize")) : null,
       c.delivery === "optional" && actions.toggleCapability ? createElement7("button", { key: "toggle", type: "button", style: capButton(!c.enabled && !needsAuth), onClick: () => actions.toggleCapability("connections", c.name, !c.enabled, c.title) }, c.enabled ? t("appsView.disable") : t("appsView.enable")) : null,
@@ -23922,7 +24019,7 @@ function appsGallery(createElement7, state, actions, filtered) {
     const list = sortCaps(connections.filter((c) => matchesCap(c, query)));
     const pending = connections.filter((c) => c.enabled && c.auth === "needs_auth").length;
     body = [
-      pending ? createElement7("div", { key: "pending", role: "status", style: { fontSize: 12, color: "#d97706" } }, t("appsView.needsAuthHint", { count: pending })) : null,
+      pending ? createElement7("div", { key: "pending", role: "status", style: { fontSize: 12, color: accent } }, t("appsView.needsAuthHint", { count: pending })) : null,
       list.length ? createElement7("div", { key: "grid", style: grid }, ...list.map((c) => connectionCard(createElement7, c, actions))) : empty(query ? t("appsView.noMatches") : t("appsView.noConnections"))
     ];
   } else {
@@ -23946,12 +24043,12 @@ function appsGallery(createElement7, state, actions, filtered) {
       "aria-selected": k === tab,
       "data-dsh-ee-tab": k,
       onClick: () => actions.setTab?.(k),
-      style: { ...buttonStyle, padding: "9px 10px 8px", marginBottom: -1, fontSize: 13, fontWeight: k === tab ? 650 : 500, opacity: k === tab ? 1 : 0.62, borderBottom: `2px solid ${k === tab ? "#4d6bfe" : "transparent"}` }
-    }, tabLabel(k), createElement7("span", { style: { marginLeft: 5, fontSize: 11.5, opacity: 0.6 } }, String(tabCount2(k)))))
+      style: { ...buttonStyle, padding: "9px 10px 8px", marginBottom: -1, fontSize: 13, fontWeight: k === tab ? 650 : 500, opacity: k === tab ? 1 : 0.62, borderBottom: `2px solid ${k === tab ? accent : "transparent"}` }
+    }, tabLabel(k), createElement7("span", { style: { marginLeft: 5, fontSize: 12, opacity: 0.6 } }, String(tabCount2(k)))))
   ) : null;
   return createElement7(
     "div",
-    { "data-dsh-ee-ui": "apps-gallery", onClick: close, style: { position: "fixed", inset: 0, zIndex: 60, background: "rgba(10, 37, 64, 0.38)", backdropFilter: "blur(3px)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20, animation: "dshee-fade .15s ease-out" } },
+    { "data-dsh-ee-ui": "apps-gallery", onClick: close, style: { position: "fixed", inset: 0, zIndex: 60, background: "rgba(15, 17, 22, 0.42)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20, animation: "dshee-fade .15s ease-out" } },
     createElement7("style", null, galleryCss),
     createElement7(
       "div",
@@ -23960,7 +24057,7 @@ function appsGallery(createElement7, state, actions, filtered) {
         "aria-modal": "true",
         "aria-label": t("apps.enterpriseApps"),
         onClick: (event) => event?.stopPropagation?.(),
-        style: { width: "min(920px, calc(100vw - 32px))", maxHeight: "min(720px, calc(100vh - 40px))", display: "flex", flexDirection: "column", borderRadius: 18, border: "1px solid color-mix(in srgb, currentColor 12%, transparent)", background: "Canvas", color: "CanvasText", boxShadow: "0 30px 60px -12px rgba(50, 50, 93, 0.3), 0 18px 36px -18px rgba(0, 0, 0, 0.35)", fontSize: 13, overflow: "hidden", animation: "dshee-pop .2s ease-out" }
+        style: { width: "min(920px, calc(100vw - 32px))", maxHeight: "min(720px, calc(100vh - 40px))", display: "flex", flexDirection: "column", borderRadius: 10, border: "1px solid color-mix(in srgb, currentColor 12%, transparent)", background: "Canvas", color: "CanvasText", boxShadow: "0 24px 60px -16px rgba(0, 0, 0, 0.35)", fontSize: 13, overflow: "hidden", animation: "dshee-pop .2s ease-out" }
       },
       createElement7(
         "div",
@@ -23971,7 +24068,7 @@ function appsGallery(createElement7, state, actions, filtered) {
           createElement7("div", { style: { fontSize: 17, fontWeight: 650, letterSpacing: "-0.01em" } }, t("apps.enterpriseApps")),
           createElement7("div", { style: { fontSize: 12, opacity: 0.6, marginTop: 2 } }, subtitle)
         ),
-        createElement7("input", { "aria-label": t("appsView.searchAppsAria"), className: "dshee-gsearch", value: state.query ?? "", onChange: (event) => actions.search(event.target.value), placeholder: placeholder2, style: { flex: "1 1 220px", maxWidth: 300, boxSizing: "border-box", height: 34, padding: "0 12px", borderRadius: 9, border: "1px solid color-mix(in srgb, currentColor 16%, transparent)", background: "transparent", color: "inherit", fontSize: 13 } }),
+        createElement7("input", { "aria-label": t("appsView.searchAppsAria"), className: "dshee-gsearch", value: state.query ?? "", onChange: (event) => actions.search(event.target.value), placeholder: placeholder2, style: { flex: "1 1 220px", maxWidth: 300, boxSizing: "border-box", height: 34, padding: "0 12px", borderRadius: 6, border: "1px solid color-mix(in srgb, currentColor 16%, transparent)", background: "transparent", color: "inherit", fontSize: 13 } }),
         createElement7("button", { type: "button", "aria-label": t("common.close"), onClick: close, style: { ...buttonStyle, fontSize: 16, padding: "4px 8px", opacity: 0.6, borderRadius: 8 } }, "✕")
       ),
       tabBar,
@@ -23984,7 +24081,7 @@ function appsGallery(createElement7, state, actions, filtered) {
       actions.setSidebarHidden ? createElement7(
         "label",
         { style: { display: "flex", alignItems: "center", gap: 8, padding: "11px 22px", borderTop: "1px solid color-mix(in srgb, currentColor 9%, transparent)", fontSize: 12, opacity: 0.8, cursor: "pointer" } },
-        createElement7("input", { type: "checkbox", checked: !state.sidebarHidden, onChange: () => actions.setSidebarHidden(!state.sidebarHidden), style: { accentColor: "#4d6bfe" } }),
+        createElement7("input", { type: "checkbox", checked: !state.sidebarHidden, onChange: () => actions.setSidebarHidden(!state.sidebarHidden), style: { accentColor: accent } }),
         t("appsView.showInSidebar")
       ) : null
     )
@@ -24024,7 +24121,7 @@ function appsSection(createElement7, state, actions) {
       type: "button",
       onClick: () => actions.setSidebarHidden(true),
       title: t("appsView.hideSidebar"),
-      style: { ...buttonStyle, fontSize: 11.5, opacity: 0.5, padding: "2px 4px" }
+      style: { ...buttonStyle, fontSize: 12, opacity: 0.5, padding: "2px 4px" }
     }, t("common.hide")) : null
   );
   return createElement7(
@@ -24036,7 +24133,7 @@ function appsSection(createElement7, state, actions) {
       createElement7(
         "button",
         { key: "all", type: "button", onClick: () => actions.toggleGallery?.(), style: { ...buttonStyle, display: "flex", alignItems: "center", gap: 6, marginTop: 6, padding: "4px 0", opacity: 0.72, fontSize: 12.5 } },
-        createElement7("span", { "aria-hidden": true, style: { width: 30, textAlign: "center", fontSize: 14 } }, "⊞"),
+        createElement7("span", { "aria-hidden": true, style: { width: 30, textAlign: "center", fontSize: 14 } }, "+"),
         more > 0 ? t("common.viewMoreCount", { n: state.apps.length }) : t("appsView.allApps")
       ),
       (state.available ?? []).length && actions.enable ? createElement7("button", { key: "available", type: "button", onClick: () => actions.toggleGallery?.(), style: { ...buttonStyle, display: "block", marginTop: 4, fontSize: 12, opacity: 0.65 } }, t("appsView.availablePlus", { count: state.available.length })) : null,
@@ -24067,7 +24164,7 @@ function inProgressView(createElement7, items, onOpen) {
     createElement7("h2", { style: { margin: "0 0 7px", fontSize: 13 } }, t("common.inProgress")),
     createElement7("div", { style: { display: "grid", gap: 2 } }, ...items.map((item) => {
       const label = item.status === "need" ? t("common.pendingDecision") : t("common.working");
-      const color = item.status === "need" ? "#d97706" : "#2563eb";
+      const color = item.status === "need" ? accent : quiet;
       return createElement7(
         "button",
         {
@@ -24080,7 +24177,7 @@ function inProgressView(createElement7, items, onOpen) {
         createElement7("span", { "aria-label": label, style: { width: 8, height: 8, flex: "0 0 8px", borderRadius: "50%", background: color } }),
         appIcon(createElement7, item.app),
         createElement7("span", { style: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, item.app.title),
-        createElement7("span", { style: { fontSize: 11, color } }, label)
+        createElement7("span", { style: { fontSize: 12, color } }, label)
       );
     }))
   );
@@ -24097,7 +24194,7 @@ function heroStrip(createElement7, apps, place, onOpen, onMore, notice = "") {
   const shown = fits ? apps : apps.slice(0, slots - 1);
   const todos = apps.reduce((n, a) => n + (a.todo ?? 0), 0);
   const tile = { display: "flex", alignItems: "center", gap: 10, minWidth: 0, padding: "10px 12px", borderRadius: 12, border: "1px solid color-mix(in srgb, currentColor 10%, transparent)", background: "color-mix(in srgb, currentColor 1.5%, transparent)", boxShadow: "0 1px 2px color-mix(in srgb, currentColor 5%, transparent)", color: "inherit", cursor: "pointer", textAlign: "left", font: "inherit" };
-  const card3 = (app) => createElement7(
+  const card2 = (app) => createElement7(
     "button",
     {
       key: app.name,
@@ -24116,9 +24213,9 @@ function heroStrip(createElement7, apps, place, onOpen, onMore, notice = "") {
         "span",
         { style: { display: "flex", alignItems: "center", gap: 5, fontSize: 13, fontWeight: 600 } },
         createElement7("span", { style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, app.title),
-        app.todo ? createElement7("span", { style: badgeStyle("#2563eb") }, String(app.todo)) : app.new ? createElement7("span", { style: badgeStyle("#d97706") }, t("common.newBadge")) : null
+        app.todo ? createElement7("span", { style: badgeStyle(accent) }, String(app.todo)) : app.new ? createElement7("span", { style: badgeStyle(accent) }, t("common.newBadge")) : null
       ),
-      createElement7("span", { style: { display: "block", marginTop: 2, fontSize: 11.5, opacity: 0.58, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, app.description || app.starters?.[0] || "")
+      createElement7("span", { style: { display: "block", marginTop: 2, fontSize: 12, opacity: 0.58, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, app.description || app.starters?.[0] || "")
     )
   );
   const more = fits ? null : createElement7(
@@ -24131,7 +24228,7 @@ function heroStrip(createElement7, apps, place, onOpen, onMore, notice = "") {
       "data-dsh-ee-ui": "hero-more",
       style: { ...tile, justifyContent: "center", borderStyle: "dashed", background: "transparent", boxShadow: "none" }
     },
-    createElement7("span", { "aria-hidden": true, style: { fontSize: 16, color: "#4d6bfe" } }, "⊞"),
+    createElement7("span", { "aria-hidden": true, style: { fontSize: 16, color: accent } }, "+"),
     createElement7("span", { style: { fontSize: 13, fontWeight: 600 } }, t("common.viewMoreCount", { n: apps.length }))
   );
   return createElement7(
@@ -24147,10 +24244,10 @@ function heroStrip(createElement7, apps, place, onOpen, onMore, notice = "") {
       "div",
       { style: { display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8, margin: "0 2px 8px", fontSize: 12 } },
       createElement7("span", { style: { fontWeight: 600, opacity: 0.7 } }, t("apps.enterpriseApps")),
-      todos ? createElement7("span", { style: { color: "#2563eb" } }, t("appsView.todosNeed", { count: todos })) : createElement7("span", { style: { opacity: 0.5 } }, t("appsView.startHint"))
+      todos ? createElement7("span", { style: { color: accent } }, t("appsView.todosNeed", { count: todos })) : createElement7("span", { style: { opacity: 0.5 } }, t("appsView.startHint"))
     ),
-    createElement7("div", { style: { display: "grid", gridTemplateColumns: `repeat(${slots}, minmax(0, 1fr))`, gap: STRIP_GAP } }, ...shown.map(card3), more),
-    notice ? createElement7("p", { role: "status", style: { margin: "8px 2px 0", fontSize: 11.5, lineHeight: 1.5, overflowWrap: "anywhere" } }, notice) : null
+    createElement7("div", { style: { display: "grid", gridTemplateColumns: `repeat(${slots}, minmax(0, 1fr))`, gap: STRIP_GAP } }, ...shown.map(card2), more),
+    notice ? createElement7("p", { role: "status", style: { margin: "8px 2px 0", fontSize: 12, lineHeight: 1.5, overflowWrap: "anywhere" } }, notice) : null
   );
 }
 
@@ -24325,6 +24422,23 @@ function createSessionSnapshotAdapter() {
       }
     }
     return { ...snapshot, byId, subagentsByParent };
+  };
+}
+function onSessionIdle(sessions, statuses, sessionNow, done) {
+  const adapt = createSessionSnapshotAdapter();
+  let id = "";
+  let running = false;
+  const check2 = () => {
+    const now = sessionNow();
+    const busy = !!now && adapt(sessions?.getSnapshot?.(), statuses)?.byId?.[now]?.running === true;
+    if (now === id && running && !busy) done();
+    id = now;
+    running = busy;
+  };
+  check2();
+  const off = [sessions?.subscribe?.(check2), statuses?.subscribe?.(check2)];
+  return () => {
+    for (const fn of off) if (typeof fn === "function") fn();
   };
 }
 function childSessionIdsOf(snapshot, sid) {
@@ -24927,8 +25041,8 @@ function tableRows(result, rows) {
 var maxBoardBytes = 32 << 10;
 function parseDocLines(text) {
   const out = [];
-  for (const line of String(text ?? "").split("\n")) {
-    const match = /^(\d+)\| ?(.*)$/.exec(line);
+  for (const line2 of String(text ?? "").split("\n")) {
+    const match = /^(\d+)\| ?(.*)$/.exec(line2);
     if (match) out.push({ n: Number(match[1]), text: match[2] });
   }
   return out;
@@ -25020,8 +25134,8 @@ async function openWorkbench(ctx, app, sessionId, force = false) {
 var tableSep = /^\|(\s*:?-{3,}:?\s*\|)+\s*$/;
 var listItem = /^(\s*)([-*+]|\d{1,3}[.)])\s+(.*)$/;
 var headingRe = /^(#{1,6})\s+(.*?)\s*#*\s*$/;
-function splitRow(line) {
-  let s = line.trim();
+function splitRow(line2) {
+  let s = line2.trim();
   if (s.startsWith("|")) s = s.slice(1);
   if (s.endsWith("|") && !s.endsWith("\\|")) s = s.slice(0, -1);
   const cells = [];
@@ -25043,14 +25157,14 @@ function parseBlocks(lines) {
   let i = 0;
   const isTableStart = (k) => k + 1 < lines.length && lines[k].text.trim().startsWith("|") && tableSep.test(lines[k + 1].text.trim());
   while (i < lines.length) {
-    const line = lines[i];
-    const t2 = line.text;
+    const line2 = lines[i];
+    const t2 = line2.text;
     if (t2.trim() === "") {
       i++;
       continue;
     }
     if (t2.trim().startsWith("```")) {
-      const code = [line];
+      const code = [line2];
       i++;
       while (i < lines.length) {
         code.push(lines[i]);
@@ -25061,7 +25175,7 @@ function parseBlocks(lines) {
     }
     const hm = headingRe.exec(t2);
     if (hm) {
-      out.push({ kind: "heading", level: hm[1].length, text: hm[2], line });
+      out.push({ kind: "heading", level: hm[1].length, text: hm[2], line: line2 });
       i++;
       continue;
     }
@@ -25073,7 +25187,7 @@ function parseBlocks(lines) {
         rows.push({ cells: splitRow(lines[i].text), line: lines[i] });
         i++;
       }
-      out.push({ kind: "table", head, headLine: line, rows });
+      out.push({ kind: "table", head, headLine: line2, rows });
       continue;
     }
     if (t2.trim().startsWith("|")) {
@@ -25117,7 +25231,7 @@ function parseBlocks(lines) {
       i++;
     }
     if (para.length === 0) {
-      para.push(line);
+      para.push(line2);
       i++;
     }
     out.push({ kind: "para", lines: para });
@@ -25237,7 +25351,7 @@ function computeMarks(blocks, hl) {
   return out;
 }
 var docCss = [
-  ".kbr{--kbr-accent:var(--ee-accent,#4d6bfe);--kbr-muted:var(--ee-muted,color-mix(in srgb,currentColor 60%,transparent));--kbr-border:var(--ee-border,color-mix(in srgb,currentColor 10%,transparent));--kbr-soft:var(--ee-soft,color-mix(in srgb,currentColor 4%,transparent));",
+  ".kbr{--kbr-accent:var(--ee-a,var(--ee-accent,#b04c06));--kbr-muted:var(--ee-muted,color-mix(in srgb,currentColor 60%,transparent));--kbr-border:var(--ee-border,color-mix(in srgb,currentColor 10%,transparent));--kbr-soft:var(--ee-soft,color-mix(in srgb,currentColor 4%,transparent));",
   "font-size:14px;line-height:1.75;padding-left:2.6em;position:relative;overflow-wrap:anywhere}",
   ".kbr-ln{position:relative;scroll-margin-top:96px}",
   ".kbr-ln::before{content:attr(data-line);position:absolute;left:-2.9em;width:2.3em;text-align:right;font:11px/inherit ui-monospace,SFMono-Regular,Menlo,monospace;color:var(--kbr-muted);opacity:0;transition:opacity .12s;pointer-events:none;user-select:none}",
@@ -25457,65 +25571,80 @@ function actionLabel(handlers, action) {
 function actionButton(h, handlers, key, action, onClick) {
   const write = rowWriteOf(action);
   const armed = write === "delete" && !!handlers.armed?.(key);
-  return button2(h, armed ? t("workbenchView.confirmDelete") : actionLabel(handlers, action), onClick, handlers.sending.has(key), key, armed ? "armed" : write === "delete" ? "danger" : "default");
+  return button2(h, armed ? t("workbenchView.confirmDelete") : actionLabel(handlers, action), onClick, handlers.sending.has(key), key, armed ? "armed" : write === "delete" ? "danger" : "link");
 }
+var mono = "ui-monospace, 'SF Mono', SFMono-Regular, Menlo, Consolas, monospace";
 var muted = { color: "var(--ee-muted)", fontSize: 12 };
-var card = {
-  border: "1px solid var(--ee-border)",
-  borderRadius: 12,
-  padding: "14px 16px",
-  background: "var(--ee-card-bg, color-mix(in srgb, currentColor 2.5%, transparent))",
-  boxShadow: "0 1px 1px color-mix(in srgb, currentColor 4%, transparent), 0 2px 6px -2px color-mix(in srgb, currentColor 8%, transparent)",
-  boxSizing: "border-box",
-  minWidth: 0,
-  height: "100%"
-};
-var buttonStyle2 = { border: "1px solid var(--ee-border-strong)", borderRadius: 8, background: "var(--ee-card-bg, transparent)", color: "inherit", cursor: "pointer", padding: "5px 11px", fontSize: 12, fontWeight: 500, lineHeight: 1.4, whiteSpace: "nowrap" };
-var primaryButton = { ...buttonStyle2, border: "1px solid var(--ee-accent)", background: "var(--ee-accent)", color: "#fff", padding: "7px 16px", fontSize: 13 };
-var warn = "#b45309";
-var seriesColors = ["#4d6bfe", "#00a3bf", "#f59e0b", "#db2777"];
+var section2 = { borderTop: "1px solid var(--ee-border-strong)", paddingTop: 12, boxSizing: "border-box", minWidth: 0, height: "100%" };
+var buttonStyle2 = { display: "inline-flex", alignItems: "center", gap: 6, border: "1px solid var(--ee-border-strong)", borderRadius: 6, background: "transparent", color: "inherit", cursor: "pointer", padding: "0 10px", height: 28, fontSize: 12, fontWeight: 500, lineHeight: 1, whiteSpace: "nowrap", fontFamily: "inherit" };
+var primaryButton = { ...buttonStyle2, border: "1px solid var(--ee-a)", background: "var(--ee-a)", color: "var(--ee-a-fg)", height: 34, padding: "0 16px", fontSize: 13 };
+var seriesColors = ["var(--ee-a)", "#4a78d8", "#1f9684", "#9a6bb8"];
 var widgetNames = () => ({ metric: t("workbenchView.widgetMetric"), table: t("workbenchView.widgetTable"), chart: t("workbenchView.widgetChart"), checklist: t("workbenchView.widgetChecklist"), form: t("workbenchView.widgetForm"), actions: t("workbenchView.widgetActions"), markdown: t("workbenchView.widgetMarkdown"), heading: "", board: t("workbenchView.widgetBoard"), kb_scope: t("workbenchView.widgetKbScope") });
-var toneColors = { good: "#16a34a", warn: "#d97706", bad: "#dc2626", neutral: "currentColor" };
+var isNumeric = (format) => format === "money" || format === "number" || format === "compact" || format === "percent";
+var colorProp = (name, initial) => `@property ${name}{syntax:"<color>";inherits:true;initial-value:${initial}}`;
 var panelCss = [
-  "@keyframes dshee-in{from{opacity:.2;transform:translateY(3px)}to{opacity:1;transform:none}}",
+  colorProp("--ee-a", "#b04c06"),
+  colorProp("--ee-a-fg", "#fff"),
+  colorProp("--ee-alert", "#c4124a"),
+  colorProp("--ee-muted", "#565b66"),
+  colorProp("--ee-border", "#e8e9eb"),
+  colorProp("--ee-border-strong", "#d3d5d9"),
+  colorProp("--ee-soft", "#f7f8f8"),
+  "@keyframes dshee-in{from{opacity:.2}to{opacity:1}}",
   "@keyframes dshee-pulse{0%,100%{opacity:.45}50%{opacity:.9}}",
-  ".dshee-root{container-type:inline-size;--ee-accent:#4d6bfe;--ee-border:color-mix(in srgb,currentColor 10%,transparent);--ee-border-strong:color-mix(in srgb,currentColor 18%,transparent);--ee-soft:color-mix(in srgb,currentColor 4%,transparent);--ee-muted:color-mix(in srgb,currentColor 60%,transparent)}",
-  ".dshee-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:12px;align-items:stretch}",
+  // 亮暗跟宿主的 color-scheme 走（DSH 和网页都会设）
+  ".dshee-root{container-type:inline-size;--ee-a:var(--ee-accent,light-dark(#b04c06,#ee9550));--ee-a-fg:var(--ee-accent-fg,light-dark(#fff,#1a1c21));--ee-alert:light-dark(#c4124a,#f2587a);--ee-muted:light-dark(#565b66,#a3a8b3);--ee-border:light-dark(rgba(15,23,42,.08),rgba(255,255,255,.08));--ee-border-strong:light-dark(rgba(15,23,42,.17),rgba(255,255,255,.17));--ee-soft:light-dark(rgba(15,23,42,.03),rgba(255,255,255,.045))}",
+  ".dshee-grid{display:grid;grid-template-columns:repeat(12,minmax(0,1fr));gap:28px 20px;align-items:stretch}",
   ".dshee-grid>.dshee-w{grid-column:span 12;min-width:0}",
   ".dshee-grid>.dshee-w-metric{grid-column:span 6}",
-  "@container (min-width:600px){.dshee-grid>.dshee-w-quarter{grid-column:span 3}.dshee-grid>.dshee-w-third{grid-column:span 4}.dshee-grid>.dshee-w-half{grid-column:span 6}.dshee-grid>.dshee-w-wide{grid-column:span 8}.dshee-grid>.dshee-w-full{grid-column:span 12}.dshee-grid{gap:16px}}",
-  ".dshee-btn{transition:background .15s,border-color .15s,box-shadow .15s,transform .05s}.dshee-btn:hover:not(:disabled){border-color:var(--ee-accent);color:var(--ee-accent)}.dshee-btn:active:not(:disabled){transform:translateY(1px)}",
-  ".dshee-primary:hover:not(:disabled){filter:brightness(1.08);color:#fff!important;box-shadow:0 4px 12px -4px color-mix(in srgb,var(--ee-accent) 60%,transparent)}",
-  ".dshee-danger{color:#dc2626!important}.dshee-danger:hover:not(:disabled){border-color:#dc2626!important}.dshee-armed{background:#dc2626!important;border-color:#dc2626!important;color:#fff!important}",
-  ".dshee-tile{transition:border-color .15s,box-shadow .15s,transform .15s}.dshee-tile:hover{border-color:color-mix(in srgb,var(--ee-accent) 55%,transparent);box-shadow:0 6px 16px -8px color-mix(in srgb,var(--ee-accent) 45%,transparent);transform:translateY(-1px)}",
+  "@container (min-width:600px){.dshee-grid>.dshee-w-quarter{grid-column:span 3}.dshee-grid>.dshee-w-third{grid-column:span 4}.dshee-grid>.dshee-w-half{grid-column:span 6}.dshee-grid>.dshee-w-wide{grid-column:span 8}.dshee-grid>.dshee-w-full{grid-column:span 12}.dshee-grid{gap:32px}}",
+  "@container (max-width:680px){.dshee-td,th.dshee-th{padding-left:7px!important;padding-right:7px!important}}",
+  "@container (min-width:900px){.dshee-grid{gap:36px 40px}}",
+  ".dshee-btn{transition:background .15s,border-color .15s}.dshee-btn:hover:not(:disabled){background:var(--ee-soft)!important;border-color:var(--ee-muted)}",
+  ".dshee-btn:focus-visible,.dshee-link:focus-visible{outline:2px solid var(--ee-a);outline-offset:2px}",
+  ".dshee-primary:hover:not(:disabled){background:color-mix(in srgb,var(--ee-a) 88%,currentColor)!important;border-color:transparent}",
+  ".dshee-link{color:var(--ee-a)!important}.dshee-link:hover:not(:disabled){text-decoration:underline;text-underline-offset:3px}",
+  ".dshee-danger{color:var(--ee-alert)!important}.dshee-armed{background:var(--ee-alert)!important;border-color:var(--ee-alert)!important;color:var(--ee-a-fg)!important}",
   ".dshee-row{transition:background .12s}.dshee-row:hover{background:var(--ee-soft)}",
-  ".dshee-input{transition:border-color .15s,box-shadow .15s}.dshee-input:focus{outline:none;border-color:var(--ee-accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--ee-accent) 18%,transparent)}",
-  ".dshee-card{transition:box-shadow .2s}"
+  "tbody>tr:last-child>.dshee-td{border-bottom:0!important}",
+  ".dshee-input{transition:border-color .15s,box-shadow .15s}.dshee-input:focus{outline:none;border-color:var(--ee-a)!important;box-shadow:0 0 0 3px color-mix(in srgb,var(--ee-a) 15%,transparent)}",
+  ".dshee-refresh{opacity:0;transition:opacity .15s}.dshee-sec:hover .dshee-refresh,.dshee-refresh:focus-visible{opacity:1}@media (hover:none){.dshee-refresh{opacity:.7}}",
+  ".dshee-bar{transition:opacity .15s}.dshee-plot:hover .dshee-bar{opacity:.45}.dshee-plot .dshee-slot:hover .dshee-bar{opacity:1}",
+  "@media (prefers-reduced-motion:reduce){.dshee-root *{animation:none!important;transition:none!important}}"
 ].join("");
 function button2(h, label, onClick, disabled = false, key, variant = "default") {
-  const style = variant === "primary" ? primaryButton : buttonStyle2;
-  const className = `dshee-btn${variant === "primary" ? " dshee-primary" : variant === "danger" ? " dshee-danger" : variant === "armed" ? " dshee-armed" : ""}`;
-  return h("button", { key, type: "button", onClick, disabled, className, style: { ...style, opacity: disabled ? 0.5 : 1, cursor: disabled ? "default" : "pointer" } }, label);
+  const plain = variant === "link" || variant === "danger";
+  const style = variant === "primary" ? primaryButton : plain ? { ...buttonStyle2, border: "1px solid transparent", padding: 0 } : buttonStyle2;
+  const extra = { default: "", primary: " dshee-primary", danger: " dshee-link dshee-danger", armed: " dshee-armed", link: " dshee-link" }[variant];
+  return h("button", { key, type: "button", onClick, disabled, className: `${plain ? "" : "dshee-btn"}${extra}`.trim(), style: { ...style, opacity: disabled ? 0.5 : 1, cursor: disabled ? "default" : "pointer" } }, label);
+}
+function glyph(h, name, size = 14, style = {}) {
+  const d = { refresh: "M20 11a8 8 0 1 0-2.3 6.2M20 4.5V11h-6.5", chevron: "M9 6l6 6-6 6", arrow: "M5 12h14M13 6l6 6-6 6" }[name];
+  return h("svg", { viewBox: "0 0 24 24", width: size, height: size, fill: "none", stroke: "currentColor", strokeWidth: 1.75, "aria-hidden": true, style: { display: "block", flex: "0 0 auto", ...style } }, h("path", { d }));
+}
+function refreshButton(h, refresh) {
+  return h("button", { type: "button", onClick: refresh, "aria-label": t("common.refresh"), title: t("common.refresh"), className: "dshee-refresh", style: { border: 0, background: "transparent", padding: 3, color: "var(--ee-muted)", cursor: "pointer" } }, glyph(h, "refresh", 13));
 }
 function header(h, widget, refresh, aside) {
   return h(
     "div",
-    { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 10, minHeight: 20 } },
-    h("strong", { style: { fontSize: 13, fontWeight: 600, letterSpacing: "0.01em", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, widget.title || widgetNames()[widget.type]),
+    { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, marginBottom: 12, minHeight: 20 } },
+    h("strong", { style: { fontSize: 13, fontWeight: 600, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, widget.title || widgetNames()[widget.type]),
     h(
       "span",
       { style: { display: "flex", alignItems: "center", gap: 6, flex: "0 0 auto" } },
-      aside ?? null,
-      refresh ? h("button", { type: "button", onClick: refresh, "aria-label": t("common.refresh"), title: t("common.refresh"), className: "dshee-btn", style: { ...buttonStyle2, border: 0, background: "transparent", padding: "0 4px", fontSize: 13, color: "var(--ee-muted)" } }, "↻") : null
+      refresh ? refreshButton(h, refresh) : null,
+      aside ?? null
     )
   );
 }
+var chip = { display: "inline-flex", alignItems: "center", gap: 5, padding: "0 7px", height: 20, borderRadius: 4, border: "1px solid var(--ee-border-strong)", fontSize: 12, lineHeight: 1, whiteSpace: "nowrap", boxSizing: "border-box" };
 function statusPill(h, value, text) {
-  const color = toneColors[statusTone(value)];
+  const tone = statusTone(value);
   return h(
     "span",
-    { "data-status": statusTone(value), style: { display: "inline-flex", alignItems: "center", gap: 5, padding: "1px 8px", borderRadius: 999, fontSize: 11.5, fontWeight: 500, lineHeight: "18px", color, background: `color-mix(in srgb, ${color} 12%, transparent)`, whiteSpace: "nowrap" } },
-    h("span", { "aria-hidden": true, style: { width: 6, height: 6, borderRadius: "50%", background: color, opacity: 0.85 } }),
+    { "data-status": tone, style: { ...chip, color: tone === "bad" ? "var(--ee-alert)" : tone === "warn" ? "var(--ee-a)" : "var(--ee-muted)" } },
+    tone === "bad" ? h("span", { "aria-hidden": true, style: { width: 6, height: 6, borderRadius: "50%", background: "var(--ee-alert)" } }) : null,
     text
   );
 }
@@ -25524,11 +25653,11 @@ function cell(h, value, format) {
   return format === "status" && text !== "—" ? statusPill(h, value, text) : text;
 }
 function skeleton(h, shape = "rows") {
-  const bar = (key, width, height = 10) => h("div", { key, style: { width, height, borderRadius: 4, background: "color-mix(in srgb, currentColor 12%, transparent)", animation: "dshee-pulse 1.4s ease-in-out infinite" } });
-  const bars = shape === "metric" ? [bar(0, "45%", 22), bar(1, "30%", 8)] : shape === "chart" ? [bar(0, "100%", 90)] : [bar(0, "90%"), bar(1, "75%"), bar(2, "82%")];
+  const bar = (key, width, height = 10) => h("div", { key, style: { width, height, borderRadius: 3, background: "color-mix(in srgb, currentColor 9%, transparent)", animation: "dshee-pulse 1.4s ease-in-out infinite" } });
+  const bars = shape === "metric" ? [bar(0, "55%", 26)] : shape === "chart" ? [bar(0, "100%", 150)] : [bar(0, "90%"), bar(1, "75%"), bar(2, "82%")];
   return h(
     "div",
-    { "data-state": "loading", "aria-busy": "true", style: { display: "grid", gap: 7, padding: "2px 0" } },
+    { "data-state": "loading", "aria-busy": "true", style: { display: "grid", gap: 9, padding: "4px 0" } },
     ...bars,
     h("span", { style: { position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)" } }, t("common.loading"))
   );
@@ -25536,7 +25665,7 @@ function skeleton(h, shape = "rows") {
 function stateNote(h, state) {
   if (!state || state.status === "loading") return skeleton(h);
   if (state.status === "forbidden") return h("div", { "data-state": "forbidden", style: muted }, t("workbenchView.forbidden"));
-  if (state.status === "error") return h("div", { "data-state": "error", style: { ...muted, color: warn, opacity: 1, overflowWrap: "anywhere" } }, t("workbenchView.fetchFailed", { error: state.error }));
+  if (state.status === "error") return h("div", { "data-state": "error", style: { ...muted, color: "var(--ee-alert, #c4124a)", overflowWrap: "anywhere" } }, t("workbenchView.fetchFailed", { error: state.error }));
   return null;
 }
 function stateView(h, index, widget, state, handlers, shape = "rows") {
@@ -25546,16 +25675,16 @@ function stateView(h, index, widget, state, handlers, shape = "rows") {
     const href = connection ? handlers.requestHref?.(connection) : void 0;
     return h(
       "div",
-      { "data-state": "forbidden", style: { fontSize: 12, display: "grid", gap: 4 } },
-      h("span", { style: { opacity: 0.8 } }, t("workbenchView.forbiddenDetail", { connection: connection || t("workbenchView.thisDataSource"), tool: widget.source?.tool ?? "" })),
-      href ? h("a", { href, target: "_blank", rel: "noopener noreferrer", style: { color: "inherit", textDecoration: "underline", width: "fit-content" } }, t("workbenchView.requestAccess")) : h("span", { style: muted }, t("workbenchView.contactAdmin"))
+      { "data-state": "forbidden", style: { ...muted, lineHeight: 1.6, display: "grid", gap: 4 } },
+      h("span", null, t("workbenchView.forbiddenDetail", { connection: connection || t("workbenchView.thisDataSource"), tool: widget.source?.tool ?? "" })),
+      href ? h("a", { href, target: "_blank", rel: "noopener noreferrer", className: "dshee-link", style: { fontWeight: 500, width: "fit-content", textDecoration: "none" } }, t("workbenchView.requestAccess")) : h("span", null, t("workbenchView.contactAdmin"))
     );
   }
   if (state.status === "error") {
     return h(
       "div",
-      { "data-state": "error", role: "alert", style: { fontSize: 12, display: "grid", gap: 6, justifyItems: "start" } },
-      h("span", { style: { color: warn, overflowWrap: "anywhere" } }, t("workbenchView.fetchFailed", { error: state.error })),
+      { "data-state": "error", role: "alert", style: { fontSize: 12, lineHeight: 1.6, display: "grid", gap: 8, justifyItems: "start" } },
+      h("span", { style: { color: "var(--ee-alert)", overflowWrap: "anywhere" } }, t("workbenchView.fetchFailed", { error: state.error })),
       button2(h, t("common.retry"), () => handlers.refresh(index), false, "retry")
     );
   }
@@ -25566,9 +25695,8 @@ function emptyView(h, index, widget, handlers, fallback = t("common.noData")) {
   const key = `${index}:empty`;
   return h(
     "div",
-    { "data-state": "empty", style: { display: "grid", gap: 10, justifyItems: "center", textAlign: "center", fontSize: 12, padding: "18px 12px", borderRadius: 10, border: "1px dashed var(--ee-border-strong)", background: "var(--ee-soft)" } },
-    h("span", { "aria-hidden": true, style: { fontSize: 18, opacity: 0.55 } }, "∅"),
-    h("span", { style: { color: "var(--ee-muted)", lineHeight: 1.6, maxWidth: 360 } }, widget.empty?.text || fallback),
+    { "data-state": "empty", style: { display: "grid", gap: 10, justifyItems: "start", fontSize: 13, padding: "6px 0 10px" } },
+    h("span", { style: { color: "var(--ee-muted)", lineHeight: 1.6, maxWidth: 420 } }, widget.empty?.text || fallback),
     action ? button2(h, actionLabel(handlers, action), () => handlers.send(key, action, {}), handlers.sending.has(key), key) : null
   );
 }
@@ -25579,29 +25707,30 @@ function metricView(h, widget, state, refresh, handlers, index = 0) {
     const value = getPath(state.value, widget.field);
     const text = formatValue(value, widget.format);
     const delta = widget.delta_field ? formatDelta(getPath(state.value, widget.delta_field)) : void 0;
-    const deltaColor = delta?.direction === "up" ? "#16a34a" : delta?.direction === "down" ? "#dc2626" : "currentColor";
     body = h(
       "div",
-      { style: { display: "flex", alignItems: "baseline", gap: 8, flexWrap: "wrap" } },
+      { style: { display: "flex", alignItems: "baseline", gap: 10, flexWrap: "wrap" } },
       // key 跟着值走：值变了重新挂载，播一次淡入
-      h("span", { key: text, "data-value": text, style: { fontSize: 26, lineHeight: 1.15, fontWeight: 600, letterSpacing: "-0.02em", fontVariantNumeric: "tabular-nums", animation: "dshee-in .35s ease-out" } }, text),
-      delta ? h("span", { style: { fontSize: 11.5, fontWeight: 600, padding: "1px 7px", borderRadius: 999, color: deltaColor, background: `color-mix(in srgb, ${deltaColor} 12%, transparent)`, opacity: delta.direction === "flat" ? 0.7 : 1 } }, delta.text) : null
+      h("span", { key: text, "data-value": text, style: { fontFamily: mono, fontSize: 30, lineHeight: 1.1, fontWeight: 500, letterSpacing: "-0.04em", fontVariantNumeric: "tabular-nums", animation: "dshee-in .2s ease-out" } }, text),
+      // 涨跌不等于好坏，不用红绿
+      delta ? h("span", { style: { fontFamily: mono, fontSize: 12, letterSpacing: "-0.02em", color: "var(--ee-muted)" } }, delta.text) : null
     );
   }
   return h(
     "section",
-    { className: "dshee-card", style: { ...card, padding: "13px 16px 15px" } },
+    { className: "dshee-sec", style: section2 },
     h(
       "div",
-      { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, marginBottom: 8 } },
-      h("span", { style: { fontSize: 12, fontWeight: 500, color: "var(--ee-muted)", minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, widget.title || widgetNames().metric),
-      h("button", { type: "button", onClick: refresh, "aria-label": t("common.refresh"), title: t("common.refresh"), className: "dshee-btn", style: { ...buttonStyle2, border: 0, background: "transparent", padding: "0 2px", fontSize: 12, color: "var(--ee-muted)" } }, "↻")
+      { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, marginBottom: 8, minHeight: 19 } },
+      h("span", { style: { ...muted, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, widget.title || widgetNames().metric),
+      refreshButton(h, refresh)
     ),
     body
   );
 }
-var th = { textAlign: "left", padding: "8px 10px", borderBottom: "1px solid var(--ee-border)", whiteSpace: "nowrap", fontWeight: 500, fontSize: 11.5, color: "var(--ee-muted)", background: "var(--ee-soft)" };
-var td = { padding: "9px 10px", borderBottom: "1px solid var(--ee-border)", fontVariantNumeric: "tabular-nums", whiteSpace: "nowrap", maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis", verticalAlign: "middle" };
+var th = { textAlign: "left", padding: "0 12px", height: 36, whiteSpace: "nowrap", fontWeight: 500, fontSize: 12, color: "var(--ee-muted)", background: "var(--ee-soft)" };
+var td = { padding: "6px 12px", height: 42, boxSizing: "border-box", borderBottom: "1px solid var(--ee-border)", whiteSpace: "nowrap", maxWidth: 280, overflow: "hidden", textOverflow: "ellipsis", verticalAlign: "middle" };
+var numberCell2 = { fontFamily: mono, letterSpacing: "-0.02em", fontVariantNumeric: "tabular-nums" };
 function tableView(h, index, widget, state, handlers) {
   const note = stateView(h, index, widget, state, handlers);
   const columns = widget.columns ?? [];
@@ -25613,54 +25742,55 @@ function tableView(h, index, widget, state, handlers) {
   if (!note) {
     const { rows, total } = tableRows(state.value, widget.rows);
     const span = columns.length + (actions.length ? 1 : 0) + (detail.length ? 1 : 0);
-    if (rows.length) count = h("span", { style: { ...muted, fontSize: 11.5, fontVariantNumeric: "tabular-nums" } }, t("workbenchView.countRows", { total }));
+    if (rows.length) count = h("span", { style: muted }, t("workbenchView.countRows", { total }));
     body = rows.length === 0 ? emptyView(h, index, widget, handlers) : h(
       "div",
-      { style: { overflowX: "auto", margin: "0 -16px", borderTop: "1px solid var(--ee-border)" } },
+      { style: { overflowX: "auto" } },
       h(
         "table",
-        { style: { width: "100%", borderCollapse: "collapse", fontSize: 12.5 } },
+        { style: { width: "100%", borderCollapse: "collapse", fontSize: 13 } },
         h("thead", null, h(
           "tr",
           null,
-          detail.length ? h("th", { key: "toggle", style: { ...th, width: 18, paddingLeft: 16, paddingRight: 0 } }) : null,
-          ...columns.map((column, c) => h("th", { key: c, style: { ...th, paddingLeft: c === 0 && !detail.length ? 16 : 10, textAlign: column.format === "money" || column.format === "number" || column.format === "compact" ? "right" : "left" } }, column.title)),
-          actions.length ? h("th", { key: "actions", style: { ...th, paddingRight: 16 } }) : null
+          detail.length ? h("th", { key: "toggle", style: { ...th, width: 14, paddingRight: 0 } }) : null,
+          ...columns.map((column, c) => h("th", { key: c, className: "dshee-th", style: { ...th, textAlign: isNumeric(column.format) ? "right" : "left" } }, column.title)),
+          actions.length ? h("th", { key: "actions", style: th }) : null
         )),
         h("tbody", null, ...rows.flatMap((row, r) => {
           const expanded = open2 === r;
-          const line = h(
+          const line2 = h(
             "tr",
             { key: r, className: "dshee-row", style: { cursor: detail.length ? "pointer" : "default", background: expanded ? "var(--ee-soft)" : void 0 }, onClick: detail.length ? () => handlers.toggleRow?.(index, r) : void 0 },
-            detail.length ? h("td", { key: "toggle", style: { ...td, padding: "9px 0 9px 16px", color: "var(--ee-muted)" } }, h("button", { type: "button", "aria-expanded": expanded, "aria-label": expanded ? t("workbenchView.collapseDetail") : t("workbenchView.expandDetail"), onClick: (event) => {
+            detail.length ? h("td", { key: "toggle", className: "dshee-td", style: { ...td, paddingRight: 0, color: "var(--ee-muted)" } }, h("button", { type: "button", "aria-expanded": expanded, "aria-label": expanded ? t("workbenchView.collapseDetail") : t("workbenchView.expandDetail"), onClick: (event) => {
               event?.stopPropagation?.();
               handlers.toggleRow?.(index, r);
-            }, style: { ...buttonStyle2, border: 0, background: "transparent", padding: 0, color: "inherit" } }, expanded ? "▾" : "▸")) : null,
+            }, style: { border: 0, background: "transparent", padding: 0, color: "inherit", cursor: "pointer", display: "block" } }, glyph(h, "chevron", 13, { transform: expanded ? "rotate(90deg)" : "none", transition: "transform .15s" }))) : null,
             ...columns.map((column, c) => {
               const value = getPath(row, column.field);
-              const numeric = column.format === "money" || column.format === "number" || column.format === "compact";
-              return h("td", { key: c, style: { ...td, paddingLeft: c === 0 && !detail.length ? 16 : 10, fontWeight: c === 0 ? 500 : 400, textAlign: numeric ? "right" : "left" }, title: String(formatValue(value, column.format === "status" ? void 0 : column.format) ?? "") }, cell(h, value, column.format));
+              const numeric = isNumeric(column.format);
+              return h("td", { key: c, className: "dshee-td", style: { ...td, ...numeric || column.format === "date" ? numberCell2 : {}, fontWeight: c === 0 ? 500 : 400, textAlign: numeric ? "right" : "left" }, title: String(formatValue(value, column.format === "status" ? void 0 : column.format) ?? "") }, cell(h, value, column.format));
             }),
             actions.length ? h(
               "td",
-              { key: "actions", style: { ...td, paddingRight: 16, textAlign: "right", maxWidth: "none" }, onClick: (event) => event?.stopPropagation?.() },
+              { key: "actions", className: "dshee-td", style: { ...td, textAlign: "right", maxWidth: "none" }, onClick: (event) => event?.stopPropagation?.() },
               h(
                 "span",
-                { style: { display: "inline-flex", gap: 6 } },
+                { style: { display: "inline-flex", gap: 12 } },
                 ...actions.map((action, a) => {
+                  if (rowWriteOf(action) === "set" && !action.prompt && Object.entries(action.set).every(([field, value]) => String(getPath(row, field) ?? "") === String(value ?? ""))) return null;
                   const key = `${index}:row:${r}:${a}`;
                   return actionButton(h, handlers, key, action, () => handlers.send(key, action, { row }));
                 })
               )
             ) : null
           );
-          if (!expanded) return [line];
-          return [line, h("tr", { key: `${r}:detail` }, h(
+          if (!expanded) return [line2];
+          return [line2, h("tr", { key: `${r}:detail` }, h(
             "td",
-            { colSpan: span, style: { padding: "10px 16px 14px 40px", borderBottom: "1px solid var(--ee-border)", background: "var(--ee-soft)" } },
+            { colSpan: span, className: "dshee-td", style: { padding: "12px 16px 16px 38px", borderBottom: "1px solid var(--ee-border)", background: "var(--ee-soft)" } },
             h(
               "dl",
-              { "data-detail": r, style: { margin: 0, display: "grid", gridTemplateColumns: "max-content minmax(0, 1fr)", gap: "6px 16px", fontSize: 12.5, animation: "dshee-in .2s ease-out" } },
+              { "data-detail": r, style: { margin: 0, display: "grid", gridTemplateColumns: "max-content minmax(0, 1fr)", gap: "8px 20px", fontSize: 13, lineHeight: 1.6, animation: "dshee-in .2s ease-out" } },
               ...detail.flatMap((field, f) => [
                 h("dt", { key: `t${f}`, style: { color: "var(--ee-muted)" } }, field.title),
                 h("dd", { key: `d${f}`, style: { margin: 0, overflowWrap: "anywhere" } }, cell(h, getPath(row, field.field), field.format))
@@ -25669,10 +25799,10 @@ function tableView(h, index, widget, state, handlers) {
           ))];
         }))
       ),
-      total > rows.length ? h("div", { style: { ...muted, padding: "8px 16px 0" } }, t("workbenchView.truncatedRows", { total, shown: rows.length })) : null
+      total > rows.length ? h("div", { style: { ...muted, padding: "8px 12px 0" } }, t("workbenchView.truncatedRows", { total, shown: rows.length })) : null
     );
   }
-  return h("section", { className: "dshee-card", style: { ...card, paddingBottom: note || !count ? 14 : 6 } }, header(h, widget, () => handlers.refresh(index), count), body);
+  return h("section", { className: "dshee-sec", style: section2 }, header(h, widget, () => handlers.refresh(index), count), body);
 }
 function chartView(h, index, widget, state, handlers) {
   const note = stateView(h, index, widget, state, handlers, "chart");
@@ -25681,71 +25811,63 @@ function chartView(h, index, widget, state, handlers) {
     const data = chartSeries(state.value, widget);
     body = data.labels.length === 0 ? emptyView(h, index, widget, handlers) : widget.chart === "pie" ? pieChart(h, data) : xyChart(h, widget.chart === "bar" ? "bar" : "line", data);
   }
-  return h("section", { className: "dshee-card", style: card }, header(h, widget, () => handlers.refresh(index)), body);
+  return h("section", { className: "dshee-sec", style: section2 }, header(h, widget, () => handlers.refresh(index)), body);
 }
+var swatch = (h, color) => h("span", { "aria-hidden": true, style: { width: 8, height: 8, borderRadius: 2, background: color, display: "inline-block", flex: "0 0 auto" } });
 function legend(h, items) {
   return h(
     "div",
-    { style: { display: "flex", flexWrap: "wrap", gap: "4px 12px", marginTop: 6, fontSize: 11 } },
-    ...items.map((item, i) => h(
-      "span",
-      { key: i, style: { display: "inline-flex", alignItems: "center", gap: 4 } },
-      h("span", { style: { width: 8, height: 8, borderRadius: 2, background: item.color, display: "inline-block" } }),
-      item.label,
-      item.value ? h("span", { style: { opacity: 0.6 } }, item.value) : null
-    ))
+    { style: { ...muted, display: "flex", flexWrap: "wrap", gap: "4px 16px", marginTop: 10 } },
+    ...items.map((item, i) => h("span", { key: i, style: { display: "inline-flex", alignItems: "center", gap: 6 } }, swatch(h, item.color), item.label))
   );
 }
 function niceMax(max) {
   if (max <= 0) return 1;
   const step = 10 ** Math.floor(Math.log10(max));
-  return Math.ceil(max / step) * step;
+  const units = max / step;
+  return (units <= 1 ? 1 : units <= 1.5 ? 1.5 : units <= 2 ? 2 : units <= 3 ? 3 : units <= 4 ? 4 : units <= 6 ? 6 : units <= 8 ? 8 : 10) * step;
 }
 function xyChart(h, kind, data) {
-  const W = 480, H = 170, left = 38, bottom = 18, top = 8, right = 6;
+  const height = 180;
   const max = niceMax(Math.max(0, ...data.series.flatMap((s) => s.values)));
   const n = data.labels.length;
-  const plotW = W - left - right, plotH = H - top - bottom;
-  const y = (v) => top + plotH - Math.max(0, v) / max * plotH;
-  const slot = plotW / Math.max(n, 1);
-  const xMid = (i) => left + slot * i + slot / 2;
+  const pct = (v) => Math.max(0, v) / max * 100;
+  const xMid = (i) => (i + 0.5) / n * 100;
   const fmt = (v) => formatValue(v, data.series[0]?.format === "money" || data.series[0]?.format === "compact" ? "compact" : "number");
-  const grid = [0, 0.5, 1].map((f) => h(
-    "g",
-    { key: `g${f}` },
-    h("line", { x1: left, x2: W - right, y1: y(max * f), y2: y(max * f), stroke: "currentColor", strokeOpacity: f === 0 ? 0.3 : 0.1, strokeDasharray: f === 0 ? void 0 : "3 3" }),
-    h("text", { x: left - 4, y: y(max * f) + 3, textAnchor: "end", fontSize: 9, fill: "currentColor", fillOpacity: 0.55 }, fmt(max * f))
+  const tip = (i) => data.series.map((s) => t("workbenchView.pointTip", { label: data.labels[i], series: s.title, value: formatValue(s.values[i], s.format) })).join("\n");
+  const axis = { position: "absolute", fontFamily: mono, fontSize: 12, letterSpacing: "-0.02em", lineHeight: 1, color: "var(--ee-muted)", whiteSpace: "nowrap" };
+  const grid = [0, 0.5, 1].flatMap((f) => [
+    h("div", { key: `g${f}`, style: { position: "absolute", left: 0, right: 0, bottom: `${f * 100}%`, borderTop: `1px solid var(--ee-border${f === 0 ? "-strong" : ""})` } }),
+    h("span", { key: `t${f}`, style: { ...axis, right: "calc(100% + 8px)", bottom: `calc(${f * 100}% - 6px)` } }, fmt(max * f))
+  ]);
+  const single = data.series.length === 1;
+  const labelled = kind === "bar" && single && n <= 12;
+  const slots = data.labels.map((_, i) => h(
+    "div",
+    { key: `s${i}`, className: "dshee-slot", title: tip(i), style: { position: "relative", flex: "1 1 0", minWidth: 0, height: "100%", display: "flex", alignItems: "flex-end", justifyContent: "center", gap: 2 } },
+    ...kind === "bar" ? data.series.map((s, si) => h("span", { key: si, className: "dshee-bar", "data-bar": s.values[i], style: { flex: "0 1 auto", width: `${60 / data.series.length}%`, maxWidth: 40, height: `${pct(s.values[i])}%`, minHeight: s.values[i] > 0 ? 2 : 0, borderRadius: "2px 2px 0 0", background: seriesColors[si % seriesColors.length] } })) : [],
+    labelled ? h("span", { key: "v", style: { ...axis, color: "inherit", left: "50%", transform: "translateX(-50%)", bottom: `calc(${pct(data.series[0].values[i])}% + 5px)` } }, fmt(data.series[0].values[i])) : null
   ));
-  const marks = data.series.flatMap((s, si) => {
-    const color = seriesColors[si % seriesColors.length];
-    if (kind === "bar") {
-      const groupW = slot * 0.7;
-      const barW = groupW / data.series.length;
-      return s.values.map((v, i) => h(
-        "rect",
-        { key: `b${si}-${i}`, x: left + slot * i + (slot - groupW) / 2 + barW * si, y: y(v), width: Math.max(barW - 1, 1), height: Math.max(top + plotH - y(v), 0), rx: 3, fill: color, fillOpacity: 0.9 },
-        h("title", null, t("workbenchView.pointTip", { label: data.labels[i], series: s.title, value: formatValue(v, s.format) }))
-      ));
-    }
-    const points = s.values.map((v, i) => `${xMid(i).toFixed(1)},${y(v).toFixed(1)}`).join(" ");
-    const area = si === 0 && n > 1 ? h("polygon", { key: `a${si}`, points: `${xMid(0).toFixed(1)},${(top + plotH).toFixed(1)} ${points} ${xMid(n - 1).toFixed(1)},${(top + plotH).toFixed(1)}`, fill: color, fillOpacity: 0.08 }) : null;
-    return [
-      area,
-      h("polyline", { key: `l${si}`, points, fill: "none", stroke: color, strokeWidth: 2, strokeLinejoin: "round", strokeLinecap: "round" }),
-      ...s.values.map((v, i) => h(
-        "circle",
-        { key: `c${si}-${i}`, cx: xMid(i), cy: y(v), r: n > 24 ? 1.5 : 2.5, fill: color },
-        h("title", null, t("workbenchView.pointTip", { label: data.labels[i], series: s.title, value: formatValue(v, s.format) }))
-      ))
-    ];
-  });
-  const ticks = n <= 1 ? [0] : n <= 6 ? data.labels.map((_, i) => i) : [0, Math.floor((n - 1) / 2), n - 1];
-  const xLabels = ticks.map((i) => h("text", { key: `x${i}`, x: xMid(i), y: H - 4, textAnchor: "middle", fontSize: 9, fill: "currentColor", fillOpacity: 0.6 }, data.labels[i]));
+  const lines = kind === "line" ? h(
+    "svg",
+    { viewBox: "0 0 100 100", preserveAspectRatio: "none", "aria-hidden": true, style: { position: "absolute", inset: 0, width: "100%", height: "100%", overflow: "visible" } },
+    ...data.series.map((s, si) => h("polyline", { key: si, points: s.values.map((v, i) => `${xMid(i).toFixed(2)},${(100 - pct(v)).toFixed(2)}`).join(" "), fill: "none", stroke: seriesColors[si % seriesColors.length], strokeWidth: 1.75, strokeLinejoin: "round", vectorEffect: "non-scaling-stroke" }))
+  ) : null;
+  const dots = kind === "line" ? data.series.flatMap((s, si) => s.values.map((v, i) => n > 24 && i < n - 1 ? null : h("span", { key: `d${si}-${i}`, style: { position: "absolute", left: `${xMid(i)}%`, bottom: `${pct(v)}%`, width: 5, height: 5, margin: "0 0 -2.5px -2.5px", borderRadius: "50%", background: seriesColors[si % seriesColors.length] } }))) : [];
+  const ticks = new Set(n <= 8 ? data.labels.map((_, i) => i) : [0, Math.floor((n - 1) / 2), n - 1]);
   return h(
     "div",
     null,
-    h("svg", { viewBox: `0 0 ${W} ${H}`, width: "100%", role: "img", "aria-label": data.series.map((s) => s.title).join(t("common.listSeparator")), style: { display: "block", overflow: "visible", maxHeight: 240 } }, ...grid, ...marks, ...xLabels),
-    data.series.length > 1 ? legend(h, data.series.map((s, i) => ({ label: s.title, color: seriesColors[i % seriesColors.length] }))) : null
+    h(
+      "div",
+      { role: "img", "aria-label": data.series.map((s) => s.title).join(t("common.listSeparator")), className: "dshee-plot", style: { position: "relative", height, margin: `${labelled ? 18 : 8}px 0 0 44px` } },
+      ...grid,
+      lines,
+      ...dots,
+      h("div", { style: { position: "absolute", inset: 0, display: "flex" } }, ...slots)
+    ),
+    h("div", { style: { display: "flex", margin: "8px 0 0 44px" } }, ...data.labels.map((label, i) => h("span", { key: i, title: label, style: { flex: "1 1 0", minWidth: 0, textAlign: "center", fontSize: 12, lineHeight: 1.3, color: "var(--ee-muted)", whiteSpace: "nowrap", overflow: n <= 8 ? "hidden" : "visible", textOverflow: "ellipsis", display: "flex", justifyContent: "center" } }, ticks.has(i) ? h("span", { style: { overflow: n <= 8 ? "hidden" : "visible", textOverflow: "ellipsis" } }, label) : null))),
+    single ? null : legend(h, data.series.map((s, i) => ({ label: s.title, color: seriesColors[i % seriesColors.length] })))
   );
 }
 function pieChart(h, data) {
@@ -25753,24 +25875,43 @@ function pieChart(h, data) {
   const values = series?.values.map((v) => Math.max(0, v)) ?? [];
   const total = values.reduce((a, b) => a + b, 0);
   if (!total) return h("div", { "data-state": "empty", style: muted }, t("common.noData"));
-  const R = 54, C = 60;
-  const palette = (i) => seriesColors[i % seriesColors.length];
-  const shade = (i) => i < seriesColors.length ? palette(i) : `color-mix(in srgb, ${palette(i)} ${100 - 25 * Math.floor(i / seriesColors.length)}%, transparent)`;
+  const R = 50, C = 60;
+  const shade = (i) => `color-mix(in srgb, var(--ee-a) ${[100, 68, 46, 30, 20][i] ?? 12}%, var(--ee-ring-bg, Canvas))`;
+  const gap = values.filter((v) => v > 0).length > 1 ? 0.05 : 0;
   let angle = -Math.PI / 2;
   const slices = values.map((v, i) => {
     const sweep = v / total * Math.PI * 2;
-    const a0 = angle;
+    const a0 = angle + gap / 2;
     angle += sweep;
+    const a1 = Math.max(a0 + 0.01, angle - gap / 2);
+    if (!v) return null;
     const tip = t("workbenchView.pieTip", { label: data.labels[i], value: formatValue(v, series.format), percent: Math.round(v / total * 100) });
-    if (sweep >= Math.PI * 2 - 1e-6) return h("circle", { key: i, cx: C, cy: C, r: R, fill: shade(i) }, h("title", null, tip));
+    const line2 = { key: i, fill: "none", stroke: shade(i), strokeWidth: 14 };
+    if (sweep >= Math.PI * 2 - 1e-6) return h("circle", { ...line2, cx: C, cy: C, r: R }, h("title", null, tip));
     const p = (a) => `${(C + R * Math.cos(a)).toFixed(2)} ${(C + R * Math.sin(a)).toFixed(2)}`;
-    return h("path", { key: i, d: `M ${C} ${C} L ${p(a0)} A ${R} ${R} 0 ${sweep > Math.PI ? 1 : 0} 1 ${p(angle)} Z`, fill: shade(i), stroke: "var(--background, transparent)", strokeWidth: 1 }, h("title", null, tip));
+    return h("path", { ...line2, d: `M ${p(a0)} A ${R} ${R} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${p(a1)}` }, h("title", null, tip));
   });
   return h(
     "div",
-    { style: { display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" } },
-    h("svg", { viewBox: "0 0 120 120", width: 120, height: 120, role: "img", "aria-label": series.title }, ...slices, h("circle", { cx: C, cy: C, r: 26, fill: "var(--background, Canvas)" })),
-    h("div", { style: { flex: 1, minWidth: 120 } }, legend(h, data.labels.map((label, i) => ({ label, color: shade(i), value: `${Math.round(values[i] / total * 100)}%` }))))
+    { style: { display: "flex", alignItems: "center", gap: 28, flexWrap: "wrap" } },
+    h(
+      "div",
+      { style: { position: "relative", width: 132, height: 132, flex: "0 0 auto" } },
+      h("svg", { viewBox: "0 0 120 120", width: 132, height: 132, role: "img", "aria-label": series.title, style: { display: "block" } }, ...slices),
+      h("span", { style: { position: "absolute", inset: 0, display: "flex", alignItems: "center", justifyContent: "center", fontFamily: mono, fontSize: 18, fontWeight: 500, letterSpacing: "-0.04em" } }, formatValue(total, series.format === "money" || series.format === "compact" ? "compact" : "number"))
+    ),
+    h(
+      "div",
+      { style: { flex: "1 1 150px", minWidth: 0, display: "grid", fontSize: 13 } },
+      ...data.labels.map((label, i) => h(
+        "div",
+        { key: i, style: { display: "flex", alignItems: "center", gap: 8, minHeight: 28, borderTop: i ? "1px solid var(--ee-border)" : 0 } },
+        swatch(h, shade(i)),
+        h("span", { style: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, label),
+        h("span", { style: { ...numberCell2 } }, formatValue(values[i], series.format)),
+        h("span", { style: { ...numberCell2, fontSize: 12, color: "var(--ee-muted)", width: 36, textAlign: "right" } }, `${Math.round(values[i] / total * 100)}%`)
+      ))
+    )
   );
 }
 function checklistView(h, index, widget, state, handlers) {
@@ -25783,38 +25924,38 @@ function checklistView(h, index, widget, state, handlers) {
   if (!note) {
     body = items.length === 0 ? emptyView(h, index, widget, handlers) : h(
       "div",
-      { style: { display: "grid", gap: 10 } },
+      null,
       h(
         "div",
-        { style: { height: 6, borderRadius: 999, background: "var(--ee-soft)", overflow: "hidden" } },
-        h("div", { style: { width: `${done / items.length * 100}%`, height: "100%", borderRadius: 999, background: "linear-gradient(90deg, var(--ee-accent), #00a3bf)", transition: "width .3s ease-out" } })
+        { style: { height: 2, marginBottom: 4, background: "var(--ee-border)" } },
+        h("div", { style: { width: `${done / items.length * 100}%`, height: "100%", background: "var(--ee-a)", transition: "width .2s ease-out" } })
       ),
       h(
         "ul",
-        { style: { listStyle: "none", margin: 0, padding: 0, display: "grid", gap: 2 } },
-        ...items.map((item) => {
+        { style: { listStyle: "none", margin: 0, padding: 0 } },
+        ...items.map((item, i) => {
           const on = checked.includes(item.id);
           return h(
             "li",
-            { key: item.id },
+            { key: item.id, style: { borderTop: i ? "1px solid var(--ee-border)" : 0 } },
             h(
               "label",
-              { className: "dshee-row", style: { display: "flex", alignItems: "flex-start", gap: 8, fontSize: 12.5, lineHeight: 1.5, cursor: "pointer", padding: "5px 6px", borderRadius: 6 } },
-              h("input", { type: "checkbox", checked: on, onChange: () => handlers.toggleCheck?.(index, item.id), style: { marginTop: 3, accentColor: "var(--ee-accent)" } }),
-              h("span", { style: { textDecoration: on ? "line-through" : "none", opacity: on ? 0.5 : 1 } }, item.text)
+              { className: "dshee-row", style: { display: "flex", alignItems: "flex-start", gap: 10, fontSize: 13, lineHeight: 1.5, cursor: "pointer", padding: "8px 4px" } },
+              h("input", { type: "checkbox", checked: on, onChange: () => handlers.toggleCheck?.(index, item.id), style: { margin: "3px 0 0", accentColor: "var(--ee-a)" } }),
+              h("span", { style: { color: on ? "var(--ee-muted)" : "inherit", textDecoration: on ? "line-through" : "none" } }, item.text)
             )
           );
         })
       )
     );
   }
-  const progress = items.length ? h("span", { style: { fontSize: 11.5, fontWeight: 600, padding: "1px 8px", borderRadius: 999, color: done === items.length ? "#16a34a" : "var(--ee-accent)", background: `color-mix(in srgb, ${done === items.length ? "#16a34a" : "var(--ee-accent)"} 12%, transparent)`, fontVariantNumeric: "tabular-nums" } }, `${done}/${items.length}`) : null;
-  return h("section", { className: "dshee-card", style: card }, header(h, widget, fromSource ? () => handlers.refresh(index) : void 0, progress), body);
+  const progress = items.length ? h("span", { style: { ...numberCell2, fontSize: 12, color: "var(--ee-muted)" } }, `${done}/${items.length}`) : null;
+  return h("section", { className: "dshee-sec", style: section2 }, header(h, widget, fromSource ? () => handlers.refresh(index) : void 0, progress), body);
 }
 function headingView(h, widget) {
-  return h("h3", { style: { margin: "8px 2px 0", fontSize: 14, fontWeight: 600, letterSpacing: "0.01em", display: "flex", alignItems: "center", gap: 8 } }, widget.title);
+  return h("h3", { style: { margin: "4px 0 -12px", fontSize: 16, fontWeight: 600, letterSpacing: "-0.01em" } }, widget.title);
 }
-var inputStyle = { width: "100%", boxSizing: "border-box", height: 34, padding: "0 10px", borderRadius: 8, border: "1px solid var(--ee-border-strong)", background: "var(--ee-card-bg, transparent)", color: "inherit", fontSize: 13 };
+var inputStyle = { width: "100%", boxSizing: "border-box", height: 34, padding: "0 10px", borderRadius: 6, border: "1px solid var(--ee-border-strong)", background: "transparent", color: "inherit", fontSize: 13, fontFamily: "inherit" };
 function formView(h, index, widget, handlers) {
   const values = handlers.formValues(index);
   const fields = widget.fields ?? [];
@@ -25832,7 +25973,7 @@ function formView(h, index, widget, handlers) {
       value: values[field.name] ?? "",
       className: "dshee-input",
       onChange: (event) => handlers.setFormValue(index, field.name, event.target.value),
-      style: inputStyle
+      style: field.kind === "number" || field.kind === "date" ? { ...inputStyle, ...numberCell2 } : inputStyle
     };
     if (field.kind === "select") {
       return h("select", { ...common, disabled: busy }, h("option", { value: "" }, t("workbenchView.selectPlaceholder")), ...(field.options ?? []).map((option) => h("option", { key: option, value: option }, option)));
@@ -25841,30 +25982,30 @@ function formView(h, index, widget, handlers) {
   };
   return h(
     "section",
-    { className: "dshee-card", style: card },
+    { className: "dshee-sec", style: section2 },
     header(h, widget),
     h(
       "div",
-      { style: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 170px), 1fr))", gap: "10px 12px" } },
+      { style: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 180px), 1fr))", gap: "14px 20px" } },
       ...fields.map((field) => h(
         "label",
-        { key: field.name, style: { display: "grid", gap: 5, fontSize: 12, fontWeight: 500, alignContent: "start" } },
-        h("span", null, field.label, field.required ? h("span", { style: { color: "#dc2626" } }, " *") : null),
+        { key: field.name, style: { display: "grid", gap: 6, fontSize: 12, alignContent: "start" } },
+        h("span", { style: { color: "var(--ee-muted)" } }, field.label, field.required ? h("span", { style: { color: "var(--ee-alert)" } }, " *") : null),
         input2(field)
       ))
     ),
-    handlers.formError(index) ? h("div", { role: "alert", style: { color: "#dc2626", fontSize: 12, marginTop: 8 } }, handlers.formError(index)) : null,
-    h("div", { style: { marginTop: 12, display: "flex", justifyContent: "flex-end" } }, button2(h, widget.submit ? actionLabel(handlers, widget.submit) || t("common.submit") : t("common.submit"), submit, busy, void 0, "primary"))
+    handlers.formError(index) ? h("div", { role: "alert", style: { color: "var(--ee-alert)", fontSize: 12, marginTop: 10 } }, handlers.formError(index)) : null,
+    h("div", { style: { marginTop: 16 } }, button2(h, widget.submit ? actionLabel(handlers, widget.submit) || t("common.submit") : t("common.submit"), submit, busy, void 0, "primary"))
   );
 }
 function actionsView(h, index, widget, handlers) {
   return h(
     "section",
-    { className: "dshee-card", style: card },
+    { className: "dshee-sec", style: section2 },
     header(h, widget),
     h(
       "div",
-      { style: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 130px), 1fr))", gap: 8 } },
+      { style: { display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 200px), 1fr))", gap: "0 24px" } },
       ...(widget.actions ?? []).map((action, a) => {
         const key = `${index}:action:${a}`;
         const disabled = handlers.sending.has(key);
@@ -25872,10 +26013,10 @@ function actionsView(h, index, widget, handlers) {
           key,
           type: "button",
           disabled,
-          className: "dshee-tile",
+          className: "dshee-row dshee-tile",
           onClick: () => handlers.send(key, action, {}),
-          style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, padding: "9px 11px", borderRadius: 9, border: "1px solid var(--ee-border)", background: "var(--ee-card-bg, var(--ee-soft))", color: "inherit", cursor: disabled ? "default" : "pointer", opacity: disabled ? 0.5 : 1, fontSize: 12.5, fontWeight: 500, textAlign: "left" }
-        }, actionLabel(handlers, action), h("span", { "aria-hidden": true, style: { color: "var(--ee-accent)", fontSize: 14, lineHeight: 1 } }, "›"));
+          style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8, minHeight: 40, padding: "8px 4px", border: 0, borderBottom: "1px solid var(--ee-border)", background: "transparent", color: "inherit", cursor: disabled ? "default" : "pointer", opacity: disabled ? 0.5 : 1, fontSize: 13, fontFamily: "inherit", textAlign: "left" }
+        }, actionLabel(handlers, action), glyph(h, "arrow", 14, { color: "var(--ee-a)" }));
       })
     )
   );
@@ -25892,51 +26033,37 @@ function markdownView(h, widget) {
     blocks.push(h("ul", { key: `l${blocks.length}`, style: { margin: 0, paddingLeft: 18, display: "grid", gap: 3 } }, ...list.map((item, i) => h("li", { key: i }, ...inline2(h, item)))));
     list = [];
   };
-  for (const line of (widget.text ?? "").split("\n")) {
-    const item = /^\s*[-*]\s+(.*)$/.exec(line);
+  for (const line2 of (widget.text ?? "").split("\n")) {
+    const item = /^\s*[-*]\s+(.*)$/.exec(line2);
     if (item) {
       list.push(item[1]);
       continue;
     }
     flush();
-    if (line.trim()) blocks.push(h("p", { key: `p${blocks.length}`, style: { margin: 0 } }, ...inline2(h, line)));
+    if (line2.trim()) blocks.push(h("p", { key: `p${blocks.length}`, style: { margin: 0 } }, ...inline2(h, line2)));
   }
   flush();
-  return h("section", { className: "dshee-card", style: card }, widget.title ? header(h, widget) : null, h("div", { style: { display: "grid", gap: 6, fontSize: 12.5, lineHeight: 1.7, color: "color-mix(in srgb, currentColor 85%, transparent)" } }, ...blocks));
+  return h("section", { className: "dshee-sec", style: section2 }, widget.title ? header(h, widget) : null, h("div", { style: { display: "grid", gap: 6, fontSize: 13, lineHeight: 1.7, maxWidth: 680 } }, ...blocks));
 }
 var citationBadge = (status) => {
   switch (status) {
     case "ok":
-      return { text: t("workbenchView.citationOk"), color: "#15803d" };
+      return { text: t("workbenchView.citationOk"), color: "var(--ee-muted)" };
     case "stale":
-      return { text: t("workbenchView.citationStale"), color: "#a16207" };
+      return { text: t("workbenchView.citationStale"), color: "var(--ee-a)" };
     case "mismatch":
-      return { text: t("workbenchView.citationMismatch"), color: "#b91c1c" };
+      return { text: t("workbenchView.citationMismatch"), color: "var(--ee-alert)" };
     case "missing":
-      return { text: t("workbenchView.citationMissing"), color: "#b91c1c" };
+      return { text: t("workbenchView.citationMissing"), color: "var(--ee-alert)" };
     default:
-      return { text: t("workbenchView.citationUnchecked"), color: "inherit" };
+      return { text: t("workbenchView.citationUnchecked"), color: "var(--ee-muted)" };
   }
 };
 function citationChip(h, n, status) {
-  const color = status === "ok" ? "#15803d" : status === "mismatch" || status === "missing" ? "#b91c1c" : "var(--ee-muted)";
+  const color = status === "mismatch" || status === "missing" ? "var(--ee-alert)" : "var(--ee-muted)";
   return h("span", {
     "aria-hidden": true,
-    style: {
-      display: "inline-flex",
-      alignItems: "center",
-      justifyContent: "center",
-      minWidth: 18,
-      height: 18,
-      padding: "0 5px",
-      borderRadius: 999,
-      fontSize: 10.5,
-      fontWeight: 600,
-      color,
-      border: `1px solid color-mix(in srgb, ${color} 45%, transparent)`,
-      background: `color-mix(in srgb, ${color} 10%, transparent)`,
-      boxSizing: "border-box"
-    }
+    style: { display: "inline-flex", alignItems: "center", justifyContent: "center", minWidth: 18, height: 18, padding: "0 4px", borderRadius: 4, ...numberCell2, fontSize: 12, color, border: "1px solid var(--ee-border-strong)", boxSizing: "border-box" }
   }, String(n));
 }
 function citationsView(h, items, key, open2, hrefOf) {
@@ -25958,9 +26085,9 @@ function citationsView(h, items, key, open2, hrefOf) {
           h(
             "div",
             { style: { display: "flex", flexWrap: "wrap", alignItems: "center", gap: 6 } },
-            open2 ? h("button", { type: "button", onClick: () => open2(item), title: tip, "aria-label": t("workbenchView.viewSource", { where }), className: "dshee-btn", style: { ...buttonStyle2, padding: "1px 7px" } }, where) : hrefOf?.(item) ? h("a", { href: hrefOf(item), target: "_blank", rel: "noopener noreferrer", title: t("workbenchView.webSourceTip", { tip }), style: { color: "inherit", textDecoration: "underline" } }, `${where} ↗`) : h("span", { title: tip }, where),
-            h("span", { style: { color: badge.color, fontSize: 11, opacity: item.status === "unchecked" || !item.status ? 0.6 : 1 } }, badge.text),
-            item.near_skipped ? h("span", { title: t("workbenchView.nearSkippedTip"), style: { fontSize: 11, color: "#a16207" } }, t("workbenchView.nearSkipped", { page: item.near_skipped })) : null
+            open2 ? h("button", { type: "button", onClick: () => open2(item), title: tip, "aria-label": t("workbenchView.viewSource", { where }), className: "dshee-link", style: { border: 0, background: "transparent", padding: 0, font: "inherit", fontWeight: 500, cursor: "pointer", textAlign: "left" } }, where) : hrefOf?.(item) ? h("a", { href: hrefOf(item), target: "_blank", rel: "noopener noreferrer", title: t("workbenchView.webSourceTip", { tip }), className: "dshee-link", style: { fontWeight: 500, textDecoration: "none" } }, `${where} ↗`) : h("span", { title: tip }, where),
+            h("span", { style: { color: badge.color, fontSize: 12 } }, badge.text),
+            item.near_skipped ? h("span", { title: t("workbenchView.nearSkippedTip"), style: { fontSize: 12, color: "var(--ee-a)" } }, t("workbenchView.nearSkipped", { page: item.near_skipped })) : null
           ),
           h("div", { style: { ...muted, marginTop: 2, whiteSpace: "pre-wrap" } }, t("workbenchView.quoteText", { quote: item.quote }))
         )
@@ -25974,18 +26101,18 @@ function kbScopeView(h, widget, state, handlers, index = 0) {
   const selected = handlers.selectedKBs ?? [];
   const body = note ?? (bases.length === 0 ? h("div", { style: muted }, t("workbenchView.noKbs")) : h(
     "div",
-    { style: { display: "flex", flexWrap: "wrap", gap: "4px 12px" } },
+    { style: { display: "flex", flexWrap: "wrap", gap: "8px 18px" } },
     ...bases.map((item) => h(
       "label",
-      { key: item.kb, style: { display: "flex", alignItems: "center", gap: 4, fontSize: 12, cursor: "pointer" } },
-      h("input", { type: "checkbox", checked: selected.includes(item.kb), onChange: () => handlers.toggleKB?.(item.kb) }),
+      { key: item.kb, style: { display: "flex", alignItems: "center", gap: 6, fontSize: 13, cursor: "pointer" } },
+      h("input", { type: "checkbox", checked: selected.includes(item.kb), onChange: () => handlers.toggleKB?.(item.kb), style: { margin: 0, accentColor: "var(--ee-a)" } }),
       item.title,
       item.docs !== void 0 ? h("span", { style: muted }, t("workbenchView.kbDocs", { count: item.docs })) : null
     ))
   ));
   return h(
     "section",
-    { className: "dshee-card", style: card },
+    { className: "dshee-sec", style: section2 },
     header(h, widget),
     body,
     bases.length > 0 ? h("div", { style: { ...muted, marginTop: 6 } }, selected.length ? t("workbenchView.scopeOnly", { count: selected.length }) : t("workbenchView.scopeAllHint")) : null
@@ -25994,31 +26121,31 @@ function kbScopeView(h, widget, state, handlers, index = 0) {
 function boardView(h, widget, board, openCitation, citationHref) {
   let body;
   if (!board?.blocks?.length) {
-    body = h("div", { style: { ...muted, padding: "16px 12px", borderRadius: 10, border: "1px dashed var(--ee-border-strong)", textAlign: "center", lineHeight: 1.6 } }, t("workbenchView.boardEmpty"));
+    body = h("div", { style: { ...muted, fontSize: 13, lineHeight: 1.6, maxWidth: 480 } }, t("workbenchView.boardEmpty"));
   } else {
     body = h(
       "div",
       { style: { display: "grid", gap: 10 } },
       ...board.blocks.map((block, b) => {
-        if (block.type === "text") return h("div", { key: b, style: { whiteSpace: "pre-wrap", fontSize: 12.5, lineHeight: 1.7 } }, block.text);
-        if (block.type === "list") return h("ul", { key: b, style: { margin: 0, paddingLeft: 18, fontSize: 12.5, lineHeight: 1.7 } }, ...block.items.map((item, i) => h("li", { key: i }, item)));
+        if (block.type === "text") return h("div", { key: b, style: { whiteSpace: "pre-wrap", fontSize: 13, lineHeight: 1.7 } }, block.text);
+        if (block.type === "list") return h("ul", { key: b, style: { margin: 0, paddingLeft: 18, fontSize: 13, lineHeight: 1.7 } }, ...block.items.map((item, i) => h("li", { key: i }, item)));
         if (block.type === "citations") return citationsView(h, block.items, b, openCitation, citationHref);
         return h(
           "div",
-          { key: b, style: { overflowX: "auto", border: "1px solid var(--ee-border)", borderRadius: 8 } },
+          { key: b, style: { overflowX: "auto" } },
           h(
             "table",
-            { style: { width: "100%", borderCollapse: "collapse", fontSize: 12.5 } },
+            { style: { width: "100%", borderCollapse: "collapse", fontSize: 13 } },
             h("thead", null, h("tr", null, ...block.columns.map((column, c) => h("th", { key: c, style: th }, column)))),
-            h("tbody", null, ...block.rows.map((row, r) => h("tr", { key: r, className: "dshee-row" }, ...row.map((value, c) => h("td", { key: c, style: { ...td, whiteSpace: "normal", maxWidth: "none", borderBottom: r === block.rows.length - 1 ? 0 : td.borderBottom } }, value)))))
+            h("tbody", null, ...block.rows.map((row, r) => h("tr", { key: r, className: "dshee-row" }, ...row.map((value, c) => h("td", { key: c, className: "dshee-td", style: { ...td, whiteSpace: "normal", maxWidth: "none" } }, value)))))
           )
         );
       }),
-      h("div", { style: { ...muted, fontSize: 11 } }, t("workbenchView.updatedAt", { time: new Date(board.updatedAt).toLocaleString(localeTag()) }))
+      h("div", { style: muted }, t("workbenchView.updatedAt", { time: new Date(board.updatedAt).toLocaleString(localeTag()) }))
     );
   }
-  const badge = h("span", { style: { fontSize: 10.5, fontWeight: 700, letterSpacing: "0.04em", color: "#fff", padding: "1px 7px", borderRadius: 999, background: "linear-gradient(135deg, var(--ee-accent), #8b5cf6)" } }, "AI");
-  return h("section", { className: "dshee-card", style: { ...card, borderTop: "2px solid color-mix(in srgb, var(--ee-accent) 55%, transparent)" } }, header(h, widget, void 0, badge), body);
+  const badge = h("span", { style: { ...chip, color: "var(--ee-a)" } }, "AI");
+  return h("section", { className: "dshee-sec", style: section2 }, header(h, widget, void 0, badge), body);
 }
 function widgetWidths(widgets) {
   const out = widgets.map((w) => w.width ?? "full");
@@ -26070,9 +26197,9 @@ function panelView(h, pane, state, handlers) {
   };
   return h(
     "div",
-    { "data-dsh-ee-ui": "workbench", className: "dshee-root", style: { padding: 14, fontSize: 13, overflowY: "auto", height: "100%", boxSizing: "border-box" } },
+    { "data-dsh-ee-ui": "workbench", className: "dshee-root", style: { padding: 16, fontSize: 13, overflowY: "auto", height: "100%", boxSizing: "border-box" } },
     h("style", { key: "css" }, panelCss),
-    state.notice ? h("p", { role: "status", style: { margin: "0 0 12px", fontSize: 12, padding: "8px 12px", borderRadius: 8, background: "color-mix(in srgb, var(--ee-accent) 9%, transparent)", border: "1px solid color-mix(in srgb, var(--ee-accent) 22%, transparent)", overflowWrap: "anywhere" } }, state.notice) : null,
+    state.notice ? h("p", { role: "status", style: { margin: "0 0 20px", fontSize: 13, lineHeight: 1.6, padding: "8px 12px", borderRadius: 6, background: "var(--ee-soft)", overflowWrap: "anywhere" } }, state.notice) : null,
     h(
       "div",
       { className: "dshee-grid" },
@@ -26092,21 +26219,21 @@ function rawDocLines(h, lines, target) {
   return h(
     "div",
     { style: { fontFamily: "ui-monospace, SFMono-Regular, Menlo, monospace", fontSize: 12, lineHeight: 1.6 } },
-    ...lines.map((line) => {
-      const hit = line.n >= target.from && line.n <= target.to;
+    ...lines.map((line2) => {
+      const hit = line2.n >= target.from && line2.n <= target.to;
       const first = hit && !marked;
       if (first) marked = true;
       return h(
         "div",
-        { key: line.n, "data-kb-hit": first ? "1" : void 0, style: { display: "grid", gridTemplateColumns: "3.5em 1fr", gap: 8, background: hit ? "color-mix(in srgb, #facc15 28%, transparent)" : "transparent", borderRadius: 3 } },
-        h("span", { style: { textAlign: "right", opacity: 0.45, userSelect: "none" } }, String(line.n)),
-        h("span", { style: { whiteSpace: "pre-wrap", overflowWrap: "anywhere" } }, line.text || " ")
+        { key: line2.n, "data-kb-hit": first ? "1" : void 0, style: { display: "grid", gridTemplateColumns: "3.5em 1fr", gap: 8, background: hit ? "color-mix(in srgb, var(--ee-a) 16%, transparent)" : "transparent", borderRadius: 3 } },
+        h("span", { style: { textAlign: "right", opacity: 0.45, userSelect: "none" } }, String(line2.n)),
+        h("span", { style: { whiteSpace: "pre-wrap", overflowWrap: "anywhere" } }, line2.text || " ")
       );
     })
   );
 }
 function kbDocView(h, target, state, handlers) {
-  const wrap = (...children) => h("div", { "data-dsh-ee-ui": "kb-doc", style: { display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 10, padding: 12, fontSize: 13, overflowY: "auto", height: "100%", boxSizing: "border-box", alignContent: "start" } }, ...children);
+  const wrap = (...children) => h("div", { "data-dsh-ee-ui": "kb-doc", className: "dshee-root", style: { display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 10, padding: 12, fontSize: 13, overflowY: "auto", height: "100%", boxSizing: "border-box", alignContent: "start" } }, h("style", { key: "css" }, panelCss), ...children);
   if (!target) return wrap(h("div", { style: muted }, t("workbenchView.openCitationHint")));
   const note = stateNote(h, state);
   if (note) return wrap(h("strong", null, target.title || t("workbenchClient.docLabel", { doc: target.doc })), note);
@@ -26133,7 +26260,7 @@ function kbDocView(h, target, state, handlers) {
       h("strong", { style: { fontSize: 14 } }, value.title || target.title || t("workbenchClient.docLabel", { doc: target.doc })),
       h("span", { style: { ...muted, whiteSpace: "nowrap" } }, t("workbenchView.versionLine", { version: value.version ?? "?", from, to, total }))
     ),
-    value.stale ? h("div", { role: "status", style: { fontSize: 12, color: "#a16207" } }, t("workbenchView.staleNotice", { stale: value.stale })) : null,
+    value.stale ? h("div", { role: "status", style: { fontSize: 12, color: "var(--ee-a)" } }, t("workbenchView.staleNotice", { stale: value.stale })) : null,
     h(
       "div",
       { style: { display: "flex", gap: 6, flexWrap: "wrap" } },
@@ -26231,13 +26358,14 @@ function registerWorkbench(ctx, deps) {
     const { sending, notice, setNotice, send: sendText } = useSending();
     const sessionRef = (0, import_react2.useRef)("");
     if (!sessionRef.current) sessionRef.current = onScreenSession(ctx);
-    const load = async (index) => {
-      setData((current) => ({ ...current, [index]: { status: "loading" } }));
+    const load = async (index, quiet2 = false) => {
+      if (!quiet2) setData((current) => ({ ...current, [index]: { status: "loading" } }));
       try {
         const result = unwrapRemote2(await remote.workbenchData({ app: app.name, pane: pane.id, widget: index }));
         const state = result?.forbidden ? { status: "forbidden" } : result?.error ? { status: "error", error: String(result.error) } : { status: "ready", value: result?.value };
-        setData((current) => ({ ...current, [index]: state }));
+        setData((current) => quiet2 && state.status !== "ready" && current[index] ? current : { ...current, [index]: state });
       } catch (error62) {
+        if (quiet2) return;
         setData((current) => ({ ...current, [index]: { status: "error", error: error62 instanceof Error ? error62.message : t("workbenchClient.networkError") } }));
       }
     };
@@ -26272,6 +26400,14 @@ function registerWorkbench(ctx, deps) {
       }).catch(() => setNotice(t("workbenchClient.checkNotSaved")));
     };
     (0, import_react2.useEffect)(loadAll, [app.name, app.version, pane.id]);
+    (0, import_react2.useEffect)(() => onSessionIdle(
+      ctx.sessions?.list,
+      subService(ctx, "uiSession", "sessionStatus"),
+      () => onScreenSession(ctx),
+      () => (pane.widgets ?? []).forEach((widget, index) => {
+        if (widget.source?.table) void load(index, true);
+      })
+    ), [app.name, app.version, pane.id]);
     (0, import_react2.useEffect)(() => {
       void loadDocBase();
     }, [app.name]);
@@ -26912,14 +27048,14 @@ var import_react5 = require("react");
 var groupOf = { experts: "app", skills: "skill", connections: "connection" };
 var tabLabels = { experts: "专家", skills: "技能", connections: "连接器" };
 var plainButton = { border: 0, background: "transparent", color: "inherit", cursor: "pointer", padding: 0, font: "inherit", textAlign: "left" };
-var chip = (active2) => ({
+var chip2 = (active2) => ({
   ...plainButton,
   padding: "3px 9px",
   borderRadius: 999,
   fontSize: 12,
   whiteSpace: "nowrap",
   border: "1px solid var(--color-border, rgba(127,127,127,.28))",
-  background: active2 ? "var(--color-primary, #4d6bfe)" : "transparent",
+  background: active2 ? "var(--color-primary, light-dark(#b04c06, #ee9550))" : "transparent",
   color: active2 ? "#fff" : "inherit"
 });
 var smallButton = (primary = false) => ({
@@ -26929,7 +27065,7 @@ var smallButton = (primary = false) => ({
   fontSize: 12,
   whiteSpace: "nowrap",
   border: primary ? 0 : "1px solid var(--color-border, rgba(127,127,127,.28))",
-  background: primary ? "var(--color-primary, #4d6bfe)" : "transparent",
+  background: primary ? "var(--color-primary, light-dark(#b04c06, #ee9550))" : "transparent",
   color: primary ? "#fff" : "inherit"
 });
 var tag = (tone = "plain") => ({
@@ -26941,7 +27077,7 @@ var tag = (tone = "plain") => ({
   whiteSpace: "nowrap",
   background: { brand: "rgba(77,107,254,.12)", green: "rgba(22,163,74,.12)", amber: "rgba(245,158,11,.16)", red: "rgba(217,45,32,.12)", plain: "rgba(127,127,127,.12)" }[tone]
 });
-var card2 = { padding: "10px 12px", borderRadius: 10, border: "1px solid var(--color-border, rgba(127,127,127,.22))", display: "flex", flexDirection: "column", gap: 6 };
+var card = { padding: "10px 12px", borderRadius: 10, border: "1px solid var(--color-border, rgba(127,127,127,.22))", display: "flex", flexDirection: "column", gap: 6 };
 var muted3 = { fontSize: 12, opacity: 0.7, lineHeight: 1.5 };
 function sortItems(items) {
   return [...items].sort((a, b) => Number(!!b.featured) - Number(!!a.featured) || Number(!!b.enabled) - Number(!!a.enabled) || a.title.localeCompare(b.title, "zh"));
@@ -26960,7 +27096,7 @@ function expertCard(h, app, enabled, state, actions) {
   const examples = app.starters ?? [];
   return h(
     "div",
-    { key: app.name, style: card2, "data-dsh-ee-ui": "center-expert" },
+    { key: app.name, style: card, "data-dsh-ee-ui": "center-expert" },
     h(
       "div",
       { style: { display: "flex", gap: 10, alignItems: "flex-start" } },
@@ -26983,7 +27119,7 @@ function expertCard(h, app, enabled, state, actions) {
     ) : null,
     open2 && (app.missing?.length ?? 0) > 0 ? h(
       "div",
-      { style: { ...muted3, color: "#b54708" } },
+      { style: { ...muted3, color: "light-dark(#b04c06, #ee9550)" } },
       `部分能力你还没有权限：${app.missing.join("、")}`,
       " ",
       app.detail_url ? h("button", { type: "button", style: { ...plainButton, textDecoration: "underline" }, onClick: () => actions.web(app.detail_url) }, "申请使用") : null
@@ -27001,7 +27137,7 @@ function expertCard(h, app, enabled, state, actions) {
 function skillCard2(h, k, state, actions) {
   return h(
     "div",
-    { key: k.name, style: card2, "data-dsh-ee-ui": "center-skill" },
+    { key: k.name, style: card, "data-dsh-ee-ui": "center-skill" },
     h(
       "div",
       { style: { display: "flex", gap: 6, alignItems: "center" } },
@@ -27024,7 +27160,7 @@ function connectionCard2(h, c, state, actions) {
   const needsAuth = c.enabled && c.auth === "needs_auth";
   return h(
     "div",
-    { key: c.name, style: card2, "data-dsh-ee-ui": "center-connection" },
+    { key: c.name, style: card, "data-dsh-ee-ui": "center-connection" },
     h(
       "div",
       { style: { display: "flex", gap: 6, alignItems: "center" } },
@@ -27043,7 +27179,7 @@ function connectionCard2(h, c, state, actions) {
       c.delivery === "optional" ? h("button", { type: "button", style: smallButton(!c.enabled && !needsAuth), disabled: state.busy, onClick: () => actions.toggle("connections", c.name, !c.enabled, c.title) }, c.enabled ? "停用" : "启用") : null,
       !needsAuth && c.detail_url ? h("button", { type: "button", style: smallButton(), onClick: () => actions.web(c.detail_url) }, "详情") : null
     ),
-    needsAuth ? h("div", { style: { ...muted3, color: "#b54708" } }, c.auth_mode === "oauth" ? "要先用你自己的账号授权，授权后回来点刷新。" : "要先在网页上填你自己的凭据，填好后回来点刷新。") : null
+    needsAuth ? h("div", { style: { ...muted3, color: "light-dark(#b04c06, #ee9550)" } }, c.auth_mode === "oauth" ? "要先用你自己的账号授权，授权后回来点刷新。" : "要先在网页上填你自己的凭据，填好后回来点刷新。") : null
   );
 }
 function centerPanel(h, state, actions) {
@@ -27098,10 +27234,10 @@ function centerPanel(h, state, actions) {
     cats.length > 0 ? h(
       "div",
       { style: { display: "flex", gap: 6, overflowX: "auto", paddingBottom: 2 } },
-      h("button", { type: "button", style: chip(category === 0), onClick: () => actions.setCategory(0) }, "全部"),
-      ...cats.map((c) => h("button", { key: c.id, type: "button", style: chip(category === c.id), onClick: () => actions.setCategory(c.id) }, c.name))
+      h("button", { type: "button", style: chip2(category === 0), onClick: () => actions.setCategory(0) }, "全部"),
+      ...cats.map((c) => h("button", { key: c.id, type: "button", style: chip2(category === c.id), onClick: () => actions.setCategory(c.id) }, c.name))
     ) : null,
-    pending > 0 ? h("div", { style: { ...muted3, color: "#b54708" } }, `有 ${pending} 个连接器要先授权才能用。`) : null,
+    pending > 0 ? h("div", { style: { ...muted3, color: "light-dark(#b04c06, #ee9550)" } }, `有 ${pending} 个连接器要先授权才能用。`) : null,
     state.notice ? h("p", { role: "status", style: { ...muted3, margin: 0 } }, state.notice) : null,
     list.length > 0 ? h("div", { style: { display: "flex", flexDirection: "column", gap: 8 } }, ...list) : h("div", { style: muted3 }, state.query || category ? "没有匹配的条目。" : tab === "experts" ? "还没有可用的专家。" : tab === "skills" ? "还没有可用的技能。" : "还没有可用的连接器。")
   );
@@ -27268,10 +27404,10 @@ function createOverviewStore(remote) {
     for (const listener of listeners3) listener();
     if (!wasIn && snapshot.data?.me) for (const listener of loginListeners) listener();
   };
-  const refresh = async (quiet = false) => {
+  const refresh = async (quiet2 = false) => {
     if (inflight) return;
     inflight = true;
-    if (!quiet) update({ busy: true });
+    if (!quiet2) update({ busy: true });
     try {
       const data = unwrapRemote(await Promise.race([
         remote.overview(),
@@ -27282,7 +27418,7 @@ function createOverviewStore(remote) {
       update({ failed: true, failure: void 0 });
     } finally {
       inflight = false;
-      if (!quiet) update({ busy: false });
+      if (!quiet2) update({ busy: false });
     }
   };
   const pollLogin = () => {

@@ -200,6 +200,7 @@ export default {
           "title": "Xinghe Tech",
           "summary": "सॉफ़्टवेयर कंपनी: विभागीय ज्ञान, बिज़नेस सिस्टम और कर्मचारी ऐप।"
         },
+        factory: { title: "Henggong Precision", summary: "10 लोगों का पार्ट्स कारखाना: कोटेशन, उत्पादन, गुणवत्ता और स्टॉक।" },
         "novel": {
           "title": "Shanhai Studio",
           "summary": "लेखन टीम: संदर्भ, अध्याय सहयोग और विशेषज्ञ समीक्षा।"

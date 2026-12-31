@@ -7,12 +7,13 @@ import (
 	"github.com/hikariming/dsh-ee/server/internal/store"
 )
 
-// 示例场景：除了示例公司「星河科技」，还有小团队的场景（先做了一个写小说的工作室）。
+// 示例场景：除了示例公司「星河科技」，还有写小说的四人工作室和十个人的零件加工厂。
 // 管理员导入时选一个；可以都导入，互相看不到对方的应用（见 demoIsolate）。设定见 docs/demo-company.md。
 
 const (
 	demoScenarioCompany = "xinghe"
 	demoScenarioNovel   = "novel"
+	demoScenarioFactory = "factory"
 )
 
 type demoScenario struct {
@@ -39,6 +40,15 @@ func demoScenarios() []demoScenario {
 			assets:   demoAssets,
 			selfApps: demoSelfApps,
 			guide:    demoGuide,
+		},
+		{
+			ID: demoScenarioFactory, Kind: "company", Title: "恒工精密",
+			Summary:  "10 个人的精密零件加工厂：报价规则、作业与设备、质量三个知识库，报价接单、生产协同、车间问答三个应用，一位质量异常专家。从询价、排产、报工、质检到库存都有数据。",
+			users:    demoFactoryUsers,
+			kbases:   demoFactoryKBases,
+			assets:   demoFactoryAssets,
+			selfApps: demoFactorySelfApps,
+			guide:    demoFactoryGuide,
 		},
 		{
 			ID: demoScenarioNovel, Kind: "team", Title: "山海工作室",
@@ -102,7 +112,7 @@ func demoGuideSteps(sc string, users []demoUser, steps [][4]string) []demoGuideS
 }
 
 // 场景标识 → 名字（卡片上分组用；和 demoScenarios 里的 Title 一致）
-var demoScenarioTitles = map[string]string{demoScenarioCompany: "星河科技", demoScenarioNovel: "山海工作室"}
+var demoScenarioTitles = map[string]string{demoScenarioCompany: "星河科技", demoScenarioNovel: "山海工作室", demoScenarioFactory: "恒工精密"}
 
 // demoDepartments 是一个场景里成员所在的部门（去重，按出现顺序）。
 func (sc *demoScenario) departments() []string {

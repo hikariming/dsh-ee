@@ -94,7 +94,7 @@ export default async function (t) {
   await admin.getByRole("button", { name: "范围内的人自动生效", exact: true }).click();
   await admin.getByRole("button", { name: "提交", exact: true }).click();
   await admin.waitForURL(/\/assets\/\d+$/);
-  await admin.getByText("🧾", { exact: true }).first().waitFor();
+  await admin.locator("[data-app-icon=invoice]").first().waitFor();
   cat = await dsh(token, "GET", "/api/dsh/catalog");
   const catalogApp = cat.data.apps.find((a) => a.name === app);
   const legacyApp = cat.data.skills.find((s) => s.name === app);
@@ -103,7 +103,7 @@ export default async function (t) {
   step("微应用能保存图标与打开方式，详情页显示图标，DSH 目录单独列出且保留旧 skills 条目");
   await admin.goto(`${BASE}/apps`);
   const appRow = admin.locator("div.kou-card", { hasText: `E2E 报销助手 ${tag}` }).last();
-  await appRow.getByText("🧾", { exact: true }).waitFor();
+  await appRow.locator("[data-app-icon=invoice]").waitFor();
   await shot(admin, "hub-app-icon");
 
   // ---- 微应用工作台：插入示例 → 服务端拒绝不在依赖里的连接 → 改成合法配置 → 预览 → 保存并下发 ----

@@ -1,3 +1,4 @@
+import { AppIcon } from "../components/app-icon";
 import { useState } from "react";
 import { Link, useNavigate } from "react-router";
 import { Copy, Plus, LayoutGrid, Layers } from "lucide-react";
@@ -46,9 +47,13 @@ function Row({ a, roleName, onShare }: { a: HubAsset; roleName: (id: number) => 
   const Icon = KIND_ICONS[a.kind];
   return (
     <li className="flex flex-wrap items-center gap-x-4 gap-y-3 border-t border-neutral-100 px-5 py-4 first:border-t-0">
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-600 dark:bg-brand-400/15 dark:text-brand-200">
-        {a.kind === "app" && a.spec.icon ? <span className="text-xl leading-none">{a.spec.icon}</span> : <Icon size={18} />}
-      </span>
+      {a.kind === "app" ? (
+        <AppIcon icon={a.spec.icon} title={a.spec.title} size={40} />
+      ) : (
+        <span className="flex size-10 shrink-0 items-center justify-center rounded-md border border-(--rule-strong) text-(--ink-1)">
+          <Icon size={18} aria-hidden />
+        </span>
+      )}
       {/* basis：窄屏放不下时，右边的操作按钮整组换到下一行，而不是把标题挤成一列字 */}
       <div className="min-w-0 flex-1 basis-52">
         <div className="flex flex-wrap items-center gap-2">

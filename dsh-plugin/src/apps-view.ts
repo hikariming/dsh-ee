@@ -1,5 +1,6 @@
 import type { CatalogApp, CenterConnection, CenterData, CenterSkill } from "./skills.js";
 import { t } from "./i18n/index.js";
+import { appGlyph } from "./app-icon.js";
 import type { AppSessionStatus } from "./session-status.js";
 
 /** 「查看更多」浮层顶部的分类标签：应用 / 技能 / 连接器 */
@@ -86,28 +87,24 @@ export interface AppsViewActions {
 
 const buttonStyle = { border: 0, background: "transparent", color: "inherit", cursor: "pointer", padding: 0, textAlign: "left" as const };
 
-/** 按应用名给图标配一个底色：同一个应用每次都一样，亮色 / 暗色主题下都只是淡淡一层。 */
-const tileHues = ["#4d6bfe", "#00a3bf", "#16a34a", "#f59e0b", "#db2777", "#8b5cf6", "#0ea5e9", "#ef4444"];
-export function tileHue(name: string): string {
-  let hash = 0;
-  for (const ch of name) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
-  return tileHues[hash % tileHues.length];
-}
+/** 强调色：kou 的橙，亮暗跟着宿主的 color-scheme。 */
+const accent = "light-dark(#b04c06, #ee9550)";
+const accentText = "light-dark(#fff, #1a1c21)";
+const alert = "light-dark(#c4124a, #f2587a)";
+const line = "color-mix(in srgb, currentColor 11%, transparent)";
+const lineStrong = "color-mix(in srgb, currentColor 19%, transparent)";
+const quiet = "color-mix(in srgb, currentColor 64%, transparent)";
 
-/** 卡片上的大图标：圆角方块、按应用名配的淡色底。 */
-export function appTileIcon(createElement: (...args: any[]) => any, app: CatalogApp, size = 40) {
-  const hue = tileHue(app.name);
+/** 卡片上的图标：细边方块里一个线条图标（或 emoji、标题首字）。 */
+export function appTileIcon(createElement: (...args: any[]) => any, app: Pick<CatalogApp, "icon" | "title">, size = 40) {
   return createElement("span", {
     "aria-hidden": true,
-    style: { width: size, height: size, flex: `0 0 ${size}px`, display: "inline-flex", alignItems: "center", justifyContent: "center", borderRadius: Math.round(size * 0.28), fontSize: Math.round(size * 0.5), background: `linear-gradient(135deg, color-mix(in srgb, ${hue} 20%, transparent), color-mix(in srgb, ${hue} 7%, transparent))`, boxShadow: `inset 0 0 0 1px color-mix(in srgb, ${hue} 18%, transparent)` },
-  }, app.icon || Array.from(app.title)[0] || "?");
+    style: { "--ee-a": accent, width: size, height: size, flex: `0 0 ${size}px`, display: "inline-flex", alignItems: "center", justifyContent: "center", borderRadius: 6, boxSizing: "border-box", border: `1px solid ${lineStrong}`, fontSize: Math.round(size * 0.45), fontWeight: 500 },
+  }, appGlyph(createElement, app.icon, app.title, Math.round(size * 0.56)));
 }
 
-export function appIcon(createElement: (...args: any[]) => any, app: CatalogApp) {
-  return createElement("span", {
-    "aria-hidden": true,
-    style: { width: 30, height: 30, flex: "0 0 30px", display: "inline-flex", alignItems: "center", justifyContent: "center", borderRadius: "50%", background: "color-mix(in srgb, currentColor 10%, transparent)", fontSize: 16 },
-  }, app.icon || Array.from(app.title)[0] || "?");
+export function appIcon(createElement: (...args: any[]) => any, app: Pick<CatalogApp, "icon" | "title">) {
+  return appTileIcon(createElement, app, 28);
 }
 
 export function appTile(createElement: (...args: any[]) => any, app: CatalogApp, onOpen: () => void) {
@@ -124,7 +121,7 @@ function starterItems(createElement: (...args: any[]) => any, app: CatalogApp, a
   const starters = (app.starters ?? []).filter(Boolean).slice(0, 6);
   if (!starters.length || !actions.startWith) return [];
   return [
-    createElement("div", { key: "starters-title", style: { padding: "7px 7px 3px", fontSize: 11, opacity: 0.6, borderTop: "1px solid color-mix(in srgb, currentColor 12%, transparent)", marginTop: 4 } }, t("appsView.startersTitle")),
+    createElement("div", { key: "starters-title", style: { padding: "7px 7px 3px", fontSize: 12, opacity: 0.6, borderTop: "1px solid color-mix(in srgb, currentColor 12%, transparent)", marginTop: 4 } }, t("appsView.startersTitle")),
     ...starters.map((starter, index) => createElement("button", {
       key: `starter-${index}`, type: "button", title: starter,
       style: { ...buttonStyle, display: "block", width: "100%", padding: 7, maxWidth: 260, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" },
@@ -137,7 +134,7 @@ function disableItem(createElement: (...args: any[]) => any, app: CatalogApp, ac
   if (app.delivery !== "optional" || !actions.disable) return null;
   return createElement("button", {
     type: "button",
-    style: { ...buttonStyle, display: "block", width: "100%", padding: 7, color: confirming ? "#b91c1c" : "inherit" },
+    style: { ...buttonStyle, display: "block", width: "100%", padding: 7, color: confirming ? alert : "inherit" },
     onClick: () => { close(); actions.disable!(app, confirming); },
   }, confirming ? t("appsView.confirmDisable") : t("appsView.disable"));
 }
@@ -182,7 +179,7 @@ function appMenu(createElement: (...args: any[]) => any, app: CatalogApp, action
 /** 「部分能力不可用」：能打开网页详情时是按钮，点开看缺什么、一键申请。 */
 function missingBadge(createElement: (...args: any[]) => any, app: CatalogApp, actions: AppsViewActions) {
   if (!app.missing?.length) return null;
-  const style = { fontSize: 11, color: "#d97706", whiteSpace: "nowrap" };
+  const style = { fontSize: 12, color: accent, whiteSpace: "nowrap" };
   const title = t("appsView.missingList", { missing: app.missing.join(t("common.listSeparator")) });
   if (!actions.details || !app.detail_url) return createElement("span", { title, style }, t("appsView.missing"));
   return createElement("button", {
@@ -192,7 +189,7 @@ function missingBadge(createElement: (...args: any[]) => any, app: CatalogApp, a
   }, t("appsView.missingApply"));
 }
 
-const statusViewOf = (status?: AppSessionStatus) => status === "need" ? { label: t("common.pendingDecision"), color: "#d97706" } : status === "busy" ? { label: t("common.working"), color: "#2563eb" } : status === "done" ? { label: t("common.turnEnded"), color: "#737373" } : undefined;
+const statusViewOf = (status?: AppSessionStatus) => status === "need" ? { label: t("common.pendingDecision"), color: accent } : status === "busy" ? { label: t("common.working"), color: quiet } : status === "done" ? { label: t("common.turnEnded"), color: quiet } : undefined;
 
 function appRow(createElement: (...args: any[]) => any, app: CatalogApp, actions: AppsViewActions, status?: AppSessionStatus, confirming = false, menuOpen = false, anchor?: MenuAnchor) {
   const statusView = statusViewOf(status);
@@ -205,17 +202,18 @@ function appRow(createElement: (...args: any[]) => any, app: CatalogApp, actions
 
 const matchesQuery = (app: CatalogApp, query: string) => !query || `${app.title} ${app.description} ${app.name}`.toLowerCase().includes(query);
 
-/** 浮层与卡片共用的样式：Stripe 式的细边框、柔和阴影、悬停微微上浮。 */
+/** 浮层与卡片共用的样式：细边框，悬停只加深边线。 */
 const galleryCss = [
-  ".dshee-gcard{transition:border-color .15s,box-shadow .15s,transform .15s}",
-  ".dshee-gcard:hover{border-color:color-mix(in srgb,#4d6bfe 45%,transparent)!important;box-shadow:0 10px 24px -12px color-mix(in srgb,#4d6bfe 45%,transparent),0 2px 6px -2px color-mix(in srgb,currentColor 10%,transparent)!important;transform:translateY(-2px)}",
-  ".dshee-gcard:focus-visible{outline:2px solid #4d6bfe;outline-offset:2px}",
-  ".dshee-gsearch:focus{outline:none;border-color:#4d6bfe!important;box-shadow:0 0 0 3px color-mix(in srgb,#4d6bfe 18%,transparent)}",
-  "@keyframes dshee-pop{from{opacity:0;transform:translateY(8px) scale(.985)}to{opacity:1;transform:none}}",
+  ".dshee-gcard{transition:border-color .15s,background .15s}",
+  ".dshee-gcard:hover{border-color:color-mix(in srgb,currentColor 38%,transparent)!important}",
+  `.dshee-gcard:focus-visible{outline:2px solid ${accent};outline-offset:2px}`,
+  `.dshee-gsearch:focus{outline:none;border-color:${accent}!important;box-shadow:0 0 0 3px color-mix(in srgb,${accent} 15%,transparent)}`,
+  "@keyframes dshee-pop{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}",
   "@keyframes dshee-fade{from{opacity:0}to{opacity:1}}",
 ].join("");
 
-const badgeStyle = (color: string) => ({ fontSize: 10.5, fontWeight: 600, padding: "1px 7px", borderRadius: 999, color, background: `color-mix(in srgb, ${color} 13%, transparent)`, whiteSpace: "nowrap" as const });
+/** 细边小标；有颜色的只有要处理的。 */
+const badgeStyle = (color = quiet) => ({ display: "inline-flex", alignItems: "center", height: 20, boxSizing: "border-box" as const, fontSize: 12, lineHeight: 1, padding: "0 6px", borderRadius: 4, color, border: `1px solid ${lineStrong}`, whiteSpace: "nowrap" as const });
 
 /** 卡片右上角的标记：状态、新上线、待处理数。 */
 function cardBadges(createElement: (...args: any[]) => any, app: CatalogApp, status?: AppSessionStatus) {
@@ -223,8 +221,8 @@ function cardBadges(createElement: (...args: any[]) => any, app: CatalogApp, sta
   const todo = (app as any).todo;
   return [
     statusView ? createElement("span", { key: "status", style: badgeStyle(statusView.color) }, statusView.label) : null,
-    todo ? createElement("span", { key: "todo", style: badgeStyle("#2563eb") }, t("appsView.todoBadge", { count: todo })) : null,
-    (app as any).new ? createElement("span", { key: "new", style: badgeStyle("#d97706") }, t("common.newBadge")) : null,
+    todo ? createElement("span", { key: "todo", style: badgeStyle(accent) }, t("appsView.todoBadge", { count: todo })) : null,
+    (app as any).new ? createElement("span", { key: "new", style: badgeStyle(accent) }, t("common.newBadge")) : null,
   ].filter(Boolean);
 }
 
@@ -235,16 +233,16 @@ function galleryCard(createElement: (...args: any[]) => any, app: CatalogApp, st
   return createElement("div", {
     key: app.name, "data-dsh-ee-app": app.name, className: "dshee-gcard", role: "button", tabIndex: 0, title: app.description,
     onClick: open, onKeyDown: (event: any) => { if (event?.key === "Enter" || event?.key === " ") { event.preventDefault?.(); open(); } },
-    style: { position: "relative", display: "flex", flexDirection: "column", gap: 10, padding: 14, borderRadius: 14, border: "1px solid color-mix(in srgb, currentColor 11%, transparent)", background: "color-mix(in srgb, currentColor 1.5%, Canvas)", boxShadow: "0 1px 2px color-mix(in srgb, currentColor 5%, transparent)", cursor: "pointer", minWidth: 0, textAlign: "left" },
+    style: { position: "relative", display: "flex", flexDirection: "column", gap: 10, padding: 16, borderRadius: 8, border: `1px solid ${line}`, background: "transparent", cursor: "pointer", minWidth: 0, textAlign: "left" },
   },
     createElement("div", { style: { display: "flex", alignItems: "flex-start", justifyContent: "space-between", gap: 8 } },
       appTileIcon(createElement, app, 40),
       createElement("div", { style: { display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: 4 } }, ...cardBadges(createElement, app, status))),
     createElement("div", { style: { minWidth: 0 } },
-      createElement("div", { style: { fontSize: 14, fontWeight: 600, letterSpacing: "0.01em", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, app.title),
+      createElement("div", { style: { fontSize: 14, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, app.title),
       createElement("div", { style: { marginTop: 4, fontSize: 12, lineHeight: 1.55, opacity: 0.62, minHeight: 37, overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" } }, app.description || app.starters?.[0] || "")),
     createElement("div", { style: { display: "flex", alignItems: "center", justifyContent: "space-between", gap: 6, marginTop: "auto" }, onClick: (event: any) => event?.stopPropagation?.() },
-      app.missing?.length ? missingBadge(createElement, app, actions) : createElement("button", { type: "button", onClick: open, style: { ...buttonStyle, fontSize: 12, fontWeight: 600, color: "#4d6bfe" } }, t("appsView.openArrow")),
+      app.missing?.length ? missingBadge(createElement, app, actions) : createElement("button", { type: "button", onClick: open, style: { ...buttonStyle, fontSize: 12, fontWeight: 600, color: accent } }, t("appsView.openArrow")),
       actions.toggleMenu ? appMenu(createElement, app, actions, state.confirmDisable === app.name, state.menuFor === app.name, state.menuAnchor) : null));
 }
 
@@ -252,17 +250,17 @@ function galleryCard(createElement: (...args: any[]) => any, app: CatalogApp, st
 function availableCard(createElement: (...args: any[]) => any, app: CatalogApp, actions: AppsViewActions) {
   return createElement("div", {
     key: app.name, "data-dsh-ee-available": app.name,
-    style: { display: "flex", alignItems: "center", gap: 10, padding: 12, borderRadius: 12, border: "1px dashed color-mix(in srgb, currentColor 18%, transparent)", minWidth: 0 },
+    style: { display: "flex", alignItems: "center", gap: 10, padding: 12, borderRadius: 8, border: `1px dashed ${lineStrong}`, minWidth: 0 },
   },
     appTileIcon(createElement, app, 34),
     createElement("span", { style: { flex: 1, minWidth: 0 } },
       createElement("span", { style: { display: "block", fontSize: 13, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, app.title),
-      app.description ? createElement("span", { style: { display: "block", fontSize: 11.5, opacity: 0.6, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, title: app.description }, app.description) : null),
-    createElement("button", { type: "button", onClick: () => actions.enable!(app), style: { ...buttonStyle, border: "1px solid #4d6bfe", color: "#4d6bfe", borderRadius: 8, padding: "3px 10px", fontSize: 12, fontWeight: 600, flex: "0 0 auto" } }, t("appsView.enable")));
+      app.description ? createElement("span", { style: { display: "block", fontSize: 12, opacity: 0.6, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, title: app.description }, app.description) : null),
+    createElement("button", { type: "button", onClick: () => actions.enable!(app), style: { ...buttonStyle, border: `1px solid ${accent}`, color: accent, borderRadius: 6, padding: "4px 10px", fontSize: 12, fontWeight: 600, flex: "0 0 auto" } }, t("appsView.enable")));
 }
 
-const capButton = (primary: boolean) => ({ ...buttonStyle, border: primary ? "1px solid #4d6bfe" : "1px solid color-mix(in srgb, currentColor 18%, transparent)", color: primary ? "#4d6bfe" : "inherit", borderRadius: 8, padding: "3px 10px", fontSize: 12, fontWeight: 600, flex: "0 0 auto" });
-const capCardStyle = { display: "flex", flexDirection: "column" as const, gap: 10, padding: 14, borderRadius: 14, border: "1px solid color-mix(in srgb, currentColor 11%, transparent)", background: "color-mix(in srgb, currentColor 1.5%, Canvas)", boxShadow: "0 1px 2px color-mix(in srgb, currentColor 5%, transparent)", minWidth: 0 };
+const capButton = (primary: boolean) => ({ ...buttonStyle, border: `1px solid ${primary ? accent : lineStrong}`, background: primary ? accent : "transparent", color: primary ? accentText : "inherit", borderRadius: 6, padding: "4px 10px", fontSize: 12, fontWeight: 500, flex: "0 0 auto" });
+const capCardStyle = { display: "flex", flexDirection: "column" as const, gap: 10, padding: 16, borderRadius: 8, border: `1px solid ${line}`, background: "transparent", minWidth: 0 };
 
 /** 技能 / 连接器卡片的骨架：图标 + 状态标记、标题、两行说明、底部一行标签与按钮。 */
 function capabilityCard(createElement: (...args: any[]) => any, key: string, ui: string, icon: CatalogApp, badges: any[], description: string, footer: any[]) {
@@ -271,24 +269,24 @@ function capabilityCard(createElement: (...args: any[]) => any, key: string, ui:
       appTileIcon(createElement, icon, 40),
       createElement("div", { style: { display: "flex", flexWrap: "wrap", justifyContent: "flex-end", gap: 4 } }, ...badges.filter(Boolean))),
     createElement("div", { style: { minWidth: 0 } },
-      createElement("div", { style: { fontSize: 14, fontWeight: 600, letterSpacing: "0.01em", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, icon.title),
+      createElement("div", { style: { fontSize: 14, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, icon.title),
       createElement("div", { style: { marginTop: 4, fontSize: 12, lineHeight: 1.55, opacity: 0.62, minHeight: 37, overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" } }, description)),
     createElement("div", { style: { display: "flex", alignItems: "center", gap: 6, flexWrap: "wrap", marginTop: "auto" } }, ...footer.filter(Boolean)));
 }
 
 function capStatus(createElement: (...args: any[]) => any, enabled: boolean, delivery: string) {
   return enabled
-    ? createElement("span", { key: "status", style: badgeStyle("#16a34a") }, delivery === "auto" ? t("appsView.statusAuto") : t("appsView.statusEnabled"))
-    : createElement("span", { key: "status", style: badgeStyle("#737373") }, t("appsView.statusOff"));
+    ? createElement("span", { key: "status", style: badgeStyle() }, delivery === "auto" ? t("appsView.statusAuto") : t("appsView.statusEnabled"))
+    : createElement("span", { key: "status", style: badgeStyle() }, t("appsView.statusOff"));
 }
 
 function skillCard(createElement: (...args: any[]) => any, k: CenterSkill, actions: AppsViewActions) {
-  const icon = { name: k.name, title: k.title, icon: k.kind === "prompt" ? "💬" : "🧩" } as CatalogApp;
+  const icon = { name: k.name, title: k.title, icon: k.kind === "prompt" ? "change" : "gear" } as CatalogApp;
   return capabilityCard(createElement, k.name, "gallery-skill", icon,
-    [k.featured ? createElement("span", { key: "featured", style: badgeStyle("#d97706") }, t("appsView.featured")) : null, capStatus(createElement, k.enabled, k.delivery)],
+    [k.featured ? createElement("span", { key: "featured", style: badgeStyle(accent) }, t("appsView.featured")) : null, capStatus(createElement, k.enabled, k.delivery)],
     k.description,
     [
-      createElement("code", { key: "name", style: { fontSize: 11, opacity: 0.6, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 } }, k.kind === "prompt" ? `/${k.name}` : k.name),
+      createElement("code", { key: "name", style: { fontSize: 12, opacity: 0.6, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 } }, k.kind === "prompt" ? `/${k.name}` : k.name),
       createElement("span", { key: "gap", style: { flex: 1 } }),
       k.delivery === "optional" && actions.toggleCapability ? createElement("button", { key: "toggle", type: "button", style: capButton(!k.enabled), onClick: () => actions.toggleCapability!("skills", k.name, !k.enabled, k.title) }, k.enabled ? t("appsView.disable") : t("appsView.enable")) : null,
       k.detail_url && actions.openUrl ? createElement("button", { key: "preview", type: "button", style: capButton(false), onClick: () => actions.openUrl!(k.detail_url!) }, t("appsView.preview")) : null,
@@ -297,16 +295,16 @@ function skillCard(createElement: (...args: any[]) => any, k: CenterSkill, actio
 
 function connectionCard(createElement: (...args: any[]) => any, c: CenterConnection, actions: AppsViewActions) {
   const needsAuth = c.enabled && c.auth === "needs_auth";
-  const icon = { name: c.name, title: c.title, icon: "🔌" } as CatalogApp;
+  const icon = { name: c.name, title: c.title, icon: "dependency" } as CatalogApp;
   return capabilityCard(createElement, c.name, "gallery-connection", icon,
     [
-      c.featured ? createElement("span", { key: "featured", style: badgeStyle("#d97706") }, t("appsView.featured")) : null,
-      needsAuth ? createElement("span", { key: "status", style: badgeStyle("#dc2626") }, t("appsView.statusNeedsAuth")) : capStatus(createElement, c.enabled, c.delivery),
+      c.featured ? createElement("span", { key: "featured", style: badgeStyle(accent) }, t("appsView.featured")) : null,
+      needsAuth ? createElement("span", { key: "status", style: badgeStyle(alert) }, t("appsView.statusNeedsAuth")) : capStatus(createElement, c.enabled, c.delivery),
     ],
     c.description,
     [
-      createElement("span", { key: "tools", style: badgeStyle("#737373") }, t("appsView.toolsCount", { count: c.tools })),
-      createElement("span", { key: "writes", style: badgeStyle(c.writes ? "#d97706" : "#737373") }, c.writes ? t("appsView.readWrite") : t("appsView.readOnly")),
+      createElement("span", { key: "tools", style: badgeStyle() }, t("appsView.toolsCount", { count: c.tools })),
+      createElement("span", { key: "writes", style: badgeStyle(c.writes ? accent : quiet) }, c.writes ? t("appsView.readWrite") : t("appsView.readOnly")),
       createElement("span", { key: "gap", style: { flex: 1 } }),
       needsAuth && c.detail_url && actions.openUrl ? createElement("button", { key: "auth", type: "button", style: capButton(true), onClick: () => actions.openUrl!(c.detail_url!) }, t("appsView.authorize")) : null,
       c.delivery === "optional" && actions.toggleCapability ? createElement("button", { key: "toggle", type: "button", style: capButton(!c.enabled && !needsAuth), onClick: () => actions.toggleCapability!("connections", c.name, !c.enabled, c.title) }, c.enabled ? t("appsView.disable") : t("appsView.enable")) : null,
@@ -351,7 +349,7 @@ export function appsGallery(createElement: (...args: any[]) => any, state: AppsV
     const list = sortCaps(connections.filter((c) => matchesCap(c, query)));
     const pending = connections.filter((c) => c.enabled && c.auth === "needs_auth").length;
     body = [
-      pending ? createElement("div", { key: "pending", role: "status", style: { fontSize: 12, color: "#d97706" } }, t("appsView.needsAuthHint", { count: pending })) : null,
+      pending ? createElement("div", { key: "pending", role: "status", style: { fontSize: 12, color: accent } }, t("appsView.needsAuthHint", { count: pending })) : null,
       list.length ? createElement("div", { key: "grid", style: grid }, ...list.map((c) => connectionCard(createElement, c, actions))) : empty(query ? t("appsView.noMatches") : t("appsView.noConnections")),
     ];
   } else {
@@ -367,26 +365,26 @@ export function appsGallery(createElement: (...args: any[]) => any, state: AppsV
   const tabBar = tabs.length > 1 ? createElement("div", { role: "tablist", "data-dsh-ee-ui": "gallery-tabs", style: { display: "flex", gap: 4, padding: "0 22px", borderBottom: "1px solid color-mix(in srgb, currentColor 9%, transparent)" } },
     ...tabs.map((k) => createElement("button", {
       key: k, type: "button", role: "tab", "aria-selected": k === tab, "data-dsh-ee-tab": k, onClick: () => actions.setTab?.(k),
-      style: { ...buttonStyle, padding: "9px 10px 8px", marginBottom: -1, fontSize: 13, fontWeight: k === tab ? 650 : 500, opacity: k === tab ? 1 : 0.62, borderBottom: `2px solid ${k === tab ? "#4d6bfe" : "transparent"}` },
-    }, tabLabel(k), createElement("span", { style: { marginLeft: 5, fontSize: 11.5, opacity: 0.6 } }, String(tabCount(k)))))) : null;
-  return createElement("div", { "data-dsh-ee-ui": "apps-gallery", onClick: close, style: { position: "fixed", inset: 0, zIndex: 60, background: "rgba(10, 37, 64, 0.38)", backdropFilter: "blur(3px)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20, animation: "dshee-fade .15s ease-out" } },
+      style: { ...buttonStyle, padding: "9px 10px 8px", marginBottom: -1, fontSize: 13, fontWeight: k === tab ? 650 : 500, opacity: k === tab ? 1 : 0.62, borderBottom: `2px solid ${k === tab ? accent : "transparent"}` },
+    }, tabLabel(k), createElement("span", { style: { marginLeft: 5, fontSize: 12, opacity: 0.6 } }, String(tabCount(k)))))) : null;
+  return createElement("div", { "data-dsh-ee-ui": "apps-gallery", onClick: close, style: { position: "fixed", inset: 0, zIndex: 60, background: "rgba(15, 17, 22, 0.42)", display: "flex", alignItems: "center", justifyContent: "center", padding: 20, animation: "dshee-fade .15s ease-out" } },
     createElement("style", null, galleryCss),
     createElement("div", {
       role: "dialog", "aria-modal": "true", "aria-label": t("apps.enterpriseApps"), onClick: (event: any) => event?.stopPropagation?.(),
-      style: { width: "min(920px, calc(100vw - 32px))", maxHeight: "min(720px, calc(100vh - 40px))", display: "flex", flexDirection: "column", borderRadius: 18, border: "1px solid color-mix(in srgb, currentColor 12%, transparent)", background: "Canvas", color: "CanvasText", boxShadow: "0 30px 60px -12px rgba(50, 50, 93, 0.3), 0 18px 36px -18px rgba(0, 0, 0, 0.35)", fontSize: 13, overflow: "hidden", animation: "dshee-pop .2s ease-out" },
+      style: { width: "min(920px, calc(100vw - 32px))", maxHeight: "min(720px, calc(100vh - 40px))", display: "flex", flexDirection: "column", borderRadius: 10, border: "1px solid color-mix(in srgb, currentColor 12%, transparent)", background: "Canvas", color: "CanvasText", boxShadow: "0 24px 60px -16px rgba(0, 0, 0, 0.35)", fontSize: 13, overflow: "hidden", animation: "dshee-pop .2s ease-out" },
     },
       createElement("div", { style: { display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap", padding: tabBar ? "18px 22px 6px" : "18px 22px 14px", borderBottom: tabBar ? undefined : "1px solid color-mix(in srgb, currentColor 9%, transparent)" } },
         createElement("div", { style: { flex: "1 1 200px", minWidth: 0 } },
           createElement("div", { style: { fontSize: 17, fontWeight: 650, letterSpacing: "-0.01em" } }, t("apps.enterpriseApps")),
           createElement("div", { style: { fontSize: 12, opacity: 0.6, marginTop: 2 } }, subtitle)),
-        createElement("input", { "aria-label": t("appsView.searchAppsAria"), className: "dshee-gsearch", value: state.query ?? "", onChange: (event: any) => actions.search(event.target.value), placeholder, style: { flex: "1 1 220px", maxWidth: 300, boxSizing: "border-box", height: 34, padding: "0 12px", borderRadius: 9, border: "1px solid color-mix(in srgb, currentColor 16%, transparent)", background: "transparent", color: "inherit", fontSize: 13 } }),
+        createElement("input", { "aria-label": t("appsView.searchAppsAria"), className: "dshee-gsearch", value: state.query ?? "", onChange: (event: any) => actions.search(event.target.value), placeholder, style: { flex: "1 1 220px", maxWidth: 300, boxSizing: "border-box", height: 34, padding: "0 12px", borderRadius: 6, border: "1px solid color-mix(in srgb, currentColor 16%, transparent)", background: "transparent", color: "inherit", fontSize: 13 } }),
         createElement("button", { type: "button", "aria-label": t("common.close"), onClick: close, style: { ...buttonStyle, fontSize: 16, padding: "4px 8px", opacity: 0.6, borderRadius: 8 } }, "✕")),
       tabBar,
       createElement("div", { style: { overflowY: "auto", flex: 1, minHeight: 0, padding: "18px 22px 22px", display: "grid", gap: 20, alignContent: "start" } },
         tab !== "apps" && state.notice ? createElement("p", { key: "notice", role: "status", style: { margin: 0, fontSize: 12, opacity: 0.8 } }, state.notice) : null,
         ...body),
       actions.setSidebarHidden ? createElement("label", { style: { display: "flex", alignItems: "center", gap: 8, padding: "11px 22px", borderTop: "1px solid color-mix(in srgb, currentColor 9%, transparent)", fontSize: 12, opacity: 0.8, cursor: "pointer" } },
-        createElement("input", { type: "checkbox", checked: !state.sidebarHidden, onChange: () => actions.setSidebarHidden!(!state.sidebarHidden), style: { accentColor: "#4d6bfe" } }),
+        createElement("input", { type: "checkbox", checked: !state.sidebarHidden, onChange: () => actions.setSidebarHidden!(!state.sidebarHidden), style: { accentColor: accent } }),
         t("appsView.showInSidebar")) : null));
 }
 
@@ -414,14 +412,14 @@ export function appsSection(createElement: (...args: any[]) => any, state: AppsV
       state.collapsed ? createElement("span", { style: { fontSize: 12, fontWeight: 400, opacity: 0.6 } }, t("appsView.collapsedCount", { count: state.apps.length })) : null),
     state.hideable && actions.setSidebarHidden ? createElement("button", {
       type: "button", onClick: () => actions.setSidebarHidden!(true), title: t("appsView.hideSidebar"),
-      style: { ...buttonStyle, fontSize: 11.5, opacity: 0.5, padding: "2px 4px" },
+      style: { ...buttonStyle, fontSize: 12, opacity: 0.5, padding: "2px 4px" },
     }, t("common.hide")) : null);
   return createElement("section", { "data-dsh-ee-ui": "apps", style: { padding: "10px 12px", fontSize: 13, flex: "1 1 100%", minWidth: 0, boxSizing: "border-box" } },
     header,
     state.collapsed ? null : [
       createElement("div", { key: "list", style: { display: "grid", gap: 2 } }, ...shown.map((app) => appRow(createElement, app, actions, state.statuses?.[app.name], state.confirmDisable === app.name, state.menuFor === app.name && !state.galleryOpen, state.menuAnchor))),
       createElement("button", { key: "all", type: "button", onClick: () => actions.toggleGallery?.(), style: { ...buttonStyle, display: "flex", alignItems: "center", gap: 6, marginTop: 6, padding: "4px 0", opacity: 0.72, fontSize: 12.5 } },
-        createElement("span", { "aria-hidden": true, style: { width: 30, textAlign: "center", fontSize: 14 } }, "⊞"),
+        createElement("span", { "aria-hidden": true, style: { width: 30, textAlign: "center", fontSize: 14 } }, "+"),
         more > 0 ? t("common.viewMoreCount", { n: state.apps.length }) : t("appsView.allApps")),
       (state.available ?? []).length && actions.enable ? createElement("button", { key: "available", type: "button", onClick: () => actions.toggleGallery?.(), style: { ...buttonStyle, display: "block", marginTop: 4, fontSize: 12, opacity: 0.65 } }, t("appsView.availablePlus", { count: state.available!.length })) : null,
       state.notice ? createElement("p", { key: "notice", role: "status", style: { margin: "7px 0 0", lineHeight: 1.5, overflowWrap: "anywhere" } }, state.notice) : null,
@@ -449,8 +447,8 @@ export function heroAppsMenu(createElement: (...args: any[]) => any, apps: Catal
         appIcon(createElement, app),
         createElement("span", { style: { minWidth: 0 } },
           createElement("span", { style: { display: "block", fontSize: 13 } }, app.title),
-          createElement("span", { style: { display: "block", fontSize: 11, opacity: 0.65, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, app.starters[0] || app.description))))),
-        notice ? createElement("p", { role: "status", style: { margin: "7px 4px 0", fontSize: 11, lineHeight: 1.5, overflowWrap: "anywhere" } }, notice) : null),
+          createElement("span", { style: { display: "block", fontSize: 12, opacity: 0.65, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, app.starters[0] || app.description))))),
+        notice ? createElement("p", { role: "status", style: { margin: "7px 4px 0", fontSize: 12, lineHeight: 1.5, overflowWrap: "anywhere" } }, notice) : null),
     ] : null);
 }
 
@@ -483,7 +481,7 @@ export function inProgressView(createElement: (...args: any[]) => any, items: In
     createElement("h2", { style: { margin: "0 0 7px", fontSize: 13 } }, t("common.inProgress")),
     createElement("div", { style: { display: "grid", gap: 2 } }, ...items.map((item) => {
       const label = item.status === "need" ? t("common.pendingDecision") : t("common.working");
-      const color = item.status === "need" ? "#d97706" : "#2563eb";
+      const color = item.status === "need" ? accent : quiet;
       return createElement("button", {
         key: item.app.name, type: "button", onClick: () => onOpen(item), title: t("appsView.itemTitle", { title: item.app.title, label }),
         style: { ...buttonStyle, display: "flex", alignItems: "center", gap: 9, padding: "5px 0", width: "100%" },
@@ -491,7 +489,7 @@ export function inProgressView(createElement: (...args: any[]) => any, items: In
       createElement("span", { "aria-label": label, style: { width: 8, height: 8, flex: "0 0 8px", borderRadius: "50%", background: color } }),
       appIcon(createElement, item.app),
       createElement("span", { style: { flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, item.app.title),
-      createElement("span", { style: { fontSize: 11, color } }, label));
+      createElement("span", { style: { fontSize: 12, color } }, label));
     })));
 }
 
@@ -529,13 +527,13 @@ export function heroStrip(createElement: (...args: any[]) => any, apps: CatalogA
     createElement("span", { style: { minWidth: 0, flex: 1 } },
       createElement("span", { style: { display: "flex", alignItems: "center", gap: 5, fontSize: 13, fontWeight: 600 } },
         createElement("span", { style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, app.title),
-        (app as any).todo ? createElement("span", { style: badgeStyle("#2563eb") }, String((app as any).todo)) : (app as any).new ? createElement("span", { style: badgeStyle("#d97706") }, t("common.newBadge")) : null),
-      createElement("span", { style: { display: "block", marginTop: 2, fontSize: 11.5, opacity: 0.58, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, app.description || app.starters?.[0] || "")));
+        (app as any).todo ? createElement("span", { style: badgeStyle(accent) }, String((app as any).todo)) : (app as any).new ? createElement("span", { style: badgeStyle(accent) }, t("common.newBadge")) : null),
+      createElement("span", { style: { display: "block", marginTop: 2, fontSize: 12, opacity: 0.58, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, app.description || app.starters?.[0] || "")));
   const more = fits ? null : createElement("button", {
     key: "@more", type: "button", className: "dshee-gcard", onClick: onMore, "data-dsh-ee-ui": "hero-more",
     style: { ...tile, justifyContent: "center", borderStyle: "dashed", background: "transparent", boxShadow: "none" },
   },
-    createElement("span", { "aria-hidden": true, style: { fontSize: 16, color: "#4d6bfe" } }, "⊞"),
+    createElement("span", { "aria-hidden": true, style: { fontSize: 16, color: accent } }, "+"),
     createElement("span", { style: { fontSize: 13, fontWeight: 600 } }, t("common.viewMoreCount", { n: apps.length })));
   return createElement("div", {
     "data-dsh-ee-ui": "hero-apps", role: "region", "aria-label": t("apps.enterpriseApps"),
@@ -544,7 +542,7 @@ export function heroStrip(createElement: (...args: any[]) => any, apps: CatalogA
     createElement("style", null, galleryCss),
     createElement("div", { style: { display: "flex", alignItems: "baseline", justifyContent: "space-between", gap: 8, margin: "0 2px 8px", fontSize: 12 } },
       createElement("span", { style: { fontWeight: 600, opacity: 0.7 } }, t("apps.enterpriseApps")),
-      todos ? createElement("span", { style: { color: "#2563eb" } }, t("appsView.todosNeed", { count: todos })) : createElement("span", { style: { opacity: 0.5 } }, t("appsView.startHint"))),
+      todos ? createElement("span", { style: { color: accent } }, t("appsView.todosNeed", { count: todos })) : createElement("span", { style: { opacity: 0.5 } }, t("appsView.startHint"))),
     createElement("div", { style: { display: "grid", gridTemplateColumns: `repeat(${slots}, minmax(0, 1fr))`, gap: STRIP_GAP } }, ...shown.map(card), more),
-    notice ? createElement("p", { role: "status", style: { margin: "8px 2px 0", fontSize: 11.5, lineHeight: 1.5, overflowWrap: "anywhere" } }, notice) : null);
+    notice ? createElement("p", { role: "status", style: { margin: "8px 2px 0", fontSize: 12, lineHeight: 1.5, overflowWrap: "anywhere" } }, notice) : null);
 }

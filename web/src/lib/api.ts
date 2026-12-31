@@ -51,7 +51,7 @@ export interface DemoSite {
 }
 
 export interface DemoPersona {
-  /** 属于哪个示例场景（xinghe / novel）；登录页按它分组 */
+  /** 属于哪个示例场景（xinghe / factory / novel）；登录页按它分组 */
   scenario?: string;
   scenario_title?: string;
   username: string;

@@ -27,6 +27,10 @@ type AppRow struct {
 type AppRowQuery struct {
 	OwnerID *int64
 	Equal   map[string]string
+	// 值是其中之一
+	In map[string][]string
+	// 大小比较（日期按 YYYY-MM-DD 的文字比，数字按数值比）；没填这个字段的行不算
+	Range []AppRowRange
 	// 在这些字段里找包含 Text 的行
 	Text       string
 	TextFields []string
@@ -36,6 +40,14 @@ type AppRowQuery struct {
 	Desc        bool
 	Limit       int
 	Offset      int
+}
+
+// AppRowRange 是一个大小条件，Op 只能是 < <= > >=。
+type AppRowRange struct {
+	Field   string
+	Op      string
+	Value   any
+	Numeric bool
 }
 
 func jsonPath(field string) string { return "'$." + field + "'" }
@@ -50,6 +62,23 @@ func (q *AppRowQuery) where(assetID int64, table string) (string, []any) {
 	for field, v := range q.Equal {
 		conds = append(conds, "JSON_UNQUOTE(JSON_EXTRACT(data, "+jsonPath(field)+")) = ?")
 		args = append(args, v)
+	}
+	for field, vals := range q.In {
+		conds = append(conds, "JSON_UNQUOTE(JSON_EXTRACT(data, "+jsonPath(field)+")) IN (?"+strings.Repeat(", ?", len(vals)-1)+")")
+		for _, v := range vals {
+			args = append(args, v)
+		}
+	}
+	for _, r := range q.Range {
+		expr := "NULLIF(JSON_UNQUOTE(JSON_EXTRACT(data, " + jsonPath(r.Field) + ")), 'null')"
+		if r.Numeric {
+			expr = "CAST(JSON_EXTRACT(data, " + jsonPath(r.Field) + ") AS DOUBLE)"
+		}
+		conds = append(conds, "("+expr+" "+r.Op+" ? AND "+expr+" <> '')")
+		if r.Numeric {
+			conds[len(conds)-1] = expr + " " + r.Op + " ?"
+		}
+		args = append(args, r.Value)
 	}
 	if q.Text != "" && len(q.TextFields) > 0 {
 		var ors []string
@@ -128,13 +157,31 @@ func (s *Store) ListAppRows(ctx context.Context, assetID int64, table string, q 
 type AppRowGroup struct {
 	Value string
 	Count int
+	// 每组里 sum 字段的合计；没要求合计时是 0
+	Sum float64
 }
 
-// GroupAppRows 按字段分组计数，数量多的在前，最多 50 组。
-func (s *Store) GroupAppRows(ctx context.Context, assetID int64, table, field string, q AppRowQuery) ([]AppRowGroup, error) {
+func sumExpr(field string) string {
+	return "COALESCE(SUM(CAST(JSON_EXTRACT(data, " + jsonPath(field) + ") AS DOUBLE)), 0)"
+}
+
+// SumAppRows 返回符合条件的行里一个数字字段的合计。
+func (s *Store) SumAppRows(ctx context.Context, assetID int64, table, field string, q AppRowQuery) (float64, error) {
+	where, args := q.where(assetID, table)
+	var sum float64
+	err := s.db.QueryRowContext(ctx, "SELECT "+sumExpr(field)+" FROM app_rows WHERE "+where, args...).Scan(&sum)
+	return sum, err
+}
+
+// GroupAppRows 按字段分组计数，最多 50 组；数量多的在前，给了 sum（数字字段）就再算合计并按合计排。
+func (s *Store) GroupAppRows(ctx context.Context, assetID int64, table, field, sum string, q AppRowQuery) ([]AppRowGroup, error) {
 	where, args := q.where(assetID, table)
 	expr := "COALESCE(JSON_UNQUOTE(JSON_EXTRACT(data, " + jsonPath(field) + ")), '')"
-	rows, err := s.db.QueryContext(ctx, "SELECT "+expr+" AS v, COUNT(*) AS n FROM app_rows WHERE "+where+" GROUP BY v ORDER BY n DESC, v LIMIT 50", args...)
+	total, order := "0", "n"
+	if sum != "" {
+		total, order = sumExpr(sum), "s"
+	}
+	rows, err := s.db.QueryContext(ctx, "SELECT "+expr+" AS v, COUNT(*) AS n, "+total+" AS s FROM app_rows WHERE "+where+" GROUP BY v ORDER BY "+order+" DESC, v LIMIT 50", args...)
 	if err != nil {
 		return nil, err
 	}
@@ -142,7 +189,7 @@ func (s *Store) GroupAppRows(ctx context.Context, assetID int64, table, field st
 	out := []AppRowGroup{}
 	for rows.Next() {
 		var g AppRowGroup
-		if err := rows.Scan(&g.Value, &g.Count); err != nil {
+		if err := rows.Scan(&g.Value, &g.Count, &g.Sum); err != nil {
 			return nil, err
 		}
 		out = append(out, g)

@@ -8,7 +8,7 @@ import (
 
 const (
 	auditDemoImport   = "demo.import"
-	demoMonthlyTokens = 1_000_000
+	demoMonthlyTokens = 3_000_000
 )
 
 type demoKDoc struct {
@@ -18,6 +18,8 @@ type demoKDoc struct {
 type demoKBase struct {
 	Slug, Title, Description string
 	Docs                     []demoKDoc
+	// 哪些部门能查；留空是全公司
+	Departments []string
 }
 
 type demoUser struct {

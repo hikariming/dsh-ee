@@ -36,6 +36,11 @@ export default {
         xinghe: {
           tab: "Company · Xinghe Tech",
         },
+        factory: {
+          tab: "Fábrica · Henggong Precision",
+          heroTitle: "Um dia na Henggong Precision",
+          heroSubtitle: "Escolha um funcionário para testar orçamentos, produção, qualidade e estoque.",
+        },
         novel: {
           tab: "Small team · Shanhai Studio",
           heroTitle: "Experimente os aplicativos de escrita do Shanhai Studio",

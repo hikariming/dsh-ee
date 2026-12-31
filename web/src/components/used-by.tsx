@@ -1,3 +1,4 @@
+import { AppIcon } from "./app-icon";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
 import type { UsedByApp } from "../lib/api";
@@ -16,7 +17,7 @@ export function UsedByCard({ apps }: { apps: UsedByApp[] }) {
           {apps.map((x) => (
             <li key={x.id}>
               <Link to={`/assets/${x.id}`} className="inline-flex items-center gap-1.5 rounded-md border border-neutral-200 px-2.5 py-1 text-sm text-neutral-900 hover:bg-neutral-50">
-                <span>{x.icon || "🧩"}</span>
+                <AppIcon plain icon={x.icon || "gear"} title={x.title} size={16} />
                 {x.title}
               </Link>
             </li>

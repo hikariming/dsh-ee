@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/hikariming/dsh-ee/server/internal/kb"
+	"github.com/hikariming/dsh-ee/server/internal/mcp"
 	"github.com/hikariming/dsh-ee/server/internal/store"
 	"github.com/hikariming/dsh-ee/server/internal/workflow"
 )
@@ -127,6 +128,11 @@ func (e workflowTool) Execute(ctx context.Context, t workflow.Task) (any, error)
 
 // workflowConnectionTool 找到这个人现在能用的工具。
 func (s *Server) workflowConnectionTool(ctx context.Context, v viewer, slug, name string) (*store.Asset, *store.ConnectionTool, error) {
+	if slug == appConn {
+		if a, t, err := s.workflowAppTool(ctx, v); err != nil || (t != nil && t.Name == name) {
+			return a, t, err
+		}
+	}
 	assets, err := s.store.ListAssets(ctx)
 	if err != nil {
 		return nil, nil, err
@@ -146,6 +152,54 @@ func (s *Server) workflowConnectionTool(ctx context.Context, v viewer, slug, nam
 		}
 	}
 	return nil, nil, workflow.Permanent(fmt.Errorf("没有工具 %s / %s，或运行者没有使用它的权限", slug, name))
+}
+
+// workflowAppRows 执行一次 app / rows，返回和其他企业工具同样的格式。
+func (s *Server) workflowAppRows(ctx context.Context, v viewer, raw json.RawMessage) json.RawMessage {
+	var args appToolArgs
+	if err := json.Unmarshal(raw, &args); err != nil {
+		return mcp.TextResult("参数不对："+err.Error(), true)
+	}
+	t, err := s.appTargetFor(ctx, v, strings.TrimSpace(args.App), strings.TrimSpace(args.Table))
+	var out any
+	if err == nil {
+		out, err = s.appList(ctx, v, t, args.appListReq)
+	}
+	var ae *appDataError
+	switch {
+	case errors.As(err, &ae):
+		return mcp.TextResult(ae.msg, true)
+	case err != nil:
+		s.log.Error("工作流读应用数据出错", "app", args.App, "table", args.Table, "err", err)
+		return mcp.TextResult("服务器内部错误", true)
+	}
+	return jsonText(out, false)
+}
+
+// workflowAppTool 是工作流里读应用数据表的工具（app / rows）：和员工在 DSH 里用的 app__rows 是同一个，只读。
+// 没有带数据表的应用时返回 nil。
+func (s *Server) workflowAppTool(ctx context.Context, v viewer) (*store.Asset, *store.ConnectionTool, error) {
+	c, err := s.userCatalog(ctx, v)
+	if err != nil {
+		return nil, nil, err
+	}
+	targets := s.appToolTargets(ctx, v, c)
+	if len(targets) == 0 {
+		return nil, nil, nil
+	}
+	for _, d := range appToolDefs(targets) {
+		if d["name"] != appConn+"__rows" {
+			continue
+		}
+		schema, err := json.Marshal(d["inputSchema"])
+		if err != nil {
+			return nil, nil, err
+		}
+		description, _ := d["description"].(string)
+		return &store.Asset{Kind: store.KindConnection, Slug: appConn, Title: "应用数据"},
+			&store.ConnectionTool{Name: "rows", Description: description, ReadOnly: true, InputSchema: schema}, nil
+	}
+	return nil, nil, nil
 }
 
 type workflowResearch struct{ llm workflowLLM }

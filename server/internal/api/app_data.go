@@ -83,6 +83,11 @@ func (f *appField) defaultValue() (any, string) {
 			return nil, "只能是 true / false"
 		}
 		return f.Default == "true", ""
+	case "date":
+		// today、today+7：新增时才算成具体日期
+		if day, ok := relativeDay(f.Default, time.Now()); ok {
+			return day, ""
+		}
 	}
 	return cleanValue(f, f.Default)
 }
@@ -451,6 +456,7 @@ type appListReq struct {
 	Offset  int            `json:"offset"`
 	Mine    bool           `json:"mine"`
 	GroupBy string         `json:"group_by"`
+	Sum     string         `json:"sum"`
 }
 
 // rowView 是回给网页和模型的一行：字段值加上系统字段。
@@ -479,6 +485,80 @@ func (s *Server) rowViews(ctx context.Context, v viewer, t *appTarget, rows []*s
 	return out
 }
 
+const appFilterHelp = "筛选值可以是文字、数字、true / false，几个值的数组（其中之一），或大小条件，例如 {\"lt\": \"today\"}、{\"gte\": 100}"
+
+// appDayZone 决定「今天」是哪一天：跟服务器的时区；容器里通常没设时区（UTC），按东八区算，免得早上八点前还停在昨天。
+var appDayZone = func() *time.Location {
+	if _, offset := time.Now().Zone(); offset != 0 {
+		return time.Local
+	}
+	return time.FixedZone("UTC+8", 8*3600)
+}()
+
+var appRelDayRe = regexp.MustCompile(`^today(?:([+-])(\d{1,4}))?$`)
+
+// relativeDay 把 today、today+7、today-30 换成具体日期。
+func relativeDay(s string, now time.Time) (string, bool) {
+	m := appRelDayRe.FindStringSubmatch(strings.TrimSpace(s))
+	if m == nil {
+		return "", false
+	}
+	n, _ := strconv.Atoi(m[2])
+	if m[1] == "-" {
+		n = -n
+	}
+	return now.In(appDayZone).AddDate(0, 0, n).Format(time.DateOnly), true
+}
+
+// dayFilter 换算日期字段的等值条件：today 这类写法变成具体日期，写错的日期报错，免得悄悄筛出 0 条。
+func dayFilter(f *appField, val any, now time.Time) (any, string) {
+	switch x := val.(type) {
+	case string:
+		if x = strings.TrimSpace(x); x == "" {
+			return x, ""
+		}
+		if day, ok := relativeDay(x, now); ok {
+			return day, ""
+		}
+		v, msg := cleanValue(f, x)
+		if msg != "" {
+			return nil, fmt.Sprintf("字段「%s」的条件%s", f.Title, msg)
+		}
+		return v, ""
+	case []any:
+		out := make([]any, len(x))
+		for i, e := range x {
+			v, msg := dayFilter(f, e, now)
+			if msg != "" {
+				return nil, msg
+			}
+			out[i] = v
+		}
+		return out, ""
+	}
+	return val, ""
+}
+
+// appRange 把 {"lt": 值} 这样的大小条件转成查询条件；日期字段的值可以写 today、today+7、today-30。
+func appRange(f *appField, op string, raw any, now time.Time) (store.AppRowRange, string) {
+	sign := map[string]string{"lt": "<", "lte": "<=", "gt": ">", "gte": ">="}[op]
+	if sign == "" || (f.Kind != "date" && f.Kind != "number" && f.Kind != "money") {
+		return store.AppRowRange{}, "大小条件只能用在日期和数字字段上，写 lt / lte / gt / gte"
+	}
+	r := store.AppRowRange{Field: f.Name, Op: sign, Numeric: f.Kind != "date"}
+	if s, ok := raw.(string); ok && f.Kind == "date" {
+		if day, ok := relativeDay(s, now); ok {
+			raw = day
+		}
+	}
+	v, msg := cleanValue(f, raw)
+	if msg != "" {
+		return r, fmt.Sprintf("字段「%s」的条件%s", f.Title, msg)
+	}
+	r.Value = v
+	return r, ""
+}
+
 func (s *Server) appList(ctx context.Context, v viewer, t *appTarget, req appListReq) (map[string]any, error) {
 	q := store.AppRowQuery{Equal: map[string]string{}, Text: strings.TrimSpace(req.Q), Limit: req.Limit, Offset: req.Offset, Desc: req.Order != "asc"}
 	if q.Limit <= 0 || q.Limit > appListMax {
@@ -492,6 +572,12 @@ func (s *Server) appList(ctx context.Context, v viewer, t *appTarget, req appLis
 		if f == nil || f.Hidden {
 			return nil, appErr(http.StatusBadRequest, "筛选的字段 %s 不在表「%s」里", k, t.table.Title)
 		}
+		if f.Kind == "date" {
+			var msg string
+			if val, msg = dayFilter(f, val, time.Now()); msg != "" {
+				return nil, appErr(http.StatusBadRequest, "%s", msg)
+			}
+		}
 		switch x := val.(type) {
 		case string:
 			q.Equal[k] = x
@@ -499,8 +585,29 @@ func (s *Server) appList(ctx context.Context, v viewer, t *appTarget, req appLis
 			q.Equal[k] = strconv.FormatFloat(x, 'f', -1, 64)
 		case bool:
 			q.Equal[k] = strconv.FormatBool(x)
+		case []any:
+			if len(x) == 0 || len(x) > 20 {
+				return nil, appErr(http.StatusBadRequest, "多选筛选要给 1～20 个值")
+			}
+			if q.In == nil {
+				q.In = map[string][]string{}
+			}
+			for _, e := range x {
+				q.In[k] = append(q.In[k], fmt.Sprint(e))
+			}
+		case map[string]any:
+			if len(x) == 0 {
+				return nil, appErr(http.StatusBadRequest, "%s", appFilterHelp)
+			}
+			for op, raw := range x {
+				r, msg := appRange(f, op, raw, time.Now())
+				if msg != "" {
+					return nil, appErr(http.StatusBadRequest, "%s", msg)
+				}
+				q.Range = append(q.Range, r)
+			}
 		default:
-			return nil, appErr(http.StatusBadRequest, "筛选值只能是文字、数字或 true / false")
+			return nil, appErr(http.StatusBadRequest, "%s", appFilterHelp)
 		}
 	}
 	if q.Text != "" {
@@ -510,19 +617,28 @@ func (s *Server) appList(ctx context.Context, v viewer, t *appTarget, req appLis
 			}
 		}
 	}
+	if req.Sum != "" {
+		if f := t.table.field(req.Sum); f == nil || f.Hidden || (f.Kind != "number" && f.Kind != "money") {
+			return nil, appErr(http.StatusBadRequest, "合计的字段 %s 要是表「%s」里的数字或金额字段", req.Sum, t.table.Title)
+		}
+	}
 	if req.GroupBy != "" {
 		f := t.table.field(req.GroupBy)
 		if f == nil || f.Hidden {
 			return nil, appErr(http.StatusBadRequest, "分组的字段 %s 不在表「%s」里", req.GroupBy, t.table.Title)
 		}
-		groups, err := s.store.GroupAppRows(ctx, t.asset.ID, t.table.Name, f.Name, q)
+		groups, err := s.store.GroupAppRows(ctx, t.asset.ID, t.table.Name, f.Name, req.Sum, q)
 		if err != nil {
 			return nil, err
 		}
 		items := make([]map[string]any, 0, len(groups))
 		total := 0
 		for _, g := range groups {
-			items = append(items, map[string]any{f.Name: g.Value, "count": g.Count})
+			item := map[string]any{f.Name: g.Value, "count": g.Count}
+			if req.Sum != "" {
+				item["sum"] = g.Sum
+			}
+			items = append(items, item)
 			total += g.Count
 		}
 		return map[string]any{"total": total, "items": items}, nil
@@ -540,7 +656,13 @@ func (s *Server) appList(ctx context.Context, v viewer, t *appTarget, req appLis
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"total": total, "items": s.rowViews(ctx, v, t, rows)}, nil
+	out := map[string]any{"total": total, "items": s.rowViews(ctx, v, t, rows)}
+	if req.Sum != "" {
+		if out["sum"], err = s.store.SumAppRows(ctx, t.asset.ID, t.table.Name, req.Sum, q); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }
 
 func (s *Server) appInsert(ctx context.Context, r *http.Request, v viewer, t *appTarget, in []map[string]any) ([]map[string]any, error) {
@@ -766,7 +888,7 @@ func (s *Server) handleAppRows(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	q := r.URL.Query()
-	req := appListReq{Q: q.Get("q"), Sort: q.Get("sort"), Order: q.Get("order"), Mine: q.Get("mine") == "1", GroupBy: q.Get("group_by"), Filter: map[string]any{}}
+	req := appListReq{Q: q.Get("q"), Sort: q.Get("sort"), Order: q.Get("order"), Mine: q.Get("mine") == "1", GroupBy: q.Get("group_by"), Sum: q.Get("sum"), Filter: map[string]any{}}
 	req.Limit, _ = strconv.Atoi(q.Get("limit"))
 	req.Offset, _ = strconv.Atoi(q.Get("offset"))
 	for k, vals := range q {
@@ -977,7 +1099,7 @@ func appToolDefs(targets []string) []map[string]any {
 			"description": "【应用数据】查应用自带的数据表。返回 total 和 items（每行带 id、owner 填写人、mine 是不是我的、created_at）。" +
 				"group_by 按一个字段分组计数（返回 [{字段: 值, count: n}]），适合画图和统计。各自填写（own）的表只能看到自己的行，作者和管理员看全部。可用的表：\n" + list,
 			"inputSchema": map[string]any{"type": "object", "required": []string{"app", "table"}, "properties": with(map[string]any{
-				"filter":   map[string]any{"type": "object", "description": "按字段等值筛选，例如 {\"session\": \"周六上午\"}"},
+				"filter":   map[string]any{"type": "object", "description": "按字段筛选：等于 {\"session\": \"周六上午\"}；几个值之一 {\"status\": [\"加工中\", \"待质检\"]}；日期和数字可以比大小 {\"due\": {\"lt\": \"today\"}}（today、today+7 这样写相对今天的日期）"},
 				"q":        str("在文字字段里找包含这段文字的行"),
 				"sort":     str("排序字段（也可以是 created_at / updated_at）"),
 				"order":    map[string]any{"type": "string", "enum": []string{"asc", "desc"}},
@@ -985,6 +1107,7 @@ func appToolDefs(targets []string) []map[string]any {
 				"offset":   integer("跳过前几行，翻页用"),
 				"mine":     map[string]any{"type": "boolean", "description": "只看我填的"},
 				"group_by": str("按这个字段分组计数"),
+				"sum":      str("给一个数字或金额字段求合计：返回 sum；和 group_by 一起用时每组都有 sum"),
 			})},
 			"annotations": map[string]any{"readOnlyHint": true},
 		},

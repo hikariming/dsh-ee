@@ -11,7 +11,7 @@ import { Badge, Button, CopyBox, cx } from "./ui";
 function NextSteps({ guide }: { guide: DemoGuideStep[] }) {
   const { t } = useTranslation();
   return (
-    <div className="mt-4 rounded-md border border-brand-200/80 bg-brand-50/70 p-3.5 dark:border-brand-400/25 dark:bg-brand-500/10">
+    <div className="mt-5 border-t border-(--rule-strong) pt-3">
       <p className="font-medium text-neutral-900">{t("demo.tryIt")}</p>
       <ol className="mt-1 list-decimal space-y-1 pl-5 text-neutral-700">
         <li>{t("demo.next1")}</li>
@@ -37,7 +37,7 @@ function ScenarioPicker({ scenarios, value, onChange, disabled }: { scenarios: D
   return (
     <div role="radiogroup" aria-label={t("demo.scenario.pick")} className="mb-3">
       <p className="mb-2 font-medium text-neutral-900">{t("demo.scenario.pick")}</p>
-      <div className="grid gap-2.5 sm:grid-cols-2">
+      <div className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
         {scenarios.map((sc) => (
           <button
             key={sc.id}
@@ -49,7 +49,7 @@ function ScenarioPicker({ scenarios, value, onChange, disabled }: { scenarios: D
             onClick={() => onChange(sc.id)}
             className={cx(
               "rounded-lg border bg-card p-3.5 text-left transition disabled:opacity-60",
-              value === sc.id ? "border-brand-500 ring-2 ring-brand-200 dark:ring-brand-400/30" : "border-neutral-200 hover:border-brand-300",
+              value === sc.id ? "border-brand-500" : "border-(--rule-strong) hover:border-(--ink-3)",
             )}
           >
             <span className="flex flex-wrap items-center gap-2">
@@ -119,7 +119,7 @@ export function DemoImportStep({ done, onImported }: { done: boolean; onImported
   const canImport = scenario ? !scenario.imported : !done;
   const team = scenario?.kind === "team";
   return (
-    <div className="mt-3 max-w-3xl text-sm">
+    <div className="mt-3 max-w-4xl text-sm">
       {scenarios.length > 1 && !asking && (
         <ScenarioPicker
           scenarios={scenarios}
@@ -165,7 +165,7 @@ export function DemoImportStep({ done, onImported }: { done: boolean; onImported
         )}
       </div>
       {asking && (
-        <div className="rounded-md border border-amber-200 bg-amber-50 p-3.5 dark:border-amber-400/25 dark:bg-amber-500/10">
+        <div className="rounded-md bg-(--vp-well) p-3.5">
           <p className="text-neutral-800">{t("demo.confirm", { people: scenario?.people ?? 10 })}</p>
           <div className="mt-3 flex gap-2">
             <Button size="sm" onClick={() => void run()}>{t(team ? "demo.importTeam" : "demo.import")}</Button>
@@ -181,8 +181,8 @@ export function DemoImportStep({ done, onImported }: { done: boolean; onImported
 export function DemoCompanyHero({ onImported }: { onImported: () => void }) {
   const { t } = useTranslation();
   return (
-    <section className="onboarding-reveal mt-8 overflow-hidden rounded-2xl border border-brand-200 bg-gradient-to-br from-brand-50 via-card to-card p-6 shadow-card sm:p-7 dark:border-brand-400/30 dark:from-brand-500/15">
-      <h2 className="text-xl font-semibold tracking-tight text-neutral-900">{t("demo.heroTitle")}</h2>
+    <section className="onboarding-reveal mt-8 border-t border-(--rule-strong) pt-5">
+      <h2 className="text-lg font-semibold tracking-tight text-neutral-900">{t("demo.heroTitle")}</h2>
       <p className="mt-2 max-w-3xl text-sm leading-6 text-neutral-600">{t("demo.heroDesc")}</p>
       <DemoImportStep done={false} onImported={onImported} />
     </section>

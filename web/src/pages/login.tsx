@@ -123,9 +123,9 @@ export default function Login() {
       {personas.length > 0 && !mfaToken && (
         <section className="relative mb-10 w-full max-w-3xl">
           <div className="mb-6 text-center">
-            <h1 className="text-2xl leading-9 font-semibold">{scenario === "novel" ? t("login.demo.scenarios.novel.heroTitle") : t("login.demo.heroTitle")}</h1>
+            <h1 className="text-2xl leading-9 font-semibold">{scenario === "novel" || scenario === "factory" ? t(`login.demo.scenarios.${scenario}.heroTitle`) : t("login.demo.heroTitle")}</h1>
             <p className="mx-auto mt-2 max-w-2xl text-sm leading-6 text-(--sh-muted)">
-              {scenario === "novel" ? t("login.demo.scenarios.novel.heroSubtitle") : t("login.demo.heroSubtitle")}
+              {scenario === "novel" || scenario === "factory" ? t(`login.demo.scenarios.${scenario}.heroSubtitle`) : t("login.demo.heroSubtitle")}
             </p>
             {scenarioIds.length > 1 && (
               <div role="tablist" aria-label={t("login.demo.scenarios.pick")} className="mt-4 inline-flex flex-wrap justify-center gap-1 rounded-md border border-(--sh-line) bg-(--sh-surface) p-0.5">

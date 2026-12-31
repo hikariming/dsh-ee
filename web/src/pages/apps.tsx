@@ -9,22 +9,13 @@ import { useStore } from "../lib/store";
 import { useAction, useApi } from "../lib/use-api";
 import { assetPath } from "../lib/hub";
 import { pluginPath } from "../components/plugin-card";
+import { AppIcon } from "../components/app-icon";
 import { LoadState } from "../components/api-ui";
 import { useMenus } from "../lib/menus";
 import { Badge, Button, Card, cx, PageHeader, Segmented, cardHover, Empty } from "../components/ui";
 
 type Filter = "all" | "enabled";
 type Form = "all" | "expert" | "app";
-
-/** 微应用图标：有 emoji 居中显示，没有就用标题首字；底板和插件卡片同一套圆角浅色。 */
-function AppIcon({ icon, title }: { icon?: string; title: string }) {
-  const letter = title.trim().charAt(0).toUpperCase() || "?";
-  return (
-    <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-brand-50 text-brand-600 dark:bg-brand-400/15 dark:text-brand-200">
-      {icon ? <span className="text-xl leading-none">{icon}</span> : <span className="text-base font-semibold">{letter}</span>}
-    </span>
-  );
-}
 
 function AppCard({ a, bySlug, busy, onToggle }: { a: HubAsset; bySlug: Map<string, HubAsset>; busy: boolean; onToggle: (a: HubAsset) => void }) {
   const { t } = useTranslation();
@@ -70,7 +61,7 @@ function AppCard({ a, bySlug, busy, onToggle }: { a: HubAsset; bySlug: Map<strin
       {isExpert(a) && (a.spec.expertise?.length ?? 0) > 0 && (
         <div className="mt-2 flex flex-wrap gap-1">
           {a.spec.expertise!.map((x) => (
-            <span key={x} className="rounded-[5px] bg-brand-50 px-1.5 py-0.5 text-xs text-brand-700 dark:bg-brand-400/15 dark:text-brand-200">
+            <span key={x} className="rounded-[4px] border border-(--rule-strong) px-1.5 py-0.5 text-xs text-(--ink-2)">
               {x}
             </span>
           ))}
@@ -83,19 +74,19 @@ function AppCard({ a, bySlug, busy, onToggle }: { a: HubAsset; bySlug: Map<strin
         </div>
       )}
       {deps.length > 0 && (
-        <div className="mt-3 flex flex-wrap items-center gap-1.5">
+        <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1">
           <span className="text-xs text-neutral-600">{t("apps.dependsOn")}</span>
           {deps.map((d) =>
             d.to ? (
               <Link
                 key={d.key}
                 to={d.to}
-                className="max-w-full truncate rounded-[5px] bg-neutral-100 px-1.5 py-0.5 text-xs text-neutral-700 transition-colors hover:bg-brand-50 hover:text-brand-600 dark:hover:bg-brand-400/15 dark:hover:text-brand-200"
+                className="max-w-full truncate text-xs text-(--ink-2) underline decoration-(--rule-strong) underline-offset-4 transition-colors hover:text-brand-600"
               >
                 {d.label}
               </Link>
             ) : (
-              <span key={d.key} className="max-w-full truncate rounded-[5px] bg-neutral-100 px-1.5 py-0.5 text-xs text-neutral-500">
+              <span key={d.key} className="max-w-full truncate text-xs text-neutral-500">
                 {d.label}
               </span>
             ),

@@ -51,7 +51,7 @@ const chip = (active: boolean) => ({
   fontSize: 12,
   whiteSpace: "nowrap" as const,
   border: "1px solid var(--color-border, rgba(127,127,127,.28))",
-  background: active ? "var(--color-primary, #4d6bfe)" : "transparent",
+  background: active ? "var(--color-primary, light-dark(#b04c06, #ee9550))" : "transparent",
   color: active ? "#fff" : "inherit",
 });
 const smallButton = (primary = false) => ({
@@ -61,7 +61,7 @@ const smallButton = (primary = false) => ({
   fontSize: 12,
   whiteSpace: "nowrap" as const,
   border: primary ? 0 : "1px solid var(--color-border, rgba(127,127,127,.28))",
-  background: primary ? "var(--color-primary, #4d6bfe)" : "transparent",
+  background: primary ? "var(--color-primary, light-dark(#b04c06, #ee9550))" : "transparent",
   color: primary ? "#fff" : "inherit",
 });
 const tag = (tone: "brand" | "green" | "amber" | "red" | "plain" = "plain") => ({
@@ -116,7 +116,7 @@ function expertCard(h: any, app: CatalogApp, enabled: boolean, state: CenterView
           ...examples.map((ex) => h("button", { key: ex, type: "button", disabled: !enabled, title: enabled ? "带着这条示例开始" : "先启用", style: { ...plainButton, fontSize: 12, padding: "4px 8px", borderRadius: 6, background: "rgba(127,127,127,.08)", opacity: enabled ? 1 : 0.6 }, onClick: () => actions.startWith(app, ex) }, ex)))
       : null,
     open && (app.missing?.length ?? 0) > 0
-      ? h("div", { style: { ...muted, color: "#b54708" } }, `部分能力你还没有权限：${app.missing!.join("、")}`, " ",
+      ? h("div", { style: { ...muted, color: "light-dark(#b04c06, #ee9550)" } }, `部分能力你还没有权限：${app.missing!.join("、")}`, " ",
           app.detail_url ? h("button", { type: "button", style: { ...plainButton, textDecoration: "underline" }, onClick: () => actions.web(app.detail_url!) }, "申请使用") : null)
       : null,
     h("div", { style: { display: "flex", gap: 6, flexWrap: "wrap", alignItems: "center" } },
@@ -167,7 +167,7 @@ function connectionCard(h: any, c: CenterConnection, state: CenterViewState, act
         ? h("button", { type: "button", style: smallButton(!c.enabled && !needsAuth), disabled: state.busy, onClick: () => actions.toggle("connections", c.name, !c.enabled, c.title) }, c.enabled ? "停用" : "启用")
         : null,
       !needsAuth && c.detail_url ? h("button", { type: "button", style: smallButton(), onClick: () => actions.web(c.detail_url!) }, "详情") : null),
-    needsAuth ? h("div", { style: { ...muted, color: "#b54708" } }, c.auth_mode === "oauth" ? "要先用你自己的账号授权，授权后回来点刷新。" : "要先在网页上填你自己的凭据，填好后回来点刷新。") : null);
+    needsAuth ? h("div", { style: { ...muted, color: "light-dark(#b04c06, #ee9550)" } }, c.auth_mode === "oauth" ? "要先用你自己的账号授权，授权后回来点刷新。" : "要先在网页上填你自己的凭据，填好后回来点刷新。") : null);
 }
 
 /** 整个面板。 */
@@ -216,7 +216,7 @@ export function centerPanel(h: any, state: CenterViewState, actions: CenterViewA
           h("button", { type: "button", style: chip(category === 0), onClick: () => actions.setCategory(0) }, "全部"),
           ...cats.map((c) => h("button", { key: c.id, type: "button", style: chip(category === c.id), onClick: () => actions.setCategory(c.id) }, c.name)))
       : null,
-    pending > 0 ? h("div", { style: { ...muted, color: "#b54708" } }, `有 ${pending} 个连接器要先授权才能用。`) : null,
+    pending > 0 ? h("div", { style: { ...muted, color: "light-dark(#b04c06, #ee9550)" } }, `有 ${pending} 个连接器要先授权才能用。`) : null,
     state.notice ? h("p", { role: "status", style: { ...muted, margin: 0 } }, state.notice) : null,
     list.length > 0
       ? h("div", { style: { display: "flex", flexDirection: "column", gap: 8 } }, ...list)

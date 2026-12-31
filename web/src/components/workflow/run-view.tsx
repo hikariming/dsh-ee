@@ -7,6 +7,7 @@ import { formatBytes, formatDateTime } from "../../lib/format";
 import { useAction } from "../../lib/use-api";
 import { baseId, filesIn, isActive, watchRun, wfApi, type Json, type Layout, type Prompt, type RunDetail, type RunNode, type WfFile } from "../../lib/workflow";
 import { ErrorNote } from "../api-ui";
+import { ChatMarkdown } from "../chat-markdown";
 import { Badge, Button, Spinner, cx, type Tone } from "../ui";
 import { FieldsForm, fieldDefaults, fieldsReady } from "./fields";
 import { JsonInput } from "./inputs";
@@ -225,6 +226,24 @@ export function useRun(id: number | null) {
 }
 
 /** only 只看一个节点，用在单节点调试。 */
+/** 运行结果：多行文字（日报、邮件）按正文排版，其余字段照旧用 JSON 显示。 */
+function Outputs({ value }: { value: Record<string, Json> }) {
+  const { t } = useTranslation();
+  const texts = Object.entries(value).filter((e): e is [string, string] => typeof e[1] === "string" && e[1].trim().includes("\n"));
+  const rest = Object.fromEntries(Object.entries(value).filter(([k]) => !texts.some(([x]) => x === k)));
+  return (
+    <>
+      {texts.map(([k, v]) => (
+        <section key={k} className="border-t border-(--rule-strong) pt-3">
+          <h4 className="mb-2 text-xs text-neutral-500">{t("workflow.result")} · {k}</h4>
+          <ChatMarkdown markdown={v} />
+        </section>
+      ))}
+      {Object.keys(rest).length > 0 && <JsonBlock label={t("workflow.result")} value={rest} />}
+    </>
+  );
+}
+
 export function RunView({ id, layout, only, onDetail }: { id: number; layout?: Layout; only?: string; onDetail?: (d: RunDetail) => void }) {
   const { t } = useTranslation();
   const { detail, error, reload } = useRun(id);
@@ -278,7 +297,7 @@ export function RunView({ id, layout, only, onDetail }: { id: number; layout?: L
       </div>
       {failed && <ErrorNote>{failed}</ErrorNote>}
       {run.error && (!only || shown.length === 0) && <ErrorNote>{run.error}</ErrorNote>}
-      {!only && run.outputs && Object.keys(run.outputs).length > 0 && <JsonBlock label={t("workflow.result")} value={run.outputs} />}
+      {!only && run.outputs && Object.keys(run.outputs).length > 0 && <Outputs value={run.outputs} />}
       {!only && <FileLinks value={run.outputs} />}
       <ul className="overflow-hidden rounded-md border border-neutral-200">
         {shown.map((n) => (

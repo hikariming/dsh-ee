@@ -107,6 +107,13 @@ func (s *Server) workflowCatalog(ctx context.Context, v viewer) (*workflowCatalo
 			}
 		}
 	}
+	a, t, err := s.workflowAppTool(ctx, v)
+	if err != nil {
+		return nil, err
+	}
+	if t != nil {
+		out.Tools = append(out.Tools, catalogTool{a.Slug, a.Title, t.Name, t.Description, t.ReadOnly, t.InputSchema})
+	}
 	return out, nil
 }
 

@@ -24,7 +24,7 @@ export function DemoPersonas({ personas, busy, onPick }: { personas: DemoPersona
           className="group flex flex-col kou-card kou-card-link p-5 text-left disabled:opacity-60"
         >
           <div className="flex items-center gap-3">
-            <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-brand-50 text-sm font-semibold text-brand-600">
+            <span className="flex size-10 shrink-0 items-center justify-center rounded-md border border-(--rule-strong) text-[13px] font-medium text-(--ink-1)">
               {p.display_name.slice(-2)}
             </span>
             <div className="min-w-0">

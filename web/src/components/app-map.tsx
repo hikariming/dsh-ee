@@ -1,3 +1,4 @@
+import { AppIcon } from "./app-icon";
 import { useEffect, useMemo, useRef, type ReactNode } from "react";
 import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -246,7 +247,7 @@ export function AppMap({ a, deps, bySlug }: { a: HubAsset; deps?: AppDep[]; bySl
             <div className="scene-card relative rounded-2xl bg-(--s1) p-4 text-white shadow-lp-sm ring-1 ring-white/20" style={{ "--d": "150ms" } as React.CSSProperties}>
               <div className="flex items-center gap-2.5">
                 <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-white text-neutral-900">
-                  {a.spec.icon ? <span className="text-lg leading-none">{a.spec.icon}</span> : <Puzzle size={18} />}
+                  {a.spec.icon ? <AppIcon plain icon={a.spec.icon} title={a.spec.title} size={20} /> : <Puzzle size={18} />}
                 </span>
                 <div className="min-w-0">
                   <div className="truncate text-[15px] font-semibold tracking-tight">{a.spec.title}</div>

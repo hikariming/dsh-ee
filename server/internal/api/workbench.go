@@ -132,8 +132,8 @@ func validateWorkbench(wb *appWorkbench, connections []string, tables []appTable
 	if len(wb.Panes) == 0 {
 		return "工作台至少要有一个窗格"
 	}
-	if len(wb.Panes) > 4 {
-		return "工作台最多 4 个窗格"
+	if len(wb.Panes) > 6 {
+		return "工作台最多 6 个窗格"
 	}
 	ids := map[string]bool{}
 	for i := range wb.Panes {

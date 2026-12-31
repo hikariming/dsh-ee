@@ -478,7 +478,7 @@ F1～F4 → B0 实验（停下问用户）→ B1 → B2 → B3 → B4 → B5 →
 
 - `assetSpec` 加 `` Workbench *appWorkbench `json:"workbench,omitempty"` ``，结构照设计文档的 JSON；只对 `kind=app` 保留，其它 kind 清空（照 `Icon`、`Launch` 的写法）。
 - 校验（`validateSpec`）。错误消息用中文，并且说明是第几个窗格的第几个组件：
-  - 最多 4 个窗格；窗格 `id` 是 slug 且不重复；`type` 只能是 `panel` / `web`；
+  - 最多 6 个窗格；窗格 `id` 是 slug 且不重复；`type` 只能是 `panel` / `web`；
   - `web.url` 必须是 http/https，长度 ≤ 2048；
   - 每个 `panel` 最多 12 个组件；`type` 只能是那六种；`title` ≤ 40 字；
   - `source.connection` 必须是这个微应用 `connections` 里列出的连接；`source.tool` 必须是这个连接里存在、启用并且 **`read_only = true`** 的工具（查 `connection_tools`）；`args` 是 JSON 对象，序列化后 ≤ 4 KB；

@@ -503,6 +503,9 @@ func (s *Server) syncConnectionTools(ctx context.Context, id int64, v viewer, ba
 // callConnectionTool 以员工身份调用连接里的一个工具，返回 MCP 工具结果。
 // v 是发起调用的员工，base 是他访问 dsh-ee 的地址（签 ee_jwt、给授权链接时用）。
 func (s *Server) callConnectionTool(ctx context.Context, a *store.Asset, t *store.ConnectionTool, v viewer, base string, args json.RawMessage) json.RawMessage {
+	if a.ID == 0 && a.Slug == appConn { // 工作流读应用数据表，不是真的连接
+		return s.workflowAppRows(ctx, v, args)
+	}
 	start := time.Now()
 	result, mode, ext, err := s.doConnectionCall(ctx, a, t, v, base, args)
 	call := store.ConnectionCall{AssetID: a.ID, Tool: t.Name, UserID: v.user.ID, OK: err == nil, LatencyMS: int(time.Since(start).Milliseconds()), TokenID: v.tokenID, AuthMode: mode, Extension: ext}

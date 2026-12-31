@@ -189,6 +189,8 @@ export default {
     "sampleSql": "SELECT customer AS name, annual_contract AS arr\nFROM customers\nWHERE owner = :me_name\nORDER BY arr DESC"
   },
   "appWeb": {
+    unavailable: "यह ऐप आपके लिए उपलब्ध नहीं है",
+    unavailableHint: "ज़रूरत हो तो इसके स्वामी या व्यवस्थापक से संपर्क करें।",
     "dataTab": "डेटा",
     "back": "कंपनी ऐप पर वापस",
     "manage": "प्रबंधित करें",
