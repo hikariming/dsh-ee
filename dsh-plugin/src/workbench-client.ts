@@ -118,15 +118,19 @@ export function registerWorkbench(ctx: any, deps: WorkbenchDeps) {
     const sessionRef = useRef("");
     if (!sessionRef.current) sessionRef.current = onScreenSession(ctx);
 
+    // 每个组件最近一次读取的序号：先发后到的旧响应不能盖掉新数据
+    const loads = useRef<Record<number, number>>({});
     // quiet：已有数据时先不变成「正在读取」，读失败也保留原来的
     const load = async (index: number, quiet = false) => {
+      const turn = (loads.current[index] = (loads.current[index] ?? 0) + 1);
       if (!quiet) setData((current) => ({ ...current, [index]: { status: "loading" } }));
       try {
         const result = unwrapRemote(await remote.workbenchData({ app: app.name, pane: pane.id, widget: index }));
+        if (loads.current[index] !== turn) return;
         const state: WidgetState = result?.forbidden ? { status: "forbidden" } : result?.error ? { status: "error", error: String(result.error) } : { status: "ready", value: result?.value };
         setData((current) => (quiet && state.status !== "ready" && current[index] ? current : { ...current, [index]: state }));
       } catch (error) {
-        if (quiet) return;
+        if (quiet || loads.current[index] !== turn) return;
         setData((current) => ({ ...current, [index]: { status: "error", error: error instanceof Error ? error.message : t("workbenchClient.networkError") } }));
       }
     };

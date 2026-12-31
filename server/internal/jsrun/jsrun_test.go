@@ -39,7 +39,11 @@ func TestRun(t *testing.T) {
 		"全局没有工具": {src: `return typeof std + typeof os`, want: `"undefinedundefined"`},
 	} {
 		t.Run(name, func(t *testing.T) {
-			out, err := Run(context.Background(), tc.src, json.RawMessage(`{"a":21,"s":"中文"}`), time.Second)
+			timeout := time.Second
+			if tc.fail == "内存超过" {
+				timeout = 30 * time.Second // 机器慢时一秒内分配不到上限，会先超时
+			}
+			out, err := Run(context.Background(), tc.src, json.RawMessage(`{"a":21,"s":"中文"}`), timeout)
 			if tc.want != "" {
 				if err != nil || string(out) != tc.want {
 					t.Fatalf("得到 %s，%v", out, err)
