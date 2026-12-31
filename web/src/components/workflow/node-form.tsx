@@ -14,7 +14,7 @@ import {
   type WfNode,
 } from "../../lib/workflow";
 import { Combobox } from "../pickers";
-import { Button, Notice, Segmented, ToggleRow, cx, inputBase, inputCls } from "../ui";
+import { Button, Notice, ToggleRow, cx, inputBase, inputCls } from "../ui";
 import { FieldsEditor } from "./fields";
 import { AddButton, areaCls, CodeInput, Item, JsonInput, KeyValues, NumberInput, RefsContext, RemoveButton, Select, ValueInput, VarInput } from "./inputs";
 
@@ -107,26 +107,30 @@ function KbPicker({ value, onChange, catalog }: { value: number[] | undefined; o
 }
 
 interface PickedTool {
-  connection: string;
-  tool: string;
+  connection?: string;
+  tool?: string;
+  workflow_id?: number;
 }
 
-/** 只列只读工具：模型自己决定何时调用，不能让它改外部系统。 */
+/** 只列只读的工具和工作流：模型自己决定何时调用，不能让它改外部系统。 */
 function ToolPicker({ value, onChange, catalog }: { value: PickedTool[] | undefined; onChange: (v: PickedTool[] | undefined) => void; catalog: Catalog | null }) {
   const { t } = useTranslation();
   const list = value ?? [];
-  const same = (a: PickedTool, b: PickedTool) => a.connection === b.connection && a.tool === b.tool;
-  const all = (catalog?.tools ?? []).filter((x) => x.read_only);
+  const same = (a: PickedTool, b: PickedTool) => (a.workflow_id ?? 0) === (b.workflow_id ?? 0) && a.connection === b.connection && a.tool === b.tool;
+  const all = [
+    ...(catalog?.tools ?? []).filter((x) => x.read_only).map((x) => ({ connection: x.connection, tool: x.tool, description: x.description, label: `${x.connection_title} / ${x.tool}` })),
+    ...(catalog?.workflows ?? []).filter((x) => !x.writes && !x.fields?.some((f) => f.required && f.type.startsWith("file"))).map((x) => ({ workflow_id: x.id, description: x.description, label: `${t("workflow.node.workflow")} / ${x.name}` })),
+  ] as (PickedTool & { description: string; label: string })[];
   const missing = list.filter((x) => !all.some((y) => same(x, y)));
   const toggle = (x: PickedTool, on: boolean) => {
-    const next = on ? [...list, { connection: x.connection, tool: x.tool }] : list.filter((y) => !same(x, y));
+    const next = on ? [...list, x.workflow_id ? { workflow_id: x.workflow_id } : { connection: x.connection, tool: x.tool }] : list.filter((y) => !same(x, y));
     onChange(next.length ? next : undefined);
   };
   return (
     <div className="max-h-48 space-y-1 overflow-y-auto rounded-md border border-neutral-200 p-2">
       {all.length + missing.length === 0 && <div className="text-xs text-neutral-500">{t("workflow.noTools")}</div>}
-      {[...all.map((x) => ({ ...x, label: `${x.connection_title} / ${x.tool}` })), ...missing.map((x) => ({ ...x, description: "", label: `${x.connection} / ${x.tool}（${t("workflow.unavailable")}）` }))].map((x) => (
-        <label key={`${x.connection}/${x.tool}`} className="flex items-center gap-2 text-[13px]" title={x.description}>
+      {[...all, ...missing.map((x) => ({ ...x, description: "", label: `${x.workflow_id ? `${t("workflow.node.workflow")} / #${x.workflow_id}` : `${x.connection} / ${x.tool}`}（${t("workflow.unavailable")}）` }))].map((x) => (
+        <label key={x.workflow_id ?? `${x.connection}/${x.tool}`} className="flex items-center gap-2 text-[13px]" title={x.description}>
           <input type="checkbox" checked={list.some((y) => same(x, y))} onChange={(e) => toggle(x, e.target.checked)} /> <span className="min-w-0 truncate">{x.label}</span>
         </label>
       ))}
@@ -204,10 +208,77 @@ function ToolForm({ n, set, catalog }: FormProps) {
   );
 }
 
+function SubForm({ n, set, catalog }: FormProps) {
+  const { t } = useTranslation();
+  const c = n.config ?? {};
+  const flows = catalog?.workflows ?? [];
+  const flow = flows.find((x) => x.id === c.workflow_id);
+  const options = flows.map((x) => ({ value: String(x.id), label: x.name, hint: x.description }));
+  if (c.workflow_id && !flow) options.push({ value: String(c.workflow_id), label: `#${c.workflow_id}`, hint: t("workflow.unavailable") });
+  const inputs = (c.inputs ?? {}) as Record<string, Json>;
+  const fields = flow?.fields ?? [];
+  const extra = Object.keys(inputs).filter((k) => !fields.some((f) => f.name === k));
+  return (
+    <>
+      <Item label={t("workflow.node.workflow")} hint={flow?.description || t("workflow.subHint")}>
+        <Combobox aria-label={t("workflow.node.workflow")} value={c.workflow_id ? String(c.workflow_id) : ""} options={options} onChange={(v) => set({ workflow_id: Number(v), inputs: {} })} />
+      </Item>
+      {flow?.writes && <Notice>{t("workflow.subWrites")}</Notice>}
+      {fields.map((f) => (
+        <Item key={`${flow!.id}.${f.name}`} label={f.required ? `${f.label || f.name} *` : f.label || f.name} hint={f.hint}>
+          <ValueInput
+            label={f.name}
+            value={inputs[f.name]}
+            json={["number", "boolean", "json"].includes(f.type)}
+            onChange={(v) => {
+              const { [f.name]: _, ...rest } = inputs;
+              set({ inputs: v === "" ? rest : { ...rest, [f.name]: v } });
+            }}
+          />
+        </Item>
+      ))}
+      {(!flow || extra.length > 0) && !!c.workflow_id && (
+        <Item label={t("workflow.args")}>
+          <JsonInput object label={t("workflow.args")} value={inputs} onChange={(v) => set({ inputs: v })} />
+        </Item>
+      )}
+    </>
+  );
+}
+
+/** 表单里的每一项是文字或文件。 */
+function Parts({ value, onChange }: { value: Config[] | undefined; onChange: (v: Config[]) => void }) {
+  const { t } = useTranslation();
+  const list = value ?? [];
+  return (
+    <div>
+      <div className="space-y-2">
+        {list.map((p, i) => {
+          const file = p.file !== undefined;
+          const put = (x: Config) => onChange(list.map((o, j) => (j === i ? x : o)));
+          return (
+            <div key={i} className="space-y-1.5 rounded-md border border-neutral-200 p-2">
+              <div className="flex items-center gap-1.5">
+                <input aria-label={`${t("workflow.body")} ${t("workflow.name")} ${i + 1}`} value={p.name ?? ""} placeholder={t("workflow.name")} onChange={(e) => put({ ...p, name: e.target.value })} className={cx(inputBase, "min-w-0 flex-1 font-mono")} />
+                <Select className="w-24" label={`${t("workflow.body")} ${t("workflow.type")} ${i + 1}`} value={file ? "file" : "text"} onChange={(v) => put(v === "file" ? { name: p.name, file: "" } : { name: p.name, value: "" })} options={[{ value: "text", label: t("workflow.fieldType.text") }, { value: "file", label: t("workflow.fieldType.file") }]} />
+                <RemoveButton onClick={() => onChange(list.filter((_, j) => j !== i))} />
+              </div>
+              <ValueInput label={`${t("workflow.body")} ${t("workflow.value")} ${i + 1}`} value={file ? p.file : p.value} onChange={(v) => put(file ? { name: p.name, file: v } : { name: p.name, value: v })} />
+            </div>
+          );
+        })}
+      </div>
+      <AddButton onClick={() => onChange([...list, { name: "", value: "" }])}>{t("workflow.addRow")}</AddButton>
+    </div>
+  );
+}
+
+const BODIES = ["none", "body", "form", "multipart", "body_file"] as const;
+
 function HttpForm({ n, set }: FormProps) {
   const { t } = useTranslation();
   const c = n.config ?? {};
-  const [body, setBody] = useState<"none" | "body" | "form">(c.form ? "form" : c.body !== undefined ? "body" : "none");
+  const [body, setBody] = useState<(typeof BODIES)[number]>(BODIES.find((k) => k !== "none" && c[k] !== undefined) ?? "none");
   return (
     <>
       <Item label={t("workflow.request")} hint={t("workflow.httpHint", { ref: "{{secret.NAME}}" })}>
@@ -227,29 +298,30 @@ function HttpForm({ n, set }: FormProps) {
       <Item
         label={t("workflow.body")}
         aside={
-          <Segmented
+          <Select
+            className="w-auto"
+            label={t("workflow.bodyType")}
             value={body}
-            options={[
-              { value: "none", label: t("workflow.bodyNone") },
-              { value: "body", label: "JSON" },
-              { value: "form", label: t("workflow.bodyForm") },
-            ]}
+            options={BODIES.map((k) => ({ value: k, label: t(`workflow.bodyType_.${k}`) }))}
             onChange={(v) => {
-              setBody(v);
-              set({ body: v === "body" ? {} : undefined, form: v === "form" ? {} : undefined });
+              setBody(v as (typeof BODIES)[number]);
+              set({ body: v === "body" ? {} : undefined, form: v === "form" ? {} : undefined, multipart: v === "multipart" ? [{ name: "file", file: "" }] : undefined, body_file: v === "body_file" ? "" : undefined });
             }}
           />
         }
       >
         {body === "body" && <ValueInput label={t("workflow.body")} value={c.body} onChange={(v) => set({ body: v })} />}
         {body === "form" && <KeyValues label={t("workflow.body")} add={t("workflow.addRow")} value={c.form} onChange={(form) => set({ form })} />}
+        {body === "multipart" && <Parts value={c.multipart} onChange={(multipart) => set({ multipart })} />}
+        {body === "body_file" && <ValueInput label={t("workflow.body")} value={c.body_file} onChange={(v) => set({ body_file: v })} />}
       </Item>
+      <ToggleRow label={t("workflow.saveFile")} desc={t("workflow.saveFileHint")} checked={!!c.save_file} onChange={(v) => set({ save_file: v || undefined })} />
       <ToggleRow label={t("workflow.allowErrorStatus")} desc={t("workflow.allowErrorStatusHint")} checked={!!c.allow_error_status} onChange={(v) => set({ allow_error_status: v || undefined })} />
     </>
   );
 }
 
-function StartForm({ n, set, chat, nested }: FormProps) {
+function StartForm({ n, set, chat, nested, catalog }: FormProps) {
   const { t } = useTranslation();
   const c = n.config ?? {};
   if (nested) return <Notice>{t(nested === "iterate" ? "workflow.iterStart" : "workflow.loopStart")}</Notice>;
@@ -269,6 +341,22 @@ function StartForm({ n, set, chat, nested }: FormProps) {
           <Item label={t("workflow.suggestions")} hint={t("workflow.onePerLine")}>
             <textarea aria-label={t("workflow.suggestions")} rows={3} value={(c.suggestions ?? []).join("\n")} onChange={(e) => set({ suggestions: e.target.value ? e.target.value.split("\n") : undefined })} className={areaCls} />
           </Item>
+          <ToggleRow
+            label={t("workflow.followUp")}
+            desc={t("workflow.followUpHint")}
+            checked={!!c.follow_up}
+            onChange={(v) => set({ follow_up: v ? { model: catalog?.models[0]?.name ?? "" } : undefined })}
+          />
+          {c.follow_up && (
+            <>
+              <Item label={t("workflow.model")}>
+                <Combobox aria-label={t("workflow.followUpModel")} value={c.follow_up.model} onChange={(model) => set({ follow_up: { ...c.follow_up, model } })} options={(catalog?.models ?? []).map((m) => ({ value: m.name, label: m.title || m.name, hint: m.name }))} />
+              </Item>
+              <Item label={t("workflow.instruction")}>
+                <textarea aria-label={t("workflow.followUpInstruction")} rows={2} value={c.follow_up.instruction ?? ""} onChange={(e) => set({ follow_up: tidy({ ...c.follow_up, instruction: e.target.value || undefined }) })} className={areaCls} />
+              </Item>
+            </>
+          )}
         </>
       )}
     </>
@@ -521,6 +609,8 @@ function NodeFields(p: FormProps) {
       return <HttpForm {...p} />;
     case "tool":
       return <ToolForm {...p} />;
+    case "workflow":
+      return <SubForm {...p} />;
     case "if":
       return (
         <Item label={t("workflow.conditions")} aside={<MatchSelect value={c.match} onChange={(match) => set({ match })} />}>

@@ -543,7 +543,7 @@ function AssetDetail() {
             <Info label={t("asset.usage")}>{t("asset.usageValue", { uses: a.uses, users: a.users })}</Info>
             {a.kind === "connection" && a.can_manage && (
               <>
-                <Info label={t("connections.type")}>{a.spec.type === "openapi" ? t("connections.typeOpenapi") : t("connections.typeMcp")}</Info>
+                <Info label={t("connections.type")}>{a.spec.type === "script" ? t("connections.typeScript") : a.spec.type === "openapi" ? t("connections.typeOpenapi") : t("connections.typeMcp")}</Info>
                 {a.spec.extension && (
                   <Info label={t("extensions.from", { identity: "" }).trim()}>
                     <span className="font-mono text-xs break-all">
@@ -554,6 +554,11 @@ function AssetDetail() {
                 {a.spec.url && (
                   <Info label={a.spec.type === "openapi" ? t("connections.apiBase") : t("connections.url")}>
                     <span className="font-mono text-xs break-all">{a.spec.url}</span>
+                  </Info>
+                )}
+                {a.spec.script && (
+                  <Info label={t("connScript.hosts")}>
+                    <span className="font-mono text-xs break-all">{a.spec.script.hosts.join("、")}</span>
                   </Info>
                 )}
                 {a.secret_hint && <Info label={t("connections.secret")}>{t("asset.secretHint", { hint: a.secret_hint })}</Info>}

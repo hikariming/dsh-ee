@@ -124,7 +124,11 @@ func (s *Server) handleWorkflowUpload(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleWorkflowDownload(w http.ResponseWriter, r *http.Request) {
-	f, data, err := s.readWorkflowFile(r.Context(), runtimeID(r, "id"), currentUser(r).ID)
+	s.sendWorkflowFile(w, r, runtimeID(r, "id"), currentUser(r).ID)
+}
+
+func (s *Server) sendWorkflowFile(w http.ResponseWriter, r *http.Request, id, owner int64) {
+	f, data, err := s.readWorkflowFile(r.Context(), id, owner)
 	if errors.Is(err, errNoWorkflowFile) {
 		err = store.ErrNotFound
 	}

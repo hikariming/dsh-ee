@@ -58,7 +58,8 @@
 | [agent-connect-phase-c-report.md](./agent-connect-phase-c-report.md) | 📜 | v0.1 | 阶段 C 完成报告（管理模式、管理侧 Agent） | 技术规划 |
 | [agent-connect-phase-d-report.md](./agent-connect-phase-d-report.md) | 📜 | v0.1 | 阶段 D 完成报告（管理员向导、巡检）；阶段 A～D 到此完成 | 技术规划 |
 | [dev/cloud-runtime.md](./dev/cloud-runtime.md) | ✅ | 云端运行试点 | OpenSandbox 常驻电脑、按轮签发凭证、休眠与唤醒、管理员回收 | 站内 `/docs/cloud-runtime` |
-| [workflow-engine.md](./workflow-engine.md) | 🟡 | 未定 | AI 工作流：断点续跑引擎、画布、发布与共享、触发器、人工处理、对话、Dify 导入与兼容接口已实现，默认关闭；真实 OpenSandbox、DSH 与 OceanBase 未验证 | [dev/cloud-runtime.md](./dev/cloud-runtime.md) |
+| [workflow-engine.md](./workflow-engine.md) | 🟡 | 未定 | AI 工作流：断点续跑引擎、画布、发布与共享、公开网页、当工具用、触发器、人工处理、对话、Dify 导入与兼容接口已实现，默认关闭；真实 OpenSandbox、DSH 与 OceanBase 未验证 | [dev/cloud-runtime.md](./dev/cloud-runtime.md) |
+| [script-connectors.md](./script-connectors.md) | 🟡 | 未定 | 脚本连接器：AI 现场写代码把外部系统接进来，隔离执行、限制主机、密钥加密；目前只有管理员能写 | [plugins.md](./plugins.md) |
 | [workflow-parity.md](./workflow-parity.md) | 🟡 | 未定 | 与 Dify 的功能对照、缺口和实现顺序 | [workflow-engine.md](./workflow-engine.md) |
 
 ## 四、能力中心、工作台与知识库（10）

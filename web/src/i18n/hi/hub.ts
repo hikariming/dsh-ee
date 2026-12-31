@@ -396,6 +396,7 @@ export default {
     "type": "कनेक्शन विधि",
     "typeMcp": "MCP सेवा",
     "typeOpenapi": "HTTP इंटरफ़ेस (OpenAPI)",
+    "typeScript": "AI का लिखा कनेक्टर",
     "url": "MCP पता",
     "urlHint": "Streamable HTTP एंडपॉइंट, जैसे https://crm.acme.internal/mcp",
     "apiBase": "इंटरफ़ेस मूल पता (वैकल्पिक)",

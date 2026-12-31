@@ -1,11 +1,14 @@
 /** 输入项：运行时要填的表单，和声明输入项的编辑器。 */
-import { useState } from "react";
+import { createContext, use, useState } from "react";
 import { Paperclip, X } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { formatBytes } from "../../lib/format";
 import { FIELD_TYPES, wfApi, type Json, type WfField, type WfFile } from "../../lib/workflow";
 import { Spinner, Toggle, cx, inputBase, inputCls } from "../ui";
 import { AddButton, areaCls, Item, JsonInput, NumberInput, RemoveButton, Select } from "./inputs";
+
+/** 上传用哪个接口；公开网页会换成访客的那个。 */
+export const UploadContext = createContext<(f: File) => Promise<WfFile>>(wfApi.upload);
 
 export const fieldDefaults = (fields: WfField[] = []): Record<string, Json> => Object.fromEntries(fields.filter((f) => f.default !== undefined && f.default !== null).map((f) => [f.name, f.default!]));
 
@@ -15,6 +18,7 @@ export const fieldsReady = (fields: WfField[] = [], values: Record<string, Json>
 
 export function FileInput({ value, onChange, multiple, label }: { value: WfFile[]; onChange: (v: WfFile[]) => void; multiple?: boolean; label: string }) {
   const { t } = useTranslation();
+  const upload = use(UploadContext);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const pick = async (files: FileList | null) => {
@@ -23,7 +27,7 @@ export function FileInput({ value, onChange, multiple, label }: { value: WfFile[
     setError(null);
     const added: WfFile[] = [];
     try {
-      for (const f of files) added.push(await wfApi.upload(f));
+      for (const f of files) added.push(await upload(f));
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
     }
@@ -33,7 +37,7 @@ export function FileInput({ value, onChange, multiple, label }: { value: WfFile[
   return (
     <div>
       {value.map((f) => (
-        <div key={f.file_id} className="mb-1 flex items-center gap-2 text-[13px]">
+        <div key={f.key ?? f.file_id} className="mb-1 flex items-center gap-2 text-[13px]">
           <Paperclip size={13} className="shrink-0 text-neutral-500" aria-hidden />
           <span className="min-w-0 truncate">{f.name}</span>
           <span className="shrink-0 text-xs text-neutral-500">{formatBytes(f.size)}</span>

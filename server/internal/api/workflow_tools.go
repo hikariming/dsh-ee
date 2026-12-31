@@ -284,12 +284,30 @@ func (e workflowAssistant) Execute(ctx context.Context, t workflow.Task) (any, e
 	type target struct {
 		a    *store.Asset
 		tool *store.ConnectionTool
+		flow *store.Workflow
 	}
 	tools, targets := []any{}, map[string]target{}
 	add := func(name, description string, schema any) {
 		tools = append(tools, map[string]any{"type": "function", "function": map[string]any{"name": name, "description": description, "parameters": schema}})
 	}
 	for i, item := range c.Tools {
+		if item.WorkflowID > 0 {
+			wf, _, spec, _, err := s.callable(ctx, v, item.WorkflowID)
+			if err != nil {
+				return nil, err
+			}
+			schema, ok := fieldsSchema(spec.Fields())
+			if !ok {
+				return nil, workflow.Permanent(fmt.Errorf("「%s」要上传文件才能运行，不能交给模型调用", wf.Name))
+			}
+			if s.workflowWrites(ctx, v, spec, 0) {
+				return nil, workflow.Permanent(fmt.Errorf("「%s」会写入数据，不能交给模型自己调用；请改用单独的工作流节点", wf.Name))
+			}
+			name := fmt.Sprintf("t%d_workflow", i+1)
+			targets[name] = target{flow: wf}
+			add(name, strings.Trim(wf.Name+"："+wf.Description, "："), schema)
+			continue
+		}
 		a, tool, err := s.workflowConnectionTool(ctx, v, item.Connection, item.Tool)
 		if err != nil {
 			return nil, err
@@ -299,7 +317,7 @@ func (e workflowAssistant) Execute(ctx context.Context, t workflow.Task) (any, e
 		}
 		name := fmt.Sprintf("t%d_%s", i+1, toolNameChars.ReplaceAllString(tool.Name, "_"))
 		name = name[:min(len(name), 64)]
-		targets[name] = target{a, tool}
+		targets[name] = target{a: a, tool: tool}
 		add(name, a.Title+"："+tool.Description, tool.InputSchema)
 	}
 	var bases []*store.KBase
@@ -328,7 +346,18 @@ func (e workflowAssistant) Execute(ctx context.Context, t workflow.Task) (any, e
 	out, err := e.llm.toolLoop(ctx, t, c.Model, messages, tools, c.MaxSteps, func(name string, args json.RawMessage) (string, string, bool) {
 		var raw json.RawMessage
 		label := name
-		if x, ok := targets[name]; ok {
+		if x := targets[name]; x.flow != nil {
+			var inputs map[string]any
+			if err := workflow.Decode(args, &inputs); err != nil {
+				return x.flow.Name, "参数不是 JSON 对象", true
+			}
+			out, err := s.subFrom(ctx, t, subCall{workflowID: x.flow.ID, inputs: inputs, key: toolKey(t, name, args), readOnly: true})
+			if err != nil {
+				return x.flow.Name, err.Error(), true
+			}
+			text, _ := json.Marshal(out)
+			return x.flow.Name, truncateStr(string(text), assistantToolText), false
+		} else if x.tool != nil {
 			label = x.a.Slug + "/" + x.tool.Name
 			raw = s.callConnectionTool(ctx, x.a, x.tool, v, strings.TrimSuffix(s.opts.PublicURL, "/"), args)
 		} else if strings.HasPrefix(name, kbConn+"__") && len(bases) > 0 {

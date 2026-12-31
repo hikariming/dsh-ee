@@ -396,6 +396,7 @@ export default {
     type: "Forma de conexão",
     typeMcp: "Servidor MCP",
     typeOpenapi: "API HTTP (OpenAPI)",
+    typeScript: "Conector escrito por IA",
     url: "URL do MCP",
     urlHint: "Endpoint Streamable HTTP, por exemplo https://crm.acme.internal/mcp",
     apiBase: "URL raiz da API (opcional)",

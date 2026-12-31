@@ -112,6 +112,13 @@ type StartConfig struct {
 	// Opening 和 Suggestions 是对话开始前给人看的内容。
 	Opening     string   `json:"opening,omitempty"`
 	Suggestions []string `json:"suggestions,omitempty"`
+	// FollowUp 在每次回答后给出几个可以接着问的问题。
+	FollowUp *FollowUp `json:"follow_up,omitempty"`
+}
+
+type FollowUp struct {
+	Model       string `json:"model"`
+	Instruction string `json:"instruction,omitempty"`
 }
 
 type EndConfig struct {
@@ -279,6 +286,9 @@ func (v *validator) node(n *Node, depth int) {
 		if config(&c) {
 			v.fields(n.ID, "config.fields", c.Fields, depth)
 			v.fields(n.ID, "config.conversation", c.Conversation, depth)
+			if c.FollowUp != nil {
+				text("config.follow_up.model", c.FollowUp.Model)
+			}
 		}
 	case TypeEnd:
 		config(&EndConfig{})

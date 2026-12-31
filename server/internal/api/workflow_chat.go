@@ -165,6 +165,9 @@ func (s *Server) callerName(ctx context.Context, c workflowCaller) string {
 	if c.source == store.WorkflowSourceKey {
 		return c.endUser
 	}
+	if c.source == store.WorkflowSourceSite {
+		return "访客"
+	}
 	if u, err := s.store.GetUser(ctx, c.owner); err == nil {
 		return u.DisplayName
 	}

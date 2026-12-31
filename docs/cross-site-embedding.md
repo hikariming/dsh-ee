@@ -24,7 +24,7 @@
 
 - 不改 `SameSite=None`（三方 cookie 正在被浏览器限制，且削弱现有 CSRF 防线）；
 - 不为了嵌入放开 CORS（浏览器内第三方 Harness 直连 `/v1`、`/mcp` 是另一个问题，由 CORS 白名单处理）；
-- 不做匿名公开链接、不把 dsh-ee 反代到宿主域名下；
+- 不做匿名公开链接（例外：管理员批准过的工作流公开网页 `/w/{token}`，见 [workflow-engine.md](./workflow-engine.md) §14）、不把 dsh-ee 反代到宿主域名下；
 - 不把 `ee_at_` 或网页会话 cookie 交给宿主页面脚本。
 
 **适用对象**：企业内**可信**的宿主系统（企业门户、内部 Harness），宿主后端保管每用户令牌。面向公开互联网站点、匿名嵌入不在范围内。
@@ -147,7 +147,7 @@ Permissions-Policy: camera=(), microphone=(), geolocation=()
 - 来源来自 `DSH_EE_EMBED_ORIGINS`（逗号分隔完整 origin）；**CSP 白名单与 mint 校验共用同一份解析**（`server/internal/embed/origin.go`），避免两处口径不一致。
 - `DSH_EE_EMBED_ORIGINS` 只接受 `https://host[:port]`，`http` 仅回环地址（`localhost`/`127.0.0.1`/`[::1]`）；拒绝 `*`、`null`、通配符、路径/查询/用户信息，非法值**启动失败**。
 - `DSH_EE_EMBED_CROSS_SITE` **只控制 mint/exchange 是否可用**；CSP 的来源追加由 `DSH_EE_EMBED_ORIGINS` 决定。只配 origins 不配 cross-site 时，同站/顶层嵌入的 CSP 生效，但跨站 mint 返回 `embed_disabled`。
-- `frame-ancestors 'self'` 是基线；管理页、登录页、`/go` 等永远只允许 `'self'`，配置的宿主 origin 只追加到 `/a/*`。
+- `frame-ancestors 'self'` 是基线；管理页、登录页、`/go` 等永远只允许 `'self'`，配置的宿主 origin 只追加到 `/a/*`；工作流公开网页 `/w/{token}` 只追加该页面获批的网站。
 - **不设 `X-Frame-Options`**；反代/CDN 不要重复添加 CSP 或 XFO；HTTPS 是硬前提。
 - 完整内容安全策略（`DSH_EE_CSP=off|report|enforce`，默认 `enforce`）：在同一中间件里给 HTML 加 `default-src` / `script-src`（含 index.html 内联脚本的 sha256 哈希）等基线指令，`frame-ancestors` 与本节来源合并；`report` 模式的完整策略走 `Content-Security-Policy-Report-Only`，但 `frame-ancestors` 收口仍放在会执行的 CSP 里；显式 `off` 回到只加 `frame-ancestors` 的旧行为（升级回滚用）。见 [operations.md](./operations.md) §10.1。
 

@@ -41,6 +41,8 @@ export interface WfField {
 }
 export interface WfFile {
   file_id: number;
+  /** 公开网页里用这个随机标识，不给内部编号 */
+  key?: string;
   name: string;
   mime: string;
   size: number;
@@ -73,6 +75,8 @@ export interface Workflow {
   fields?: WfField[];
   opening?: string;
   suggestions?: string[];
+  /** 回答后生成推荐问题 */
+  follow_up?: boolean;
   problems?: Problem[];
 }
 export interface WfVersion {
@@ -174,8 +178,29 @@ export interface Catalog {
   models: { name: string; title: string; input: string[] | null }[];
   knowledge_bases: { id: number; title: string }[];
   tools: { connection: string; connection_title: string; tool: string; description: string; read_only: boolean; schema: Json }[];
+  workflows: { id: number; name: string; description: string; fields: WfField[] | null; writes: boolean }[];
   runtime: boolean;
   can_run: boolean;
+}
+/** 免登录公开网页：现在生效的版本，和等管理员批准的申请。 */
+export interface Site {
+  workflow_id: number;
+  token: string;
+  version: number;
+  origins: string[] | null;
+  daily_limit: number;
+  pending_version: number;
+  pending_origins: string[] | null;
+  pending_limit: number;
+  note: string;
+  updated_at: string;
+}
+export interface PendingSite extends Site {
+  name: string;
+  owner_name: string;
+  mode: string;
+  spec: Spec;
+  current?: Spec;
 }
 export interface ReportItem {
   node?: string;
@@ -257,6 +282,12 @@ export const wfApi = {
   messages: (id: number, c: string) => request<{ messages: Message[] }>("GET", `${w(id)}/conversations/${seg(c)}`).then(list<"messages", Message>("messages")),
   deleteConversation: (id: number, c: string) => request<void>("DELETE", `${w(id)}/conversations/${seg(c)}`),
   feedback: (id: number, c: string, m: string, rating: string) => request<void>("POST", `${w(id)}/conversations/${seg(c)}/messages/${seg(m)}/feedback`, { rating }),
+  suggested: (id: number, c: string, m: string) => request<{ questions: string[] | null }>("GET", `${w(id)}/conversations/${seg(c)}/messages/${seg(m)}/suggested`).then((r) => r.questions ?? []),
+  site: (id: number) => request<{ site: Site | null; url?: string }>("GET", `${w(id)}/site`),
+  requestSite: (id: number, b: { version: number; origins: string[]; daily_limit: number }) => request<{ site: Site | null; url?: string }>("POST", `${w(id)}/site`, b),
+  closeSite: (id: number) => request<void>("DELETE", `${w(id)}/site`),
+  sites: () => request<{ sites: PendingSite[] }>("GET", "/api/admin/workflow-sites").then(list<"sites", PendingSite>("sites")),
+  resolveSite: (s: PendingSite, approve: boolean, note: string) => request<void>("POST", `/api/admin/workflow-sites/${s.workflow_id}`, { pending_version: s.pending_version, updated_at: s.updated_at, approve, note }),
   catalog: () => request<Catalog>("GET", "/api/workflow/catalog"),
   previewDify: (b: { dsl: string; options: ImportOptions; model: string }) => request<{ result: ImportResult }>("POST", "/api/workflow/import", { ...b, name: "", preview: true }),
   importDify,
@@ -280,28 +311,182 @@ async function importDify(b: { dsl: string; name: string; options: ImportOptions
     const data = (await res.json().catch(() => null)) as { error?: string } | null;
     throw new ApiError(res.status, data?.error || broken().message);
   }
-  const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
-  for (let rest = ""; ; ) {
-    const { done, value } = await reader.read().catch((e: Error) => {
-      throw e.name === "AbortError" ? e : broken();
-    });
-    if (done) throw broken();
-    const parts = (rest + value).split("\n\n");
-    rest = parts.pop()!;
-    for (const part of parts) {
-      const event = /^event: (.*)$/m.exec(part)?.[1];
-      const data = JSON.parse(/^data: (.*)$/m.exec(part)?.[1] ?? "null");
+  try {
+    for await (const { event, data } of readEvents(res.body)) {
       if (event === "progress") on(data);
       else if (event === "error") throw new ApiError(500, data.error || broken().message);
       else if (event === "done") return data as { result: ImportResult; workflow: Workflow; webhooks?: Record<string, string> };
     }
+  } catch (e) {
+    throw e instanceof ApiError || (e as Error).name === "AbortError" ? e : broken();
   }
+  throw broken();
+}
+
+/** 逐条读服务端推送；要带请求头或用 POST 时，浏览器自带的 EventSource 用不了。 */
+export async function* readEvents(body: ReadableStream<Uint8Array>): AsyncGenerator<{ event?: string; data: any }> {
+  const reader = body.pipeThrough(new TextDecoderStream() as unknown as ReadableWritablePair<string, Uint8Array>).getReader();
+  try {
+    for (let rest = ""; ; ) {
+      const { done, value } = await reader.read();
+      if (done) return;
+      const parts = (rest + value).split("\n\n");
+      rest = parts.pop()!;
+      for (const part of parts) yield { event: /^event: (.*)$/m.exec(part)?.[1], data: JSON.parse(/^data: (.*)$/m.exec(part)?.[1] ?? "null") };
+    }
+  } finally {
+    void reader.cancel().catch(() => {});
+  }
+}
+
+export interface WatchHandlers {
+  node?: (n: { node_id: string; status: string; attempt: number }) => void;
+  answer?: (text: string, replace: boolean) => void;
+  done: (d: { status: string; error: string; outputs: Json }) => void;
+}
+
+/** 对话界面用到的接口：登录后用自己的，公开网页用按访客隔离的那一套。 */
+export interface ChatApi {
+  chat: (b: { conversation_id: string; query: string; inputs: Record<string, Json>; files: WfFile[]; draft: boolean }) => Promise<{ conversation: Conversation; message: Message }>;
+  conversations: () => Promise<Conversation[]>;
+  messages: (c: string) => Promise<Message[]>;
+  deleteConversation: (c: string) => Promise<void>;
+  feedback: (c: string, m: string, rating: string) => Promise<void>;
+  suggested: (c: string, m: string) => Promise<string[]>;
+  cancel: (run: number) => Promise<void>;
+  watch: (run: number, on: WatchHandlers) => () => void;
+}
+
+export const ownChat = (id: number): ChatApi => ({
+  chat: (b) => wfApi.chat(id, { ...b, files: b.files.map((f) => f.file_id) }),
+  conversations: () => wfApi.conversations(id),
+  messages: (c) => wfApi.messages(id, c),
+  deleteConversation: (c) => wfApi.deleteConversation(id, c),
+  feedback: (c, m, rating) => wfApi.feedback(id, c, m, rating),
+  suggested: (c, m) => wfApi.suggested(id, c, m),
+  cancel: wfApi.cancel,
+  watch: watchRun,
+});
+
+export interface SiteInfo {
+  name: string;
+  description: string;
+  mode: "workflow" | "chat";
+  fields: WfField[] | null;
+  opening: string;
+  suggestions: string[] | null;
+  follow_up: boolean;
+}
+
+/** 访客标识：只存在这台浏览器里，用来找回自己的对话。存不了时这次打开内有效。 */
+let visitor = "";
+function visitorId() {
+  if (visitor) return visitor;
+  try {
+    visitor = localStorage.getItem("dsh-ee:visitor") ?? "";
+  } catch {
+    // 嵌在别的网站里时，浏览器可能不让存
+  }
+  if (!/^[A-Za-z0-9_-]{22,64}$/.test(visitor)) {
+    visitor = Array.from(crypto.getRandomValues(new Uint8Array(20)), (b) => b.toString(16).padStart(2, "0")).join("");
+    try {
+      localStorage.setItem("dsh-ee:visitor", visitor);
+    } catch {
+      // 同上
+    }
+  }
+  return visitor;
+}
+
+/** 公开网页的接口。不带登录信息：访客就算登录着，也只当访客。 */
+export function siteApi(token: string) {
+  const base = `/api/public/workflow/${seg(token)}`;
+  const send = async (method: string, path: string, body?: unknown, signal?: AbortSignal) => {
+    const form = body instanceof FormData;
+    const res = await fetch(base + path, {
+      method,
+      credentials: "omit",
+      signal,
+      headers: { "X-Visitor": visitorId(), ...(body !== undefined && !form ? { "Content-Type": "application/json" } : {}) },
+      body: body === undefined ? undefined : form ? body : JSON.stringify(body),
+    }).catch((e: Error) => {
+      throw e.name === "AbortError" ? e : new ApiError(0, i18n.t("api.unreachable"));
+    });
+    if (!res.ok) {
+      const data = (await res.json().catch(() => null)) as { error?: string } | null;
+      throw new ApiError(res.status, data?.error || i18n.t("api.requestFailed", { status: res.status }));
+    }
+    return res;
+  };
+  const json = async <T>(method: string, path: string, body?: unknown) => {
+    const res = await send(method, path, body);
+    return (res.status === 204 ? undefined : await res.json()) as T;
+  };
+  const watch = (run: number, on: WatchHandlers) => {
+    const stop = new AbortController();
+    void (async () => {
+      for (let wait = 1000; !stop.signal.aborted; wait = Math.min(wait * 2, 15_000)) {
+        let first = true;
+        try {
+          const res = await send("GET", `/runs/${run}/events`, undefined, stop.signal);
+          for await (const { event, data } of readEvents(res.body!)) {
+            if (stop.signal.aborted) return;
+            wait = 1000;
+            if (event === "answer") {
+              on.answer?.(data.text, data.replace || first);
+              first = false;
+            } else if (event === "done") return on.done(data);
+          }
+        } catch (e) {
+          if (stop.signal.aborted) return;
+          // 限流以外的 4xx 重试也没用，按结束处理，由界面重新读取
+          if (e instanceof ApiError && e.status >= 400 && e.status < 500 && e.status !== 429) return on.done({ status: "failed", error: e.message, outputs: null });
+        }
+        await new Promise((r) => setTimeout(r, wait));
+      }
+    })();
+    return () => stop.abort();
+  };
+  const conv = (c: string) => `/conversations/${seg(c)}`;
+  const chat: ChatApi = {
+    chat: (b) => json("POST", "/chat", { conversation_id: b.conversation_id, query: b.query, inputs: b.inputs, files: b.files.map((f) => f.key) }),
+    conversations: () => json<{ conversations: Conversation[] | null }>("GET", "/conversations").then((r) => r.conversations ?? []),
+    messages: (c) => json<{ messages: Message[] | null }>("GET", conv(c)).then((r) => r.messages ?? []),
+    deleteConversation: (c) => json("DELETE", conv(c)),
+    feedback: (c, m, rating) => json("POST", `${conv(c)}/messages/${seg(m)}/feedback`, { rating }),
+    suggested: (c, m) => json<{ questions: string[] | null }>("GET", `${conv(c)}/messages/${seg(m)}/suggested`).then((r) => r.questions ?? []),
+    cancel: (run) => json("POST", `/runs/${run}/cancel`),
+    watch,
+  };
+  return {
+    info: () => json<SiteInfo>("GET", ""),
+    run: (inputs: Record<string, Json>) => json<{ id: number }>("POST", "/run", { inputs }),
+    upload: (f: File) => {
+      const body = new FormData();
+      body.append("file", f);
+      return json<WfFile>("POST", "/files", body);
+    },
+    fileUrl: (f: WfFile) => `${base}/files/${seg(f.key ?? "")}`,
+    chat,
+  };
+}
+
+/** 从运行结果里找出全部文件，给出下载链接。 */
+export function filesIn(v: unknown): WfFile[] {
+  const out = new Map<string, WfFile>();
+  const walk = (x: any) => {
+    if (!x || typeof x !== "object") return;
+    if (!Array.isArray(x) && typeof x.name === "string" && typeof x.size === "number" && (x.file_id || x.key)) out.set(String(x.key ?? x.file_id), x);
+    else Object.values(x).forEach(walk);
+  };
+  walk(v);
+  return [...out.values()];
 }
 
 /** 跟着一次运行，直到结束或等人处理；断开后浏览器会自动重连。返回停止函数。 */
 export function watchRun(
   id: number,
-  on: { node?: (n: { node_id: string; status: string; attempt: number }) => void; answer?: (text: string, replace: boolean) => void; done: (d: { status: string; error: string; outputs: Json }) => void },
+  on: WatchHandlers,
 ) {
   const es = new EventSource(`/api/workflow/runs/${id}/events`);
   let first = true;
@@ -332,12 +517,12 @@ export const isConflict = (e: unknown) => e instanceof ApiError && e.status === 
 
 export const NODE_GROUPS = [
   { key: "ai", types: ["llm", "classify", "extract", "assistant", "agent"] },
-  { key: "data", types: ["knowledge", "research", "document", "http", "tool"] },
+  { key: "data", types: ["knowledge", "research", "document", "http", "tool", "workflow"] },
   { key: "logic", types: ["if", "switch", "iterate", "loop", "aggregate"] },
   { key: "transform", types: ["template", "code", "list"] },
   { key: "interact", types: ["human", "answer", "assign"] },
 ] as const;
-export const NODE_TYPES = ["start", "llm", "classify", "extract", "assistant", "agent", "knowledge", "research", "document", "http", "tool", "if", "switch", "iterate", "loop", "aggregate", "template", "code", "list", "human", "answer", "assign", "end"] as const;
+export const NODE_TYPES = ["start", "llm", "classify", "extract", "assistant", "agent", "knowledge", "research", "document", "http", "tool", "workflow", "if", "switch", "iterate", "loop", "aggregate", "template", "code", "list", "human", "answer", "assign", "end"] as const;
 export type NodeType = (typeof NODE_TYPES)[number];
 export const isNodeType = (t: string): t is NodeType => (NODE_TYPES as readonly string[]).includes(t);
 
@@ -378,6 +563,8 @@ export function newConfig(type: string, id: string, model: string): Config {
       return { method: "GET", url: "" };
     case "tool":
       return { connection: "", tool: "", args: {} };
+    case "workflow":
+      return { workflow_id: 0, inputs: {} };
     case "if":
       return { match: "all", conditions: [{ left: "", op: "not_empty" }] };
     case "switch":
@@ -451,9 +638,11 @@ export function outputsOf(n: WfNode): string[] {
       case "document":
         return ["text", "documents"];
       case "http":
-        return ["json", "body", "status", "headers"];
+        return ["json", "body", "status", "headers", "files"];
       case "tool":
         return ["text", "json", "files"];
+      case "workflow":
+        return ["text"];
       case "iterate":
         return ["items", "count", "failed"];
       case "loop":

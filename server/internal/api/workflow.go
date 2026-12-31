@@ -205,7 +205,11 @@ func (s *Server) stopWorkflow(ctx context.Context, id, owner int64) error {
 			s.cancelWorkflowTask(ctx, owner, workflow.TaskKey(id, n.NodeID, n.Attempt))
 		}
 	}
-	return nil
+	subs, err := s.store.ActiveSubRuns(ctx, id)
+	for _, sub := range subs {
+		s.stopQuietly(ctx, sub, owner)
+	}
+	return err
 }
 
 func (s *Server) handleWorkflowResolve(w http.ResponseWriter, r *http.Request) {

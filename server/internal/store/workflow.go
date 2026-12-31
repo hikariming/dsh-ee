@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"slices"
 	"time"
 )
 
@@ -27,12 +28,17 @@ const (
 	WorkflowSourceTimer = "schedule"
 	WorkflowSourceHook  = "webhook"
 	WorkflowSourceKey   = "key"
+	WorkflowSourceSite  = "site" // 免登录网页
+	WorkflowSourceSub   = "sub"  // 被另一个流程或模型当工具调用
 
 	// WorkflowActiveLimit 是每位员工未结束的运行上限。
 	WorkflowActiveLimit = 20
 	// WorkflowTriggeredLimit 是由定时、webhook 和 API 发起的未结束运行上限。
 	WorkflowTriggeredLimit = 500
 )
+
+// workflowTriggered 是不由员工本人当场发起的来源。
+var workflowTriggered = []string{WorkflowSourceTimer, WorkflowSourceHook, WorkflowSourceKey, WorkflowSourceSite, WorkflowSourceSub}
 
 // ErrWorkflowQueueFull 表示这位员工未结束的运行已达上限。
 var ErrWorkflowQueueFull = errors.New("workflow run limit reached")
@@ -56,8 +62,11 @@ type WorkflowRun struct {
 	FinishedAt     *time.Time      `json:"finished_at,omitempty"`
 	Context        json.RawMessage `json:"-"`
 	// EndUser 是通过 API 接入时对方系统里的用户标识。
-	EndUser string          `json:"-"`
-	Conv    json.RawMessage `json:"-"`
+	EndUser string `json:"-"`
+	// ParentRunID 是调用它的运行；Depth 是调用的层数。
+	ParentRunID int64           `json:"parent_run_id,omitempty"`
+	Depth       int             `json:"-"`
+	Conv        json.RawMessage `json:"-"`
 	// Mocks 只在创建时用：这些节点直接当作已完成，不会执行。
 	Mocks map[string]json.RawMessage `json:"-"`
 }
@@ -90,13 +99,13 @@ type WorkflowEvent struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
-const workflowRunColumns = `id, owner_id, workflow_id, version, source, status, spec, inputs, outputs, error, COALESCE(idempotency_key,''), epoch, created_at, updated_at, finished_at, context, conv, end_user`
+const workflowRunColumns = `id, owner_id, workflow_id, version, source, status, spec, inputs, outputs, error, COALESCE(idempotency_key,''), epoch, created_at, updated_at, finished_at, context, conv, end_user, parent_run_id, depth`
 
 func scanWorkflowRun(row interface{ Scan(...any) error }) (*WorkflowRun, error) {
 	var r WorkflowRun
 	var spec, inputs string
 	var outputs, runContext, conv sql.NullString
-	err := row.Scan(&r.ID, &r.OwnerID, &r.WorkflowID, &r.Version, &r.Source, &r.Status, &spec, &inputs, &outputs, &r.Error, &r.IdempotencyKey, &r.Epoch, &r.CreatedAt, &r.UpdatedAt, &r.FinishedAt, &runContext, &conv, &r.EndUser)
+	err := row.Scan(&r.ID, &r.OwnerID, &r.WorkflowID, &r.Version, &r.Source, &r.Status, &spec, &inputs, &outputs, &r.Error, &r.IdempotencyKey, &r.Epoch, &r.CreatedAt, &r.UpdatedAt, &r.FinishedAt, &runContext, &conv, &r.EndUser, &r.ParentRunID, &r.Depth)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -159,19 +168,19 @@ func (s *Store) createWorkflowRun(ctx context.Context, r WorkflowRun, also func(
 		// 人在网页上发起的和系统触发的分开计数：触发积压时，本人仍然能调试。
 		var active int
 		limit, same := WorkflowActiveLimit, "NOT IN"
-		if r.Source == WorkflowSourceTimer || r.Source == WorkflowSourceHook || r.Source == WorkflowSourceKey {
+		if slices.Contains(workflowTriggered, r.Source) {
 			limit, same = WorkflowTriggeredLimit, "IN"
 		}
-		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM workflow_runs WHERE owner_id=? AND status IN (?,?,?) AND source `+same+` (?,?,?)`,
-			r.OwnerID, WorkflowQueued, WorkflowRunning, WorkflowWaiting, WorkflowSourceTimer, WorkflowSourceHook, WorkflowSourceKey).Scan(&active); err != nil {
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM workflow_runs WHERE owner_id=? AND status IN (?,?,?) AND source `+same+` (?,?,?,?,?)`,
+			r.OwnerID, WorkflowQueued, WorkflowRunning, WorkflowWaiting, WorkflowSourceTimer, WorkflowSourceHook, WorkflowSourceKey, WorkflowSourceSite, WorkflowSourceSub).Scan(&active); err != nil {
 			return err
 		}
 		if active >= limit {
 			return ErrWorkflowQueueFull
 		}
 		t := now()
-		res, err := tx.ExecContext(ctx, `INSERT INTO workflow_runs (owner_id, workflow_id, version, source, status, spec, inputs, context, end_user, error, idempotency_key, created_at, updated_at)
-			VALUES (?,?,?,?,?,?,?,?,?,'',NULLIF(?,''),?,?)`, r.OwnerID, r.WorkflowID, r.Version, r.Source, WorkflowQueued, string(r.Spec), string(r.Inputs), jsonParam(r.Context), r.EndUser, r.IdempotencyKey, t, t)
+		res, err := tx.ExecContext(ctx, `INSERT INTO workflow_runs (owner_id, workflow_id, version, source, status, spec, inputs, context, end_user, parent_run_id, depth, error, idempotency_key, created_at, updated_at)
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,'',NULLIF(?,''),?,?)`, r.OwnerID, r.WorkflowID, r.Version, r.Source, WorkflowQueued, string(r.Spec), string(r.Inputs), jsonParam(r.Context), r.EndUser, r.ParentRunID, r.Depth, r.IdempotencyKey, t, t)
 		if err != nil {
 			return err
 		}

@@ -65,7 +65,7 @@ export default function WorkflowUse() {
     if (!x.can_edit || !x.published_version) return x;
     const v = await wfApi.version(id, x.published_version);
     const c = v.spec?.nodes.find((n) => n.type === "start")?.config ?? {};
-    return { ...x, fields: c.fields, opening: c.opening, suggestions: c.suggestions, layout: v.layout } as Workflow;
+    return { ...x, fields: c.fields, opening: c.opening, suggestions: c.suggestions, follow_up: !!c.follow_up, layout: v.layout } as Workflow;
   });
   return (
     <div>

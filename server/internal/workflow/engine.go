@@ -11,6 +11,7 @@ import (
 	"runtime/debug"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/hikariming/dsh-ee/server/internal/store"
@@ -45,6 +46,9 @@ type Task struct {
 	Context *RunContext
 	// Emit 把已经生成的文本片段推给正在看的人；不需要流式时为 nil。
 	Emit func(text string)
+	// Idle 在长时间等别的运行时调用，让出执行名额；返回的函数在等完后调用。
+	// 不让出的话，互相等待的运行会把名额占满，谁也推不动。
+	Idle func() (resume func())
 }
 
 // Suspend 让节点停下来等人处理。由执行器作为错误返回；人回应后节点带着 Task.Resume 重新执行。
@@ -85,6 +89,11 @@ func (e permanentError) Unwrap() error { return e.error }
 // Permanent 标记重试也不会成功的错误。
 func Permanent(err error) error { return permanentError{err} }
 
+func IsPermanent(err error) bool {
+	var p permanentError
+	return errors.As(err, &p)
+}
+
 // Store 是引擎需要的持久化能力，由 *store.Store 实现。
 type Store interface {
 	ClaimWorkflowRun(ctx context.Context, ttl time.Duration) (*store.WorkflowRun, error)
@@ -119,6 +128,7 @@ type Engine struct {
 	// Secrets 取出流程保存的密钥。只在节点执行的那一刻读，不进数据库里的节点输入。
 	Secrets func(ctx context.Context, workflowID int64) (map[string]string, error)
 	kick    chan struct{}
+	busy    atomic.Int64
 }
 
 // Kick 提醒本实例马上去领新的运行，不用等下一次轮询。
@@ -145,30 +155,33 @@ func New(st Store, executors map[string]Executor, log *slog.Logger) *Engine {
 	}
 }
 
+func (e *Engine) idle() func() {
+	e.busy.Add(-1)
+	e.Kick()
+	return func() { e.busy.Add(1) }
+}
+
 // Work 持续领取运行，直到 ctx 结束；返回前等手上的运行停稳并让出租约。
 func (e *Engine) Work(ctx context.Context) {
-	slots := make(chan struct{}, maxRuns)
 	var wg sync.WaitGroup
 	defer wg.Wait()
-	for {
-		select {
-		case <-ctx.Done():
-			return
-		case slots <- struct{}{}:
-		}
-		run, err := e.Store.ClaimWorkflowRun(ctx, e.LeaseTTL)
-		if err == nil {
-			wg.Add(1)
-			go func() {
-				defer wg.Done()
-				defer func() { <-slots }()
-				e.advance(ctx, run)
-			}()
-			continue
-		}
-		<-slots
-		if !errors.Is(err, store.ErrNotFound) && ctx.Err() == nil {
-			e.Log.Warn("领取工作流运行失败", "err", err)
+	for ctx.Err() == nil {
+		if e.busy.Load() < maxRuns {
+			run, err := e.Store.ClaimWorkflowRun(ctx, e.LeaseTTL)
+			if err == nil {
+				wg.Add(1)
+				e.busy.Add(1)
+				go func() {
+					defer wg.Done()
+					defer e.Kick() // 名额空出来了，可能还有排队的
+					defer e.busy.Add(-1)
+					e.advance(ctx, run)
+				}()
+				continue
+			}
+			if !errors.Is(err, store.ErrNotFound) && ctx.Err() == nil {
+				e.Log.Warn("领取工作流运行失败", "err", err)
+			}
 		}
 		select {
 		case <-ctx.Done():
@@ -370,8 +383,8 @@ func (x *execution) recover(n *Node) error {
 	if st == nil {
 		return nil
 	}
-	if x.retry && (st.Status == store.WorkflowFailed || st.Status == store.WorkflowRunning && n.Type == TypeAgent) {
-		// 上次失败时，在跑的云任务已经一起取消，接不上了。
+	if x.retry && (st.Status == store.WorkflowFailed || st.Status == store.WorkflowRunning && (n.Type == TypeAgent || n.Type == TypeWorkflow)) {
+		// 上次失败时，在跑的云任务和子工作流已经一起取消，接不上了。
 		st.Status = store.WorkflowPending
 	}
 	switch st.Status {
@@ -579,7 +592,7 @@ func (x *execution) execute(n *Node, st *store.WorkflowNode, config json.RawMess
 	task := Task{
 		RunID: x.run.ID, OwnerID: x.run.OwnerID, NodeID: st.NodeID, Attempt: st.Attempt, Config: config,
 		Key: TaskKey(x.run.ID, st.NodeID, st.Attempt), Timeout: time.Duration(seconds) * time.Second,
-		Resume: st.Resume, Context: x.context,
+		Resume: st.Resume, Context: x.context, Idle: x.engine.idle,
 	}
 	if x.context.Stream {
 		seq := 0

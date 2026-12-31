@@ -133,6 +133,7 @@ export default {
       title: "Rotacionar chave?",
       action: "Rotacionar",
     },
+    run: { title: "Executar de verdade?", action: "Executar" },
     removeRole: {
       title: "Remover função?",
       action: "Remover",

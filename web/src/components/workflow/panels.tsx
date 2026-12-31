@@ -11,7 +11,7 @@ import { Combobox } from "../pickers";
 import { ScopeEditor } from "../scope-editor";
 import { useScopeOptions } from "../scope-dialog";
 import { Badge, Button, CopyBox, Notice, Spinner, Toggle, cx, inputCls } from "../ui";
-import { areaCls, Item, JsonInput, KeyValues, RemoveButton, Select } from "./inputs";
+import { areaCls, Item, JsonInput, KeyValues, NumberInput, RemoveButton, Select } from "./inputs";
 import { JsonBlock, RunView, StatusBadge } from "./run-view";
 
 const rowCls = "flex items-center gap-2 border-t border-neutral-100 py-2.5 text-[13px] first:border-t-0";
@@ -396,6 +396,74 @@ export function SharePanel({ wf, onChanged }: { wf: Workflow; onChanged: () => v
         )}
       </div>
     </div>
+  );
+}
+
+/** 免登录的公开网页，也能嵌进别的网站。要管理员批准，固定用批准的那个版本。 */
+export function SitePanel({ wf }: { wf: Workflow }) {
+  const { t } = useTranslation();
+  const confirm = useConfirm();
+  const live = useApi(() => wfApi.site(wf.id));
+  const [draft, setDraft] = useState<{ origins: string; limit?: number } | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const { busy, run } = useAction();
+  const site = live.data?.site;
+  const url = live.data?.url ?? "";
+  const form = draft ?? { origins: ((site?.pending_version ? site.pending_origins : site?.origins) ?? []).join("\n"), limit: (site?.pending_version ? site.pending_limit : site?.daily_limit) || 500 };
+  const act = async (fn: () => Promise<unknown>) => {
+    const r = await run(fn);
+    setError(r.ok ? null : r.error);
+    if (r.ok) {
+      setDraft(null);
+      live.reload();
+    }
+  };
+  if (wf.published_version === 0) return <Notice tone="warn">{t("workflow.needPublish")}</Notice>;
+  return (
+    <LoadState loading={live.loading && !live.data} error={live.data ? null : live.error} onRetry={live.reload}>
+      <div className="space-y-4">
+        <p className="text-xs leading-5 text-neutral-500">{t("workflow.siteHint")}</p>
+        {!!site?.version && (
+          <>
+            <Notice tone="success">{t("workflow.siteLive", { version: site.version, limit: site.daily_limit })}</Notice>
+            <Item label={t("workflow.siteUrl")}>
+              <CopyBox wrap text={url} />
+            </Item>
+            {!!site.origins?.length && (
+              <Item label={t("workflow.siteEmbed")} hint={site.origins.join("、")}>
+                <CopyBox wrap text={`<iframe src="${url}" title="${wf.name.replace(/[&"<>]/g, (c) => `&#${c.charCodeAt(0)};`)}" style="width:100%;height:640px;border:0"></iframe>`} />
+              </Item>
+            )}
+          </>
+        )}
+        {!!site?.pending_version && <Notice>{t("workflow.sitePending", { version: site.pending_version })}</Notice>}
+        {!!site && !site.pending_version && site.note && <Notice tone="warn">{t("workflow.shareNote", { note: site.note })}</Notice>}
+        <Item label={t("workflow.siteOrigins")} hint={t("workflow.siteOriginsHint")}>
+          <textarea aria-label={t("workflow.siteOrigins")} rows={3} placeholder="https://www.example.com" value={form.origins} onChange={(e) => setDraft({ ...form, origins: e.target.value })} className={areaCls} />
+        </Item>
+        <Item label={t("workflow.siteLimit")} hint={t("workflow.siteLimitHint")}>
+          <NumberInput label={t("workflow.siteLimit")} min={1} max={100000} value={form.limit} onChange={(limit) => setDraft({ ...form, limit })} />
+        </Item>
+        {error && <ErrorNote>{error}</ErrorNote>}
+        <div className="flex flex-wrap gap-2">
+          <Button size="sm" variant="secondary" disabled={busy || !form.limit} onClick={() => void act(() => wfApi.requestSite(wf.id, { version: wf.published_version, origins: form.origins.split("\n").map((x) => x.trim()).filter(Boolean), daily_limit: form.limit! }))}>
+            {t("workflow.requestSite", { version: wf.published_version })}
+          </Button>
+          {site && (
+            <Button
+              size="sm"
+              variant="danger"
+              disabled={busy}
+              onClick={async () => {
+                if (await confirm({ kind: "disable", description: t("workflow.closeSiteHint") })) void act(() => wfApi.closeSite(wf.id));
+              }}
+            >
+              {t("workflow.closeSite")}
+            </Button>
+          )}
+        </div>
+      </div>
+    </LoadState>
   );
 }
 

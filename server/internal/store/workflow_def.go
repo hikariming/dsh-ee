@@ -250,6 +250,7 @@ func (s *Store) DeleteWorkflow(ctx context.Context, id, ownerID int64) error {
 			`DELETE FROM workflow_versions WHERE workflow_id=?`,
 			`DELETE FROM workflow_triggers WHERE workflow_id=?`,
 			`DELETE FROM workflow_api_keys WHERE workflow_id=?`,
+			`DELETE FROM workflow_sites WHERE workflow_id=?`,
 			`DELETE FROM workflow_messages WHERE conversation_id IN (SELECT id FROM workflow_conversations WHERE workflow_id=?)`,
 			`DELETE FROM workflow_conversations WHERE workflow_id=?`,
 			`DELETE FROM workflows WHERE id=?`,

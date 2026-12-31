@@ -105,6 +105,7 @@ export default {
     restore: { title: "Restore?", action: "Restore" },
     unbind: { title: "Unbind?", action: "Unbind" },
     rotate: { title: "Rotate key?", action: "Rotate" },
+    run: { title: "Run it for real?", action: "Run" },
     removeRole: { title: "Remove role?", action: "Remove" },
   },
   api: {

@@ -77,8 +77,14 @@ func (s *Server) workflowRoutes() []route {
 		usr("GET /api/workflows/{id}/conversations/{conversation}", s.handleWorkflowMessages),
 		usr("DELETE /api/workflows/{id}/conversations/{conversation}", s.handleWorkflowConversationDelete),
 		usr("POST /api/workflows/{id}/conversations/{conversation}/messages/{message}/feedback", s.handleWorkflowFeedback),
+		usr("GET /api/workflows/{id}/conversations/{conversation}/messages/{message}/suggested", s.handleWorkflowSuggested),
+		usr("GET /api/workflows/{id}/site", s.handleWorkflowSite),
+		usr("POST /api/workflows/{id}/site", s.handleWorkflowSiteRequest),
+		usr("DELETE /api/workflows/{id}/site", s.handleWorkflowSiteClose),
 		usr("POST /api/workflows/{id}/share", s.handleWorkflowShare),
 		usr("DELETE /api/workflows/{id}/share", s.handleWorkflowUnshare),
+		adm("GET /api/admin/workflow-sites", s.handleWorkflowSites),
+		adm("POST /api/admin/workflow-sites/{id}", s.handleWorkflowSiteResolve),
 		adm("GET /api/admin/workflow-shares", s.handleWorkflowShares),
 		adm("POST /api/admin/workflow-shares/{id}", s.handleWorkflowShareResolve),
 	}
@@ -123,6 +129,7 @@ type workflowView struct {
 	Fields      []workflow.Field   `json:"fields,omitempty"`
 	Opening     string             `json:"opening,omitempty"`
 	Suggestions []string           `json:"suggestions,omitempty"`
+	FollowUp    bool               `json:"follow_up,omitempty"`
 	Problems    []workflow.Problem `json:"problems,omitempty"`
 }
 
@@ -221,7 +228,7 @@ func (s *Server) fullWorkflow(v viewer, wf *store.Workflow) workflowView {
 	spec, err := workflow.Parse(wf.Draft)
 	if spec != nil {
 		start := spec.Start()
-		view.Fields, view.Opening, view.Suggestions = start.Fields, start.Opening, start.Suggestions
+		view.Fields, view.Opening, view.Suggestions, view.FollowUp = start.Fields, start.Opening, start.Suggestions, start.FollowUp != nil
 	}
 	if errors.As(err, &problems) {
 		view.Problems = problems
@@ -258,7 +265,7 @@ func (s *Server) handleWorkflowGet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	start := spec.Start()
-	view.Fields, view.Opening, view.Suggestions = start.Fields, start.Opening, start.Suggestions
+	view.Fields, view.Opening, view.Suggestions, view.FollowUp = start.Fields, start.Opening, start.Suggestions, start.FollowUp != nil
 	writeJSON(w, http.StatusOK, view)
 }
 

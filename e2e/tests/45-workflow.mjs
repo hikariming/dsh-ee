@@ -22,8 +22,30 @@ const reply = (messages) => {
     const nodes = draft.nodes.filter((n) => n.type === "llm").map((n) => ({ ...n, config: { ...n.config, prompt: "更礼貌地回复 {{start.question}}" } }));
     return JSON.stringify({ summary: "改了提示词", edits: { nodes } });
   }
+  if (/猜用户接下来最可能问/.test(system)) return JSON.stringify({ questions: ["多久能到", "要带什么"] });
+  if (/脚本连接器/.test(system)) {
+    // 第一版访问了没列出的主机，服务端执行测试时会拦下；第三次是界面上让它修真实的报错
+    const { host } = JSON.parse(last.startsWith("{") ? last : String(messages[1].content)).资料.match(/(?<host>127\.0\.0\.1:\d+)/).groups;
+    const fixing = /报错|出错/.test(String(messages[1].content));
+    const path = fixing ? "find" : "missing";
+    const url = messages.length > 2 || fixing ? `http://${host}/${path}` : "http://other.example.com/";
+    return JSON.stringify({
+      title: "订单系统", description: "查订单", hosts: [host], secrets: ["API_KEY"], setup: "找订单系统管理员要密钥", notes: "",
+      tools: [{ name: "find_order", description: "按编号查订单", read_only: true, input_schema: { type: "object", properties: { id: { type: "string" } }, required: ["id"] }, source: `const r = await fetch("${url}", { query: { id: inputs.id }, headers: { "X-Key": secrets.API_KEY } }); if (!r.ok) throw new Error("订单系统返回 " + r.status); return await r.json()` }],
+      tests: [{ tool: "find_order", inputs: { id: "1" }, responses: [{ status: 200, body: { state: "已发货" } }], output: { state: "已发货" } }],
+    });
+  }
   return `答：${last}`;
 };
+
+/** 假的订单系统：密钥对了才给查。 */
+const fakeOrders = () =>
+  http.createServer((req, res) => {
+    const u = new URL(req.url, "http://x");
+    res.statusCode = u.pathname !== "/find" ? 404 : req.headers["x-key"] === "order-key-123" ? 200 : 401;
+    res.setHeader("Content-Type", "application/json");
+    res.end(JSON.stringify({ id: u.searchParams.get("id"), state: "已发货" }));
+  });
 
 function fakeModel() {
   return http.createServer((req, res) => {
@@ -57,7 +79,9 @@ async function open(t, opts) {
 
 export default async function (t) {
   const model = fakeModel();
+  const orders = fakeOrders();
   await new Promise((r) => model.listen(0, "127.0.0.1", r));
+  await new Promise((r) => orders.listen(0, "127.0.0.1", r));
   try {
     const page = await open(t);
     await login(page, "admin", ADMIN_PW);
@@ -349,6 +373,89 @@ export default async function (t) {
     await shot(me, "workflow-dark");
     step("导入 Dify 流程：模型改写 Python 并核对，直接跑通");
 
+    // ---- 调用其他工作流 ----
+    const outer = await api(me, "POST", "/api/workflows", { name: "外层流程", mode: "workflow", draft: { version: 1, nodes: [{ id: "start", type: "start", config: { fields: [{ name: "q", label: "问题", type: "text" }] } }, { id: "end", type: "end", config: { outputs: {} } }], edges: [{ from: "start", to: "end" }] } });
+    await me.goto(`${BASE}/workflows/${outer.data.id}`);
+    await card("start").click();
+    await me.locator('[data-add="workflow"]').click();
+    await panel.getByRole("combobox", { name: "工作流" }).click();
+    await me.getByRole("option", { name: /客服回复/ }).click();
+    await panel.getByLabel("question", { exact: true }).fill("{{start.q}}");
+    await card("end").click();
+    await panel.getByRole("button", { name: "添加输出" }).click();
+    await panel.getByLabel("输出 名称 1").fill("out");
+    await panel.getByLabel("输出 值 1").fill("{{workflow.reply}}");
+    await me.getByRole("status").filter({ hasText: "已保存" }).waitFor();
+    await me.getByRole("button", { name: "试运行" }).click();
+    await panel.getByLabel("问题", { exact: true }).fill("套娃");
+    await panel.getByRole("button", { name: "开始", exact: true }).click();
+    await panel.locator("pre", { hasText: "答：回复 套娃" }).first().waitFor();
+    await shot(me, "workflow-sub");
+    step("用工作流节点调用另一个工作流");
+
+    // ---- 公开网页和追问 ----
+    const open1 = await api(me, "POST", "/api/workflows", {
+      name: "旅行问答", mode: "chat",
+      draft: { version: 1, nodes: [{ id: "start", type: "start", config: { opening: "想去哪里？", follow_up: { model: `fake-${tag}` } } }, { id: "llm", type: "llm", config: { model: `fake-${tag}`, prompt: "{{sys.query}}" } }, { id: "answer", type: "answer", config: { text: "{{llm.text}}" } }, { id: "end", type: "end", config: { outputs: {} } }], edges: [{ from: "start", to: "llm" }, { from: "llm", to: "answer" }, { from: "answer", to: "end" }] },
+    });
+    await me.goto(`${BASE}/workflows/${open1.data.id}`);
+    await publish("");
+    await me.getByText("已发布 v1").first().waitFor();
+    await manage("公开网页");
+    await panel.getByLabel("允许嵌入的网站").fill("https://www.example.com");
+    await panel.getByRole("button", { name: "申请公开版本 1" }).click();
+    await panel.getByText("版本 1 的申请等管理员批准。").waitFor();
+    const site = (await api(me, "GET", `/api/workflows/${open1.data.id}/site`)).data;
+    const guest = await open(t);
+    await guest.goto(site.url.replace(/^https?:\/\/[^/]+/, BASE));
+    await guest.getByText("这个页面不存在，或已经关闭。").waitFor();
+    await page.goto(`${BASE}/workflows?tab=shares`);
+    await page.locator("[data-site]").getByRole("button", { name: "同意" }).click();
+    await page.locator("[data-site]").waitFor({ state: "detached" });
+    const csp = (await guest.reload()).headers()["content-security-policy"]; // 批准前打开过，不能沿用缓存里的旧响应头
+    assert(/frame-ancestors[^;]*https:\/\/www\.example\.com/.test(csp ?? ""), `只对批准的网站放开嵌入：${csp}`);
+    await guest.getByText("想去哪里？").waitFor();
+    await guest.getByLabel("消息").fill("杭州");
+    await guest.getByLabel("消息").press("Enter");
+    await guest.getByText("答：杭州").waitFor();
+    await guest.locator("[data-follow-up]").getByText("多久能到").click();
+    await guest.getByText("答：多久能到").waitFor();
+    await shot(guest, "workflow-site");
+    await guest.reload();
+    await guest.getByRole("button", { name: "杭州", exact: true }).click();
+    await guest.getByText("答：杭州").waitFor(); // 同一个浏览器回来还看得到自己的对话
+    step("公开网页：批准后免登录使用，推荐追问，刷新后对话还在");
+
+    // ---- 让 AI 写连接器 ----
+    await page.goto(`${BASE}/assets/new?kind=connection&mode=script&need=orders`);
+    const maker = page.locator("[data-conn-script]");
+    assertEq(await maker.getByLabel("要接什么、做什么").inputValue(), "接入「orders」：", "带上要接的工具名");
+    await maker.getByLabel("用哪个模型写").click();
+    await page.getByRole("option", { name: /测试模型/ }).last().click();
+    await maker.getByLabel("要接什么、做什么").fill("查订单");
+    await maker.getByLabel("接口资料（可不填）").fill(`GET http://127.0.0.1:${orders.address().port}/find?id=`);
+    await maker.getByRole("button", { name: "写连接器" }).click();
+    await maker.getByText("写好了，1 组模拟测试都通过").waitFor();
+    await maker.getByRole("textbox", { name: "API_KEY" }).fill("order-key-123");
+    const tool = maker.locator('[data-script-tool="find_order"]');
+    await tool.getByLabel("find_order 参数").fill('{"id":"A1"}');
+    await tool.getByRole("button", { name: "试一次" }).click();
+    await tool.getByText("订单系统返回 404").first().waitFor();
+    await tool.getByRole("button", { name: "让 AI 按这个报错修" }).click();
+    await maker.getByText("写好了，1 组模拟测试都通过").waitFor();
+    await tool.getByRole("button", { name: "试一次" }).click();
+    await tool.getByText("已发货").first().waitFor();
+    await shot(page, "conn-script");
+    await page.locator("input.font-mono").first().fill(`orders-${tag}`);
+    await page.getByRole("button", { name: "提交" }).click();
+    await page.waitForURL(/\/assets\/\d+/);
+    await page.getByText("AI 写的连接器").first().waitFor();
+    assert(!(await page.content()).includes("order-key-123"), "页面不显示密钥");
+    await shot(page, "conn-script-detail");
+    const made = (await api(page, "GET", "/api/workflow/catalog")).data.tools.find((x) => x.connection === `orders-${tag}`);
+    assertEq(made?.tool, "find_order", "工作流里能选到新连接器");
+    step("让 AI 写连接器：核对、填密钥、试出错后修好、保存");
+
     const small = await open(t, { viewport: { width: 390, height: 844 } });
     await login(small, `maker-${tag}`, "workflow-pass-1");
     await small.goto(`${BASE}/workflows/${id}`);
@@ -356,5 +463,6 @@ export default async function (t) {
     await shot(small, "workflow-mobile");
   } finally {
     model.close();
+    orders.close();
   }
 }

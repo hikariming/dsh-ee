@@ -20,6 +20,7 @@ import (
 	"time"
 
 	"github.com/fastschema/qjs"
+	"github.com/hikariming/dsh-ee/server/internal/jsonfix"
 	"gopkg.in/yaml.v3"
 )
 
@@ -41,7 +42,32 @@ var compile = sync.OnceValue(func() error {
 })
 
 // slots 限制同时执行的脚本数，给其他请求留出 CPU 和内存。
-var slots = make(chan struct{}, max(2, runtime.NumCPU()/2))
+// 能联网的脚本大多在等对方系统，单独排队，免得一个慢接口把代码节点都堵住。
+var (
+	slots    = make(chan struct{}, max(2, runtime.NumCPU()/2))
+	netSlots = make(chan struct{}, 32)
+)
+
+// Request 和 Response 是脚本里 fetch 的参数和结果。
+type Request struct {
+	URL     string            `json:"url"`
+	Method  string            `json:"method"`
+	Headers map[string]string `json:"headers"`
+	Body    string            `json:"body"`
+}
+
+type Response struct {
+	Status  int               `json:"status"`
+	Headers map[string]string `json:"headers"`
+	Body    string            `json:"body"`
+	Base64  bool              `json:"base64,omitempty"` // Body 是二进制内容的 base64
+}
+
+// Env 给连接器脚本额外的能力；代码节点没有这些。
+type Env struct {
+	Fetch   func(ctx context.Context, r Request) (*Response, error)
+	Secrets map[string]string
+}
 
 // host 是脚本能调用的几个纯函数：JavaScript 标准库没有，而常见脚本要用。都不碰外部。
 func host(name string, args []string) (string, error) {
@@ -59,6 +85,12 @@ func host(name string, args []string) (string, error) {
 		}
 		raw, err := json.Marshal(v)
 		return string(raw), err
+	case "repairJSON":
+		text, ok := jsonfix.Fix(arg(0))
+		if !ok {
+			return "null", nil
+		}
+		return text, nil
 	case "sha256":
 		return fmt.Sprintf("%x", sha256.Sum256([]byte(arg(0)))), nil
 	case "hmacSHA256":
@@ -89,15 +121,42 @@ const runner = `(async () => {
 	const source = __source, inputs = JSON.parse(__inputs);
 	const host = globalThis.__host, call = (name, args) => { const r = JSON.parse(host(name, JSON.stringify(args.map(String)))); if (r.error) throw new Error(r.error); return r.value };
 	for (const name of ['sha256', 'hmacSHA256', 'base64', 'unbase64']) globalThis[name] = (...args) => call(name, args);
-	globalThis.parseYAML = text => JSON.parse(call('parseYAML', [text]));
+	for (const name of ['parseYAML', 'repairJSON']) globalThis[name] = text => JSON.parse(call(name, [text]));
 	for (const name of ['__host', '__source', '__inputs', 'std', 'os', 'bjson', 'scriptArgs', 'QJS_PROXY_VALUE']) delete globalThis[name];
-	const run = new (async () => {}).constructor('inputs', source);
-	return JSON.stringify(await run(inputs) ?? null) ?? 'null';
+	const secrets = JSON.parse(__secrets); delete globalThis.__secrets;
+	if (secrets) {
+		globalThis.fetch = async (url, o = {}) => {
+			let body = o.body ?? '', headers = {...o.headers};
+			if (typeof body !== 'string') {
+				body = JSON.stringify(body);
+				if (!Object.keys(headers).some(k => k.toLowerCase() === 'content-type')) headers['Content-Type'] = 'application/json';
+			}
+			for (const k in headers) headers[k] = String(headers[k]);
+			if (o.query) {
+				const q = Object.entries(o.query).filter(([, v]) => v !== undefined && v !== null).map(([k, v]) => encodeURIComponent(k) + '=' + encodeURIComponent(v)).join('&');
+				if (q) url += (String(url).includes('?') ? '&' : '?') + q;
+			}
+			const r = JSON.parse(call('fetch', [JSON.stringify({url: String(url), method: String(o.method ?? 'GET').toUpperCase(), headers, body})]));
+			const lower = Object.fromEntries(Object.entries(r.headers ?? {}).map(([k, v]) => [k.toLowerCase(), v]));
+			return {status: r.status, ok: r.status >= 200 && r.status < 300, headers: {...lower, get: k => lower[String(k).toLowerCase()] ?? null},
+				body: r.body, base64: !!r.base64, text: async () => r.body, json: async () => JSON.parse(r.body)};
+		};
+	}
+	const run = new (async () => {}).constructor('inputs', 'secrets', source);
+	return 'ok:' + (JSON.stringify(await run(inputs, secrets ?? undefined) ?? null) ?? 'null');
 })()`
 
 // Run 执行 source，返回结果的 JSON。
-func Run(ctx context.Context, source string, inputs json.RawMessage, timeout time.Duration) (out json.RawMessage, err error) {
-	timeout = min(timeout, MaxTime)
+func Run(ctx context.Context, source string, inputs json.RawMessage, timeout time.Duration) (json.RawMessage, error) {
+	return run(ctx, source, inputs, min(timeout, MaxTime), slots, nil)
+}
+
+// RunConnector 执行连接器脚本：能按 env 联网、读密钥，时限由调用方定。
+func RunConnector(ctx context.Context, source string, inputs json.RawMessage, timeout time.Duration, env Env) (json.RawMessage, error) {
+	return run(ctx, source, inputs, timeout, netSlots, &env)
+}
+
+func run(ctx context.Context, source string, inputs json.RawMessage, timeout time.Duration, slots chan struct{}, env *Env) (out json.RawMessage, err error) {
 	select {
 	case slots <- struct{}{}:
 		defer func() { <-slots }()
@@ -127,6 +186,17 @@ func Run(ctx context.Context, source string, inputs json.RawMessage, timeout tim
 	c := rt.Context()
 	c.Global().SetPropertyStr("__source", c.NewString(source))
 	c.Global().SetPropertyStr("__inputs", c.NewString(string(inputs)))
+	secrets := "null"
+	if env != nil {
+		raw, err := json.Marshal(env.Secrets)
+		if err != nil {
+			return nil, err
+		}
+		if secrets = string(raw); env.Secrets == nil {
+			secrets = "{}"
+		}
+	}
+	c.Global().SetPropertyStr("__secrets", c.NewString(secrets))
 	c.SetFunc("__host", func(this *qjs.This) (*qjs.Value, error) {
 		var reply struct {
 			Value string `json:"value"`
@@ -135,7 +205,12 @@ func Run(ctx context.Context, source string, inputs json.RawMessage, timeout tim
 		var args []string
 		in := this.Args()
 		if len(in) == 2 && json.Unmarshal([]byte(in[1].String()), &args) == nil {
-			value, err := host(in[0].String(), args)
+			value, err := "", error(nil)
+			if name := in[0].String(); name == "fetch" && env != nil && len(args) == 1 {
+				value, err = env.fetch(run, args[0])
+			} else {
+				value, err = host(name, args)
+			}
 			if reply.Value = value; err != nil {
 				reply.Error = err.Error()
 			}
@@ -153,11 +228,28 @@ func Run(ctx context.Context, source string, inputs json.RawMessage, timeout tim
 	if err != nil {
 		return nil, explain(err, timeout)
 	}
-	text := v.String()
+	// 内存用尽时引擎可能连错误对象都造不出来，把失败当成空值返回；没有标记的一律不算成功。
+	text, ok := strings.CutPrefix(v.String(), "ok:")
+	if !ok {
+		return nil, fmt.Errorf("代码没有正常结束，通常是用的内存超过 %d MB", memoryLimit>>20)
+	}
 	if len(text) > MaxOutput {
 		return nil, errors.New("代码结果超过 1 MiB")
 	}
 	return json.RawMessage(text), nil
+}
+
+func (e *Env) fetch(ctx context.Context, arg string) (string, error) {
+	var r Request
+	if err := json.Unmarshal([]byte(arg), &r); err != nil {
+		return "", errors.New("fetch 的参数不对")
+	}
+	res, err := e.Fetch(ctx, r)
+	if err != nil {
+		return "", err
+	}
+	raw, err := json.Marshal(res)
+	return string(raw), err
 }
 
 // explain 去掉引擎内部的调用栈，常见的限制用中文说明。

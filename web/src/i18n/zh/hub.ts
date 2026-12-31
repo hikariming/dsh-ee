@@ -346,6 +346,7 @@ export default {
     type: "接入方式",
     typeMcp: "MCP 服务",
     typeOpenapi: "HTTP 接口（OpenAPI）",
+    typeScript: "AI 写的连接器",
     url: "MCP 地址",
     urlHint: "Streamable HTTP 端点，例如 https://crm.acme.internal/mcp",
     apiBase: "接口根地址（可选）",

@@ -31,18 +31,19 @@ func (s *Server) runWorkflows(ctx context.Context) {
 
 func (s *Server) newWorkflowEngine() *workflow.Engine {
 	e := workflow.New(s.store, map[string]workflow.Executor{
-		workflow.TypeLLM:   workflowLLM{s, s.Handler()},
+		workflow.TypeLLM:   workflowLLM{s: s, gateway: s.Handler()},
 		workflow.TypeCode:  workflowCode{s},
 		workflow.TypeAgent: workflowAgent{s, time.Second},
 
-		workflow.TypeClassify:  workflowClassify{workflowLLM{s, s.Handler()}},
-		workflow.TypeExtract:   workflowExtract{workflowLLM{s, s.Handler()}},
+		workflow.TypeClassify:  workflowClassify{workflowLLM{s: s, gateway: s.Handler()}},
+		workflow.TypeExtract:   workflowExtract{workflowLLM{s: s, gateway: s.Handler()}},
 		workflow.TypeKnowledge: workflowKnowledge{s},
 		workflow.TypeTool:      workflowTool{s},
-		workflow.TypeAssistant: workflowAssistant{workflowLLM{s, s.Handler()}},
-		workflow.TypeResearch:  workflowResearch{workflowLLM{s, s.Handler()}},
+		workflow.TypeAssistant: workflowAssistant{workflowLLM{s: s, gateway: s.Handler()}},
+		workflow.TypeResearch:  workflowResearch{workflowLLM{s: s, gateway: s.Handler()}},
 		workflow.TypeDocument:  workflowDocument{s},
-		workflow.TypeHTTP:      newWorkflowHTTP(s.opts.WorkflowHTTPHosts),
+		workflow.TypeHTTP:      newWorkflowHTTP(s, s.opts.WorkflowHTTPHosts),
+		workflow.TypeWorkflow:  workflowSub{s},
 	}, s.log)
 	e.Secrets = s.workflowSecretValues
 	return e
@@ -71,6 +72,8 @@ func (s *Server) workflowOwner(ctx context.Context, id int64) error {
 type workflowLLM struct {
 	s       *Server
 	gateway http.Handler
+	// self 表示本人在网页上当场用一次模型，不是以他的身份运行流程：管理员也可以，权限和额度由网关检查。
+	self bool
 }
 
 func (workflowLLM) Replay() workflow.Replay { return workflow.ReplayRerun }
@@ -122,22 +125,22 @@ func (e workflowLLM) Execute(ctx context.Context, t workflow.Task) (any, error) 
 	if len(c.Stop) > 0 {
 		body["stop"] = c.Stop
 	}
-	r, err := e.chat(ctx, t, c.Model, body, t.Emit != nil && schema == nil)
+	if schema != nil {
+		var value map[string]any
+		r, err := e.jsonChat(ctx, t, c.Model, body, func(out map[string]any) error {
+			value = out
+			return workflow.CheckSchema(schema, out, "$")
+		})
+		if err != nil {
+			return nil, err
+		}
+		return map[string]any{"text": r.text, "finish_reason": r.finish, "usage": r.usage, "json": value}, nil
+	}
+	r, err := e.chat(ctx, t, c.Model, body, t.Emit != nil)
 	if err != nil {
 		return nil, err
 	}
-	out := map[string]any{"text": r.text, "finish_reason": r.finish, "usage": r.usage}
-	if schema != nil {
-		value, err := jsonIn(r.text)
-		if err == nil {
-			err = workflow.CheckSchema(schema, value, "$")
-		}
-		if err != nil {
-			return nil, fmt.Errorf("模型的回答不符合要求的格式：%w", err)
-		}
-		out["json"] = value
-	}
-	return out, nil
+	return map[string]any{"text": r.text, "finish_reason": r.finish, "usage": r.usage}, nil
 }
 
 type toolCall struct {
@@ -155,17 +158,12 @@ type llmReply struct {
 	tools        []toolCall
 }
 
-// complete 用一段系统提示和一段用户内容调用模型。
-func (e workflowLLM) complete(ctx context.Context, t workflow.Task, c workflow.LLMConfig) (*llmReply, error) {
-	return e.chat(ctx, t, c.Model, map[string]any{"model": c.Model, "messages": []any{
-		map[string]any{"role": "system", "content": c.System}, map[string]any{"role": "user", "content": c.Prompt},
-	}}, false)
-}
-
 // chat 以提交者的身份调用一次模型。
 func (e workflowLLM) chat(ctx context.Context, t workflow.Task, model string, body map[string]any, stream bool) (*llmReply, error) {
-	if err := e.s.workflowOwner(ctx, t.OwnerID); err != nil {
-		return nil, err
+	if !e.self {
+		if err := e.s.workflowOwner(ctx, t.OwnerID); err != nil {
+			return nil, err
+		}
 	}
 	token, revoke, err := e.s.workflowToken(ctx, t, model)
 	if err != nil {

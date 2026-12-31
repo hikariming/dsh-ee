@@ -13,7 +13,7 @@ import { FieldsForm, fieldDefaults, fieldsReady } from "../components/workflow/f
 import { Report } from "../components/workflow/import-dialog";
 import { Item, JsonInput, areaCls, iconBtn } from "../components/workflow/inputs";
 import { NodeForm } from "../components/workflow/node-form";
-import { AssistPanel, type AssistStep, KeysPanel, RunsPanel, SecretsPanel, SharePanel, TestsPanel, TriggersPanel, VersionsPanel } from "../components/workflow/panels";
+import { AssistPanel, type AssistStep, KeysPanel, RunsPanel, SecretsPanel, SharePanel, SitePanel, TestsPanel, TriggersPanel, VersionsPanel } from "../components/workflow/panels";
 import { RunView } from "../components/workflow/run-view";
 import { useStore } from "../lib/store";
 import { useAction, useApi } from "../lib/use-api";
@@ -56,7 +56,7 @@ interface Doc {
   description: string;
 }
 
-const PANELS = ["runs", "versions", "triggers", "secrets", "keys", "share", "tests"] as const;
+const PANELS = ["runs", "versions", "triggers", "secrets", "keys", "share", "site", "tests"] as const;
 type Panel = "node" | "run" | "assist" | (typeof PANELS)[number] | null;
 
 /** 草稿：撤销重做、自动保存。保存一个接一个，不会互相覆盖。 */
@@ -759,6 +759,7 @@ function Editor({ initial, report }: { initial: Workflow; report: ReportItem[] }
               {panel === "secrets" && <SecretsPanel wf={wf} onChanged={secrets.reload} />}
               {panel === "keys" && <KeysPanel wf={wf} />}
               {panel === "share" && <SharePanel key={`${wf.shared_version}/${wf.pending_version}`} wf={wf} onChanged={() => void reload()} />}
+              {panel === "site" && <SitePanel wf={wf} />}
               {panel === "tests" && <TestsPanel wf={wf} layout={doc.layout} beforeRun={flush} />}
               {panel === "assist" && (
                 <div className="space-y-4">

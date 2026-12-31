@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/shadcn/dialog";
+import { useAuth } from "../../lib/auth";
 import { useAction, useApi } from "../../lib/use-api";
 import { wfApi, type ImportOptions, type ImportProgress, type ImportResult, type ReportItem, type Workflow } from "../../lib/workflow";
 import { ErrorNote } from "../api-ui";
@@ -50,6 +51,7 @@ const filled = (v: Record<string, string>) => Object.fromEntries(Object.entries(
 
 export function ImportDialog({ onClose, onDone }: { onClose: () => void; onDone: (w: Workflow, report: ReportItem[]) => void }) {
   const { t } = useTranslation();
+  const { can } = useAuth();
   const catalog = useApi(wfApi.catalog);
   const [dsl, setDsl] = useState("");
   const [name, setName] = useState("");
@@ -144,7 +146,23 @@ export function ImportDialog({ onClose, onDone }: { onClose: () => void; onDone:
                 </Item>
                 <Mapping fallback="workflow.mapSame" title={t("workflow.mapModels")} names={result.models ?? []} value={models} onChange={setModels} options={(c?.models ?? []).map((m) => ({ value: m.name, label: m.title || m.name, hint: m.name }))} />
                 <Mapping title={t("workflow.mapKbs")} names={result.datasets ?? []} value={datasets} onChange={setDatasets} options={(c?.knowledge_bases ?? []).map((k) => ({ value: String(k.id), label: k.title }))} />
-                <Mapping title={t("workflow.mapTools")} names={result.tools ?? []} value={tools} onChange={setTools} options={(c?.tools ?? []).map((x) => ({ value: `${x.connection}/${x.tool}`, label: x.tool, hint: x.description, group: x.connection_title }))} />
+                <Mapping title={t("workflow.mapTools")} names={result.tools ?? []} value={tools} onChange={setTools} options={(c?.tools ?? []).map((x) => ({ value: `${x.connection}/${x.tool}`, label: x.tool, hint: x.description, group: x.connection_title })).concat((c?.workflows ?? []).map((x) => ({ value: `workflow:${x.id}`, label: x.name, hint: x.description, group: t("workflow.node.workflow") })))} />
+                {!!result.tools?.some((n) => !tools[n]) &&
+                  (can("connections.manage") ? (
+                    <p className="text-xs leading-5 text-neutral-500">
+                      {t("workflow.makeConnector")}{" "}
+                      {result.tools.filter((n) => !tools[n]).map((n) => (
+                        <a key={n} target="_blank" rel="noreferrer" href={`/assets/new?${new URLSearchParams({ kind: "connection", mode: "script", need: n })}`} className="mr-2 font-medium text-brand-600 hover:underline">
+                          {n}
+                        </a>
+                      ))}
+                      <button type="button" className="font-medium text-brand-600 hover:underline" onClick={catalog.reload}>
+                        {t("workflow.reloadTools")}
+                      </button>
+                    </p>
+                  ) : (
+                    <p className="text-xs leading-5 text-neutral-500">{t("workflow.askConnector")}</p>
+                  ))}
                 {!!result.items?.length && (
                   <Item label={t("workflow.report")}>
                     <Report preview items={result.items} />

@@ -238,8 +238,10 @@ type AssistantConfig struct {
 }
 
 type AssistantTool struct {
-	Connection string `json:"connection"`
-	Tool       string `json:"tool"`
+	Connection string `json:"connection,omitempty"`
+	Tool       string `json:"tool,omitempty"`
+	// WorkflowID 把一个已发布、只读的工作流当工具用，和上面两项二选一。
+	WorkflowID int64 `json:"workflow_id,omitempty"`
 }
 
 // DocumentConfig 把上传的文件转成文本。
@@ -324,8 +326,9 @@ func (v *validator) interactiveConfig(n *Node, config func(any) bool, text func(
 				v.add(n.ID, "config.max_steps", "要在 0–%d 之间", maxResearch)
 			}
 			for i, t := range c.Tools {
-				if t.Connection == "" || t.Tool == "" || hasRef(t.Connection+t.Tool) {
-					v.add(n.ID, fmt.Sprintf("config.tools[%d]", i), "要选连接和工具，不能使用引用")
+				named := t.Connection != "" && t.Tool != "" && !hasRef(t.Connection+t.Tool)
+				if t.WorkflowID < 0 || (t.WorkflowID > 0) == named || t.WorkflowID > 0 && t.Connection+t.Tool != "" {
+					v.add(n.ID, fmt.Sprintf("config.tools[%d]", i), "要选连接和工具，或选一个工作流；不能使用引用")
 				}
 			}
 		}

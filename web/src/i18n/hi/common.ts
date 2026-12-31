@@ -133,6 +133,7 @@ export default {
       "title": "कुंजी रोटेट करें?",
       "action": "रोटेट करें"
     },
+    "run": { "title": "सच में चलाएँ?", "action": "चलाएँ" },
     "removeRole": {
       "title": "भूमिका हटाएँ?",
       "action": "हटाएँ"

@@ -26,7 +26,7 @@ const MaxDSLBytes = 2 << 20
 type Options struct {
 	Models   map[string]string `json:"models"`   // 模型名 → 这里的模型名
 	Datasets map[string]int64  `json:"datasets"` // 知识库 ID → 这里的知识库 ID
-	Tools    map[string]string `json:"tools"`    // provider/tool → 连接/工具
+	Tools    map[string]string `json:"tools"`    // provider/tool → 连接/工具，或 workflow:编号
 	// Model 用在 Dify 里不是模型节点、这里要用模型实现的地方，如翻译插件。
 	Model string `json:"-"`
 }
@@ -145,7 +145,7 @@ func Convert(raw []byte, opts Options) (*Result, error) {
 		c.res.Name = "导入的工作流"
 	}
 	mode := str(app["mode"])
-	c.chat = mode == "advanced-chat" || mode == "chat" || mode == "agent-chat"
+	c.chat = mode == "advanced-chat" || mode == "chat" || mode == "agent-chat" || mode == "agent"
 	if c.chat {
 		c.res.Mode = "chat"
 	}
@@ -158,6 +158,8 @@ func Convert(raw []byte, opts Options) (*Result, error) {
 		g, start, err = c.workflow(flow)
 	case m(root["model_config"]) != nil && slices.Contains([]string{"chat", "agent-chat", "completion"}, mode):
 		g, start, err = c.simpleApp(mode, m(root["model_config"]))
+	case mode == "agent" && m(root["agent_packages"]) != nil:
+		g, start, err = c.agentApp(m(m(root["agent_packages"])[str(m(root["agent"])["package_ref"])]))
 	default:
 		return nil, fmt.Errorf("暂不支持导入 %q 类型的应用", mode)
 	}
@@ -234,6 +236,7 @@ func (c *converter) workflow(flow dict) (*graph, dict, error) {
 	start, triggers := c.entries()
 	feature := m(flow["features"])
 	c.features(feature)
+	c.followUp(start, feature)
 	if c.chat {
 		start["opening"], start["suggestions"] = c.text("", str(feature["opening_statement"])), strs(feature["suggested_questions"])
 		if len(c.convFields(flow)) > 0 {
@@ -773,7 +776,6 @@ var renamed = map[string]map[string]string{
 }
 
 var unsupportedFields = map[string][]string{
-	"http-request":        {"files"},
 	"llm":                 {"reasoning_content", "files"},
 	"agent":               {"files", "json"},
 	"parameter-extractor": {"__is_success", "__reason", "__usage"},
@@ -806,6 +808,18 @@ func (c *converter) field(at string, n *dnode, rest []string) []string {
 var plainBraces = regexp.MustCompile(`\{\{\s*([A-Za-z0-9_-]+(?:\.[A-Za-z0-9_-]+)*)\s*\}\}`)
 
 var difyRef = regexp.MustCompile(`\{\{#([^#{}]+)#\}\}`)
+
+// formText 处理没有画布的应用：声明过的 {{变量}} 指向开始节点，其余是普通文字。
+func (c *converter) formText(at, s string, names map[string]bool) string {
+	return plainBraces.ReplaceAllStringFunc(s, func(found string) string {
+		name := plainBraces.FindStringSubmatch(found)[1]
+		if names[name] {
+			return "{{start." + name + "}}"
+		}
+		c.report(at, LevelNote, "提示词里的 %s 没有对应的变量，已改写成单层花括号", found)
+		return "{" + name + "}"
+	})
+}
 
 // text 换掉文本里的 {{#节点.字段#}}。
 func (c *converter) text(at, s string) string {
@@ -977,7 +991,7 @@ func cronOf(d dict) (string, error) {
 }
 
 func (c *converter) features(f dict) {
-	for key, label := range map[string]string{"speech_to_text": "语音输入", "text_to_speech": "语音朗读", "sensitive_word_avoidance": "敏感词过滤", "suggested_questions_after_answer": "回答后的推荐问题", "annotation_reply": "标注回复"} {
+	for key, label := range map[string]string{"speech_to_text": "语音输入", "text_to_speech": "语音朗读", "sensitive_word_avoidance": "敏感词过滤", "annotation_reply": "标注回复"} {
 		if b(m(f[key])["enabled"]) {
 			level := LevelNote
 			if key == "sensitive_word_avoidance" {
@@ -986,6 +1000,28 @@ func (c *converter) features(f dict) {
 			c.report("", level, "没有「%s」功能，未导入", label)
 		}
 	}
+}
+
+// followUp 转换回答后的推荐问题。没有单独选模型时，用负责导入的那个。
+func (c *converter) followUp(start, f dict) {
+	set := m(f["suggested_questions_after_answer"])
+	if !c.chat || !b(set["enabled"]) {
+		return
+	}
+	model := c.opts.Model
+	if name := str(m(set["model"])["name"]); name != "" {
+		c.res.Models = append(c.res.Models, name)
+		model = first(c.opts.Models[name], name)
+	}
+	if model == "" {
+		c.report("", LevelTodo, "回答后的推荐问题还没有选模型，没有导入")
+		return
+	}
+	out := dict{"model": model}
+	if v := str(set["prompt"]); v != "" {
+		out["instruction"] = v
+	}
+	start["follow_up"] = out
 }
 
 // ---- 小工具 ----

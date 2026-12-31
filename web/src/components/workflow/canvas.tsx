@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useMemo, useRef } from "react";
 import { Background, Controls, Handle, MiniMap, Position, ReactFlow, ReactFlowProvider, useEdgesState, useNodesState, useReactFlow, type Connection, type Edge, type Node, type NodeProps } from "@xyflow/react";
 import "@xyflow/react/dist/style.css";
-import { Bot, BotMessageSquare, Braces, CircleAlert, CirclePlay, CircleStop, Code, FileText, GitBranch, GitMerge, Globe, HelpCircle, Library, ListFilter, MessageSquareText, Pencil, Repeat, Repeat2, Route, SearchCheck, Sparkles, Tags, TextCursorInput, UserCheck, Wrench, type LucideIcon } from "lucide-react";
+import { Bot, BotMessageSquare, Braces, CircleAlert, CirclePlay, CircleStop, Code, FileText, GitBranch, GitMerge, Globe, HelpCircle, Library, ListFilter, MessageSquareText, Pencil, Repeat, Repeat2, Route, SearchCheck, Sparkles, Tags, TextCursorInput, UserCheck, Workflow as WorkflowIcon, Wrench, type LucideIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { edgeKey, exitsOf, isNodeType, NODE_W, positions, wouldCycle, type Catalog, type Graph, type Layout, type WfEdge, type WfNode } from "../../lib/workflow";
 import { useDark } from "../kou-root";
@@ -22,6 +22,7 @@ export const NODE_ICONS: Record<string, LucideIcon> = {
   document: FileText,
   http: Globe,
   tool: Wrench,
+  workflow: WorkflowIcon,
   if: GitBranch,
   switch: Route,
   iterate: Repeat,

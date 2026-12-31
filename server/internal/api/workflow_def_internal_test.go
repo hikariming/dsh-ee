@@ -78,7 +78,7 @@ func TestWorkflowDefinitions(t *testing.T) {
 	s := f.server(func(string) {})
 	s.opts.WorkflowHTTPHosts = []string{"127.0.0.1"}
 	e := fastWorkflowEngine(s)
-	e.Executors["http"] = workflowHTTP{target.Client()} // 拨号限制另有测试
+	e.Executors["http"] = workflowHTTP{s, target.Client()} // 拨号限制另有测试
 	ctx, stop := context.WithCancel(context.Background())
 	done := make(chan struct{})
 	go func() { defer close(done); e.Work(ctx) }()

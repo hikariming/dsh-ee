@@ -24,6 +24,7 @@ type workflowCatalog struct {
 	Models []catalogModel `json:"models"`
 	KBases []catalogKB    `json:"knowledge_bases"`
 	Tools  []catalogTool  `json:"tools"`
+	Flows  []catalogFlow  `json:"workflows"`
 	// Runtime 为假时代码和 Agent 节点不能用。
 	Runtime bool `json:"runtime"`
 	// CanRun 为假时这个账号能编辑但不能运行（管理员账号，或没有模型权限）。
@@ -41,6 +42,15 @@ type catalogKB struct {
 	Title string `json:"title"`
 }
 
+// catalogFlow 是能当工具调用的工作流。
+type catalogFlow struct {
+	ID          int64            `json:"id"`
+	Name        string           `json:"name"`
+	Description string           `json:"description"`
+	Fields      []workflow.Field `json:"fields"`
+	Writes      bool             `json:"writes"`
+}
+
 type catalogTool struct {
 	Connection      string          `json:"connection"`
 	ConnectionTitle string          `json:"connection_title"`
@@ -52,7 +62,7 @@ type catalogTool struct {
 
 // workflowCatalog 只列这个人现在能用的模型、知识库和工具。
 func (s *Server) workflowCatalog(ctx context.Context, v viewer) (*workflowCatalog, error) {
-	out := &workflowCatalog{Models: []catalogModel{}, KBases: []catalogKB{}, Tools: []catalogTool{}, Runtime: s.opts.Runtime.Provider != nil}
+	out := &workflowCatalog{Models: []catalogModel{}, KBases: []catalogKB{}, Tools: []catalogTool{}, Flows: []catalogFlow{}, Runtime: s.opts.Runtime.Provider != nil}
 	if _, err := s.runtimeEmployee(ctx, v.user.ID); err == nil {
 		out.CanRun = true
 	} else if !notFound(err) {
@@ -71,6 +81,13 @@ func (s *Server) workflowCatalog(ctx context.Context, v viewer) (*workflowCatalo
 	}
 	for _, b := range bases {
 		out.KBases = append(out.KBases, catalogKB{b.ID, b.Title})
+	}
+	flows, err := s.flowTools(ctx, v, 0, true)
+	if err != nil {
+		return nil, err
+	}
+	for _, f := range flows {
+		out.Flows = append(out.Flows, catalogFlow{f.ID, f.Name, f.Description, f.fields, f.Writes})
 	}
 	assets, err := s.store.ListAssets(ctx)
 	if err != nil {
@@ -182,7 +199,7 @@ func (s *Server) handleWorkflowImport(w http.ResponseWriter, r *http.Request) {
 		}
 		send("error", map[string]string{"error": message})
 	}
-	c := &flowConverter{s: s, llm: workflowLLM{s, s.Handler()}, owner: u.ID, model: in.Model, catalog: catalog, res: res, dsl: in.DSL, report: func(p convertProgress) { send("progress", p) }}
+	c := &flowConverter{s: s, llm: workflowLLM{s: s, gateway: s.Handler()}, owner: u.ID, model: in.Model, catalog: catalog, res: res, dsl: in.DSL, report: func(p convertProgress) { send("progress", p) }}
 	if err := c.run(ctx); err != nil {
 		if ctx.Err() == nil {
 			send("error", map[string]string{"error": "AI 改写和检查没有完成，流程没有导入：" + cutRunes(err.Error(), 500)})
@@ -329,7 +346,7 @@ func (s *Server) handleWorkflowAssist(w http.ResponseWriter, r *http.Request) {
 		ask += "\n\n导入报告：" + string(report)
 	}
 	messages = append(messages, map[string]any{"role": "user", "content": ask + "\n\n对话类型：" + wf.Mode + "\n\n现在的草稿：\n" + string(in.Draft)})
-	c := &flowConverter{s: s, llm: workflowLLM{s, s.Handler()}, owner: wf.OwnerID, model: in.Model}
+	c := &flowConverter{s: s, llm: workflowLLM{s: s, gateway: s.Handler()}, owner: wf.OwnerID, model: in.Model}
 	draft, summary, changed := in.Draft, "", false
 	problem, err := c.retry(ctx, messages, func(text string) error {
 		out, err := jsonIn(text)
@@ -380,6 +397,7 @@ func catalogProblems(spec *workflow.Spec, before json.RawMessage, c *workflowCat
 		Tool       string                   `json:"tool"`
 		KBIDs      []int64                  `json:"kb_ids"`
 		Tools      []workflow.AssistantTool `json:"tools"`
+		WorkflowID int64                    `json:"workflow_id"`
 	}
 	known := map[string]bool{}
 	for _, m := range c.Models {
@@ -387,6 +405,9 @@ func catalogProblems(spec *workflow.Spec, before json.RawMessage, c *workflowCat
 	}
 	for _, t := range c.Tools {
 		known["工具 "+t.Connection+"/"+t.Tool] = true
+	}
+	for _, f := range c.Flows {
+		known["工作流 "+formatID(f.ID)] = true
 	}
 	for _, k := range c.KBases {
 		known["知识库 "+formatID(k.ID)] = true
@@ -398,7 +419,14 @@ func catalogProblems(spec *workflow.Spec, before json.RawMessage, c *workflowCat
 			if v.Model != "" {
 				fn(n.ID, "模型 "+v.Model)
 			}
+			if n.Type == workflow.TypeWorkflow {
+				fn(n.ID, "工作流 "+formatID(v.WorkflowID))
+			}
 			for _, t := range v.Tools {
+				if t.WorkflowID > 0 {
+					fn(n.ID, "工作流 "+formatID(t.WorkflowID))
+					continue
+				}
 				fn(n.ID, "工具 "+t.Connection+"/"+t.Tool)
 			}
 			if n.Type == workflow.TypeTool {

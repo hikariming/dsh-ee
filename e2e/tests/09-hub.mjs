@@ -1,6 +1,6 @@
 // 能力中心：管理员写技能 → 员工在能力中心启用 → DSH 目录里出现；员工写提示词 → 审核通过；
 // 接入一个 OpenAPI 系统（就用 dsh-ee 自己的 /healthz）→ 员工经 /mcp 调用；系统设置里发布 DSH 接入插件；
-// 新建连接默认「让 AI 帮我做」页签，切到手动配置再切回来不丢已填内容。
+// 新建连接默认「在 DSH 里建」页签，切到手动配置再切回来不丢已填内容。
 import { ADMIN_PW, BASE, api, assert, assertEq, login, newPage, shot, step, tag } from "../lib.mjs";
 
 /** 以 DSH 的身份（接入令牌）调接口。 */
@@ -134,14 +134,14 @@ export default async function (t) {
   assert(wbEntry?.workbench?.panes?.length === 2 && wbEntry.workbench.panes[1].url === `${BASE}/hub`, "DSH 目录应带上工作台：" + JSON.stringify(wbEntry));
   step("工作台配置能预览、保存，并随目录下发");
 
-  // ---- 新建连接：默认「让 AI 帮我做」，切手动配置不丢已填内容（两页签都挂着，只切显示） ----
+  // ---- 新建连接：默认「在 DSH 里建」，切手动配置不丢已填内容（两页签都挂着，只切显示） ----
   await admin.goto(`${BASE}/assets/new?kind=connection`);
   const guide = admin.locator("[data-conn-agent-guide]");
   await guide.waitFor();
   const connTab = (name) => admin.getByRole("button", { name, exact: true }).filter({ visible: true });
-  assert(await guide.isVisible(), "kind=connection 默认显示「让 AI 帮我做」页签");
+  assert(await guide.isVisible(), "kind=connection 默认显示「在 DSH 里建」页签");
   assert(!(await admin.getByLabel("标识").isVisible()), "默认不显示手动配置表单");
-  assertEq(await connTab("让 AI 帮我做（推荐）").getAttribute("aria-pressed"), "true", "默认选中 AI 页签");
+  assertEq(await connTab("在 DSH 里建").getAttribute("aria-pressed"), "true", "默认选中 AI 页签");
   const agentFill = `E2E 差旅系统 ${tag}`;
   await admin.getByLabel("接什么、干什么用").fill(agentFill);
   await connTab("手动配置").click();
@@ -154,7 +154,7 @@ export default async function (t) {
   assertEq(await admin.getByLabel("接什么、干什么用").evaluate((el) => el.value), agentFill, "切页签不丢 AI 页签已填内容");
   const keep = `e2e-keep-${tag}`;
   await admin.getByLabel("标识").fill(keep);
-  await connTab("让 AI 帮我做（推荐）").click();
+  await connTab("在 DSH 里建").click();
   await admin.waitForURL((u) => u.searchParams.get("mode") === "agent");
   await guide.waitFor({ state: "visible", timeout: 10_000 });
   assertEq(await admin.getByLabel("标识").evaluate((el) => el.value), keep, "切回 AI 页签不丢手动配置已填内容");

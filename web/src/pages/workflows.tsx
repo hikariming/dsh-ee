@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { FileInput, Plus, Workflow as WorkflowIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
@@ -15,7 +15,7 @@ import { scopeSummary } from "../lib/hub";
 import { useScopeOptions } from "../components/scope-dialog";
 import { useStore } from "../lib/store";
 import { useAction, useApi } from "../lib/use-api";
-import { diffSpecs, wfApi, type PendingShare, type Workflow } from "../lib/workflow";
+import { diffSpecs, wfApi, type Spec, type Workflow } from "../lib/workflow";
 
 function CreateDialog({ onClose }: { onClose: () => void }) {
   const { t } = useTranslation();
@@ -159,34 +159,34 @@ function Tasks() {
   );
 }
 
-function ShareCard({ s, onDone }: { s: PendingShare; onDone: () => void }) {
+/** 共享和公开网页的审批卡片：看清改了什么，再决定。 */
+function ReviewCard({ name, owner, detail, hint, current, spec, decide: act, onDone, ...rest }: { name: string; owner: string; detail: ReactNode; hint: string; current?: Spec; spec: Spec; decide: (approve: boolean, note: string) => Promise<void>; onDone: () => void; "data-share"?: number; "data-site"?: number }) {
   const { t } = useTranslation();
   const { notify } = useStore();
-  const opts = useScopeOptions();
   const [note, setNote] = useState("");
   const { busy, run } = useAction();
   const decide = async (approve: boolean) => {
-    const r = await run(() => wfApi.resolveShare(s, approve, note));
+    const r = await run(() => act(approve, note));
     notify(r.ok ? t(approve ? "workflow.approved" : "workflow.rejected") : r.error);
     onDone();
   };
   return (
-    <Card className="space-y-4 p-5" data-share={s.id}>
+    <Card className="space-y-4 p-5" {...rest}>
       <div>
-        <div className="font-medium">{s.name}</div>
+        <div className="font-medium">{name}</div>
         <div className="mt-1 text-[13px] text-neutral-600">
-          {t("workflow.by", { name: s.owner_name })} · v{s.pending_version} · {s.pending_scope && scopeSummary(t, s.pending_scope, opts.roleName)}
+          {t("workflow.by", { name: owner })} · {detail}
         </div>
       </div>
-      <Notice tone="warn">{t("workflow.approveHint")}</Notice>
+      <Notice tone="warn">{hint}</Notice>
       <div>
-        <div className="mb-1.5 text-xs text-neutral-500">{t(s.current ? "workflow.changesFrom" : "workflow.allNodes")}</div>
-        <Changes list={diffSpecs(s.current, s.spec)} />
+        <div className="mb-1.5 text-xs text-neutral-500">{t(current ? "workflow.changesFrom" : "workflow.allNodes")}</div>
+        <Changes list={diffSpecs(current, spec)} />
       </div>
       <details>
         <summary className="cursor-pointer text-[13px] font-medium">{t("workflow.fullSpec")}</summary>
         <div className="mt-2">
-          <JsonBlock label="JSON" value={s.spec} />
+          <JsonBlock label="JSON" value={spec} />
         </div>
       </details>
       <input aria-label={t("workflow.reviewNote")} placeholder={t("workflow.reviewNote")} value={note} onChange={(e) => setNote(e.target.value)} className={inputCls} />
@@ -204,17 +204,45 @@ function ShareCard({ s, onDone }: { s: PendingShare; onDone: () => void }) {
 
 function Shares() {
   const { t } = useTranslation();
+  const opts = useScopeOptions();
   const shares = useApi(wfApi.shares);
+  const sites = useApi(wfApi.sites);
+  const error = shares.error ?? sites.error;
   return (
-    <LoadState loading={shares.loading && !shares.data} error={shares.data ? null : shares.error} onRetry={shares.reload}>
-      {shares.data?.length === 0 && (
+    <LoadState loading={!(shares.data && sites.data) && !error} error={shares.data && sites.data ? null : error} onRetry={() => (shares.reload(), sites.reload())}>
+      {shares.data?.length === 0 && sites.data?.length === 0 && (
         <Card>
           <Empty>{t("workflow.noShares")}</Empty>
         </Card>
       )}
       <div className="space-y-4">
         {(shares.data ?? []).map((s) => (
-          <ShareCard key={s.id} s={s} onDone={shares.reload} />
+          <ReviewCard
+            key={s.id}
+            data-share={s.id}
+            name={s.name}
+            owner={s.owner_name}
+            detail={`v${s.pending_version} · ${s.pending_scope ? scopeSummary(t, s.pending_scope, opts.roleName) : ""}`}
+            hint={t("workflow.approveHint")}
+            current={s.current}
+            spec={s.spec}
+            decide={(ok, note) => wfApi.resolveShare(s, ok, note)}
+            onDone={shares.reload}
+          />
+        ))}
+        {(sites.data ?? []).map((s) => (
+          <ReviewCard
+            key={`site${s.workflow_id}`}
+            data-site={s.workflow_id}
+            name={`${s.name} · ${t("workflow.panel.site")}`}
+            owner={s.owner_name}
+            detail={`v${s.pending_version} · ${t("workflow.siteDetail", { limit: s.pending_limit, origins: s.pending_origins?.join("、") || t("workflow.siteNoEmbed") })}`}
+            hint={t("workflow.approveSiteHint")}
+            current={s.current}
+            spec={s.spec}
+            decide={(ok, note) => wfApi.resolveSite(s, ok, note)}
+            onDone={sites.reload}
+          />
         ))}
       </div>
     </LoadState>

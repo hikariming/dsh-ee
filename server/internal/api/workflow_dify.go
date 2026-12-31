@@ -193,11 +193,11 @@ func (c *difyCall) files(ctx context.Context, v any) (any, error) {
 		return workflowFileRef(f), nil
 	case "remote_url":
 		address, _ := m["url"].(string)
-		req, err := workflowRequest(ctx, workflow.HTTPConfig{Method: http.MethodGet, URL: address})
+		req, err := workflowRequest(ctx, workflow.HTTPConfig{Method: http.MethodGet, URL: address}, nil, "")
 		if err != nil {
 			return nil, bad(err.Error())
 		}
-		client := newWorkflowHTTP(c.opts.WorkflowHTTPHosts).client
+		client := newWorkflowHTTP(c.Server, c.opts.WorkflowHTTPHosts).client
 		client.Timeout = 30 * time.Second
 		resp, err := client.Do(req)
 		if err != nil {
@@ -691,8 +691,20 @@ func (c *difyCall) ownsConversation(r *http.Request, id int64, user string) erro
 	return err
 }
 
-func (c *difyCall) suggested(w http.ResponseWriter, _ *http.Request) {
-	writeJSON(w, http.StatusOK, map[string]any{"result": "success", "data": []string{}})
+func (c *difyCall) suggested(w http.ResponseWriter, r *http.Request) {
+	m, id, err := c.store.WorkflowMessage(r.Context(), r.PathValue("id"))
+	if err == nil {
+		err = c.ownsConversation(r, id, r.URL.Query().Get("user"))
+	}
+	var conv *store.WorkflowConversation
+	if err == nil {
+		conv, err = c.store.WorkflowConversationByID(r.Context(), id)
+	}
+	if err != nil {
+		c.difyError(w, r, err)
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"result": "success", "data": c.suggest(r.Context(), conv, m)})
 }
 
 func difyConversation(conv *store.WorkflowConversation) map[string]any {
@@ -824,7 +836,7 @@ func (c *difyCall) parameters(w http.ResponseWriter, _ *http.Request) {
 	if suggestions == nil {
 		suggestions = []string{}
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"opening_statement": start.Opening, "suggested_questions": suggestions, "suggested_questions_after_answer": off,
+	writeJSON(w, http.StatusOK, map[string]any{"opening_statement": start.Opening, "suggested_questions": suggestions, "suggested_questions_after_answer": map[string]bool{"enabled": start.FollowUp != nil},
 		"speech_to_text": off, "text_to_speech": off, "retriever_resource": off, "annotation_reply": off, "more_like_this": off, "sensitive_word_avoidance": off,
 		"user_input_form": form, "file_upload": map[string]any{"enabled": c.wf.Mode == store.WorkflowModeChat, "number_limits": 10, "allowed_file_upload_methods": []string{"local_file", "remote_url"}},
 		"system_parameters": map[string]int{"file_size_limit": 20, "image_file_size_limit": 20, "audio_file_size_limit": 20, "video_file_size_limit": 20, "workflow_file_upload_limit": 10}})

@@ -33,6 +33,7 @@ import DevExampleDetail from "./pages/dev-example-detail";
 import DevicePage from "./pages/device";
 import Onboarding from "./pages/onboarding";
 import WorkflowUse from "./pages/workflow-use";
+import WorkflowSite from "./pages/workflow-site";
 import WorkflowRunPage from "./pages/workflow-run";
 import GetStarted from "./pages/get-started";
 import Report from "./pages/report";
@@ -163,6 +164,8 @@ function AppRoutes() {
     <Routes>
       <Route index element={<Landing />} />
       <Route path="login" element={<Login />} />
+      {/* 工作流的公开网页：不用登录 */}
+      <Route path="w/:token" element={<WorkflowSite />} />
       <Route
         path="report/monthly"
         element={

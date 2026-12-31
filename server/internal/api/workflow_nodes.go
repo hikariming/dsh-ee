@@ -7,15 +7,20 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
+	"mime/multipart"
 	"net"
 	"net/http"
+	"net/textproto"
 	"net/url"
+	"path"
 	"slices"
 	"strings"
 	"syscall"
 	"time"
 	"unicode/utf8"
 
+	"github.com/hikariming/dsh-ee/server/internal/jsonfix"
 	"github.com/hikariming/dsh-ee/server/internal/kb"
 	"github.com/hikariming/dsh-ee/server/internal/netguard"
 	"github.com/hikariming/dsh-ee/server/internal/store"
@@ -24,21 +29,44 @@ import (
 
 // 分类、参数提取、知识检索和 HTTP 节点的执行器（docs/workflow-engine.md §5）。
 
-// jsonReply 让模型只回 JSON，并从回复里取出那个对象。模型没按格式回时返回可重试的错误。
-func (e workflowLLM) jsonReply(ctx context.Context, t workflow.Task, model, system, query string) (map[string]any, *llmReply, error) {
-	r, err := e.complete(ctx, t, workflow.LLMConfig{Model: model, System: system, Prompt: query})
-	if err != nil {
-		return nil, nil, err
+// jsonReply 让模型只回 JSON，取出那个对象交给 accept 检查。
+func (e workflowLLM) jsonReply(ctx context.Context, t workflow.Task, model, system, query string, accept func(map[string]any) error) (*llmReply, error) {
+	messages := []any{map[string]any{"role": "system", "content": system}, map[string]any{"role": "user", "content": query}}
+	return e.jsonChat(ctx, t, model, map[string]any{"model": model, "messages": messages}, accept)
+}
+
+// jsonChat 发送 body 并检查回答里的 JSON。不合格时把问题告诉模型再答一次：格式错误大多是偶发的，不值得让整个流程失败。
+func (e workflowLLM) jsonChat(ctx context.Context, t workflow.Task, model string, body map[string]any, accept func(map[string]any) error) (*llmReply, error) {
+	for try := 0; ; try++ {
+		r, err := e.chat(ctx, t, model, body, false)
+		if err != nil {
+			return nil, err
+		}
+		out, err := jsonIn(r.text)
+		if err == nil {
+			err = accept(out)
+		}
+		if err == nil {
+			return r, nil
+		}
+		if try == 1 {
+			return nil, err
+		}
+		messages, _ := body["messages"].([]any)
+		body["messages"] = append(slices.Clone(messages), map[string]any{"role": "assistant", "content": first(r.text, "（空）")},
+			map[string]any{"role": "user", "content": "这个回答不能用：" + err.Error() + "。请重新回答，只返回符合要求的 JSON 对象。"})
 	}
-	out, err := jsonIn(r.text)
-	return out, r, err
 }
 
 // jsonIn 取出模型回复里的 JSON 对象，允许前后有代码块标记之类的文字。
 func jsonIn(text string) (map[string]any, error) {
 	from, to := strings.IndexByte(text, '{'), strings.LastIndexByte(text, '}')
 	var out map[string]any
-	if from < 0 || to < from || workflow.Decode([]byte(text[from:to+1]), &out) != nil {
+	if from >= 0 && to > from && workflow.Decode([]byte(text[from:to+1]), &out) == nil {
+		return out, nil
+	}
+	fixed, _ := jsonfix.Fix(text)
+	if out = nil; workflow.Decode([]byte(fixed), &out) != nil || out == nil {
 		return nil, errors.New("模型没有按要求返回 JSON")
 	}
 	return out, nil
@@ -61,17 +89,20 @@ func (e workflowClassify) Execute(ctx context.Context, t workflow.Task) (any, er
 	if c.Instruction != "" {
 		system += "\n补充要求：" + c.Instruction
 	}
-	out, r, err := e.llm.jsonReply(ctx, t, c.Model, system, c.Query)
+	var picked workflow.Class
+	r, err := e.llm.jsonReply(ctx, t, c.Model, system, c.Query, func(out map[string]any) error {
+		id, _ := workflow.Text(out["class_id"])
+		i := slices.IndexFunc(c.Classes, func(x workflow.Class) bool { return x.ID == id })
+		if i < 0 {
+			return errors.New("模型返回了不存在的分类")
+		}
+		picked = c.Classes[i]
+		return nil
+	})
 	if err != nil {
 		return nil, err
 	}
-	id, _ := workflow.Text(out["class_id"])
-	for _, class := range c.Classes {
-		if class.ID == id {
-			return map[string]any{"class_id": id, "class_name": class.Name, "usage": r.usage}, nil
-		}
-	}
-	return nil, errors.New("模型返回了不存在的分类")
+	return map[string]any{"class_id": picked.ID, "class_name": picked.Name, "usage": r.usage}, nil
 }
 
 type workflowExtract struct{ llm workflowLLM }
@@ -91,11 +122,12 @@ func (e workflowExtract) Execute(ctx context.Context, t workflow.Task) (any, err
 	if c.Instruction != "" {
 		system += "\n补充要求：" + c.Instruction
 	}
-	out, _, err := e.llm.jsonReply(ctx, t, c.Model, system, c.Query)
-	if err != nil {
-		return nil, err
-	}
-	return workflow.CheckParameters(c.Parameters, out)
+	var found map[string]any
+	_, err = e.llm.jsonReply(ctx, t, c.Model, system, c.Query, func(out map[string]any) (err error) {
+		found, err = workflow.CheckParameters(c.Parameters, out)
+		return err
+	})
+	return found, err
 }
 
 type workflowKnowledge struct{ s *Server }
@@ -167,11 +199,14 @@ func (e workflowKnowledge) Execute(ctx context.Context, t workflow.Task) (any, e
 }
 
 // workflowHTTP 的地址由员工填写、还可能拼进上游内容，所以默认只能访问公网。
-type workflowHTTP struct{ client *http.Client }
+type workflowHTTP struct {
+	s      *Server
+	client *http.Client
+}
 
 const workflowMaxHTTPBody = 900 << 10 // 给响应头和 JSON 转义留余量，整个输出上限是 1 MiB
 
-func newWorkflowHTTP(allowed []string) workflowHTTP {
+func newWorkflowHTTP(s *Server, allowed []string) workflowHTTP {
 	guarded := &net.Dialer{Timeout: 10 * time.Second, Control: workflowDialControl}
 	// 白名单里的内网主机仍然不能是云元数据之类的地址。
 	internal := &net.Dialer{Timeout: 10 * time.Second, Control: connTestDialControl}
@@ -184,7 +219,7 @@ func newWorkflowHTTP(allowed []string) workflowHTTP {
 		}
 		return guarded.DialContext(ctx, network, addr)
 	}
-	return workflowHTTP{&http.Client{Transport: transport, CheckRedirect: netguard.SameOriginRedirect}}
+	return workflowHTTP{s, &http.Client{Transport: transport, CheckRedirect: netguard.SameOriginRedirect}}
 }
 
 var (
@@ -219,7 +254,11 @@ func (e workflowHTTP) Execute(ctx context.Context, t workflow.Task) (any, error)
 	if err := workflow.Decode(t.Config, &c); err != nil {
 		return nil, workflow.Permanent(err)
 	}
-	req, err := workflowRequest(ctx, c)
+	body, contentType, err := e.files(ctx, t.OwnerID, c)
+	if err != nil {
+		return nil, err
+	}
+	req, err := workflowRequest(ctx, c, body, contentType)
 	if err != nil {
 		return nil, workflow.Permanent(err)
 	}
@@ -236,12 +275,13 @@ func (e workflowHTTP) Execute(ctx context.Context, t workflow.Task) (any, error)
 		return nil, fmt.Errorf("请求 %s 失败：%w", req.URL.Host, err)
 	}
 	defer resp.Body.Close()
-	body, err := io.ReadAll(io.LimitReader(resp.Body, workflowMaxHTTPBody+1))
+	// 文本直接放进输出；要存成文件或不是文本的，上限按文件算。
+	body, err = io.ReadAll(io.LimitReader(resp.Body, workflowMaxFile+1))
 	if err != nil {
 		return nil, fmt.Errorf("读取响应失败：%w", err)
 	}
-	if len(body) > workflowMaxHTTPBody {
-		return nil, workflow.Permanent(errors.New("响应超过 900 KiB"))
+	if len(body) > workflowMaxFile {
+		return nil, workflow.Permanent(errors.New("响应超过 20 MB"))
 	}
 	if resp.StatusCode >= 400 && !c.AllowErrorStatus {
 		err := fmt.Errorf("%s 返回 HTTP %d", req.URL.Host, resp.StatusCode)
@@ -250,14 +290,23 @@ func (e workflowHTTP) Execute(ctx context.Context, t workflow.Task) (any, error)
 		}
 		return nil, err
 	}
-	if !utf8.Valid(body) {
-		return nil, workflow.Permanent(errors.New("响应不是文本，暂不支持文件"))
-	}
 	headers := map[string]string{}
 	for k, v := range resp.Header {
 		headers[strings.ToLower(k)] = strings.Join(v, ", ")
 	}
-	out := map[string]any{"status": resp.StatusCode, "headers": headers, "body": string(body), "json": nil}
+	out := map[string]any{"status": resp.StatusCode, "headers": headers, "body": "", "json": nil, "files": []any{}}
+	if ok := resp.StatusCode < 400; len(body) > 0 && (ok && (c.SaveFile || strings.HasPrefix(resp.Header.Get("Content-Disposition"), "attachment")) || !utf8.Valid(body)) {
+		f, err := e.s.saveWorkflowFile(ctx, t.OwnerID, responseName(resp), bytes.NewReader(body))
+		if err != nil {
+			return nil, err
+		}
+		out["files"] = []any{workflowFileRef(f)}
+		return out, nil
+	}
+	if len(body) > workflowMaxHTTPBody {
+		return nil, workflow.Permanent(errors.New("响应超过 900 KiB；需要更大的内容时请勾选「把响应存成文件」"))
+	}
+	out["body"] = string(body)
 	// 解析结果和原文各占一份，太大时只留原文。
 	if len(body) < workflowMaxHTTPBody/2 && json.Valid(body) {
 		out["json"] = json.RawMessage(body)
@@ -265,7 +314,92 @@ func (e workflowHTTP) Execute(ctx context.Context, t workflow.Task) (any, error)
 	return out, nil
 }
 
-func workflowRequest(ctx context.Context, c workflow.HTTPConfig) (*http.Request, error) {
+// responseName 给下载的文件取名：响应头里的优先，其次是地址的最后一段，都没有时按类型补扩展名。
+func responseName(resp *http.Response) string {
+	name := ""
+	if _, params, err := mime.ParseMediaType(resp.Header.Get("Content-Disposition")); err == nil {
+		name = params["filename"]
+	}
+	if name == "" {
+		name = path.Base(resp.Request.URL.Path)
+	}
+	if name == "" || name == "." || name == "/" {
+		name = "download"
+	}
+	if path.Ext(name) == "" {
+		if kind, _, err := mime.ParseMediaType(resp.Header.Get("Content-Type")); err == nil {
+			if exts, _ := mime.ExtensionsByType(kind); len(exts) > 0 {
+				name += exts[0]
+			}
+		}
+	}
+	return name
+}
+
+var partName = strings.NewReplacer("\\", "\\\\", `"`, "\\\"", "\r", " ", "\n", " ")
+
+// files 准备带文件的请求体；不带文件时返回 nil。文件必须属于运行者。
+func (e workflowHTTP) files(ctx context.Context, owner int64, c workflow.HTTPConfig) ([]byte, string, error) {
+	if c.BodyFile != nil {
+		ids, err := workflow.Files(c.BodyFile)
+		if err != nil || len(ids) != 1 {
+			return nil, "", workflow.Permanent(errors.New("body_file 要正好是一个文件"))
+		}
+		f, data, err := e.s.readWorkflowFile(ctx, ids[0], owner)
+		if err != nil {
+			return nil, "", err
+		}
+		return data, f.Mime, nil
+	}
+	if c.Multipart == nil {
+		return nil, "", nil
+	}
+	var buf bytes.Buffer
+	w := multipart.NewWriter(&buf)
+	for _, p := range c.Multipart {
+		if p.File == nil {
+			text, err := workflow.Text(p.Value)
+			if err == nil {
+				err = w.WriteField(p.Name, text)
+			}
+			if err != nil {
+				return nil, "", workflow.Permanent(err)
+			}
+			continue
+		}
+		ids, err := workflow.Files(p.File)
+		if err != nil {
+			return nil, "", workflow.Permanent(err)
+		}
+		for _, id := range ids {
+			f, data, err := e.s.readWorkflowFile(ctx, id, owner)
+			if err != nil {
+				return nil, "", err
+			}
+			if buf.Len()+len(data) > 2*workflowMaxFile {
+				return nil, "", workflow.Permanent(errors.New("请求里的文件总大小超过 40 MB"))
+			}
+			h := textproto.MIMEHeader{}
+			// 文件名直接写 UTF-8：很多服务不认 filename*= 的写法
+			h.Set("Content-Disposition", fmt.Sprintf(`form-data; name="%s"; filename="%s"`, partName.Replace(p.Name), partName.Replace(f.Name)))
+			h.Set("Content-Type", f.Mime)
+			part, err := w.CreatePart(h)
+			if err == nil {
+				_, err = part.Write(data)
+			}
+			if err != nil {
+				return nil, "", err
+			}
+		}
+	}
+	if err := w.Close(); err != nil {
+		return nil, "", err
+	}
+	return buf.Bytes(), w.FormDataContentType(), nil
+}
+
+// workflowRequest 拼出请求。body 不为 nil 时是已经编好的文件内容。
+func workflowRequest(ctx context.Context, c workflow.HTTPConfig, body []byte, contentType string) (*http.Request, error) {
 	u, err := url.Parse(strings.TrimSpace(c.URL))
 	if err != nil || u.Host == "" || u.Scheme != "http" && u.Scheme != "https" {
 		return nil, errors.New("url 必须是 http(s):// 开头的完整地址")
@@ -288,9 +422,8 @@ func workflowRequest(ctx context.Context, c workflow.HTTPConfig) (*http.Request,
 		return nil, err
 	}
 	u.RawQuery = query.Encode()
-	var body []byte
-	contentType := ""
 	switch {
+	case body != nil:
 	case c.Form != nil:
 		form := url.Values{}
 		if err := values(c.Form, form.Set); err != nil {
@@ -314,5 +447,9 @@ func workflowRequest(ctx context.Context, c workflow.HTTPConfig) (*http.Request,
 		req.Header.Set("Content-Type", contentType)
 	}
 	req.Header.Set("User-Agent", "dsh-ee-workflow")
-	return req, values(c.Headers, req.Header.Set)
+	err = values(c.Headers, req.Header.Set)
+	if c.Multipart != nil {
+		req.Header.Set("Content-Type", contentType) // 分隔符每次不同，自己填的一定不对
+	}
+	return req, err
 }

@@ -53,7 +53,7 @@ func (c *converter) plugin(at, provider, name string, args dict) (string, any, b
 		if b(args["summary"]) || num(args["summary"]) == 1 {
 			c.report(at, LevelNote, "没有导入「摘要」选项，后面可以接一个大模型节点")
 		}
-		return request(dict{"method": "GET", "url": "https://r.jina.ai/" + str(args["url"]), "headers": headers}, "return { text: inputs.body, json: inputs.json ? [inputs.json] : [], files: [] }", nil)
+		return request(dict{"method": "GET", "url": "https://r.jina.ai/" + str(args["url"]), "headers": headers, "allow_error_status": true}, "return { text: inputs.status < 400 ? inputs.body : '这个网页没有抓到：HTTP ' + inputs.status, json: inputs.json ? [inputs.json] : [], files: [] }", nil)
 	case "tavily/tavily_search":
 		return c.tavily(at, query, args, request)
 	case "duckduckgo/ddgo_search":
@@ -99,7 +99,7 @@ return { text: `+"`TITLE: ${title}\\nTEXT:\\n\\n${body}`"+`, json: [], files: []
 		return workflow.TypeLLM, translate(first(c.opts.Model, "todo"), target, text), true
 	case "aws/lambda_yaml_to_json":
 		c.report(at, LevelNote, "原来调用 AWS Lambda 把 YAML 转成 JSON，已改成在代码节点里直接转换")
-		return workflow.TypeCode, dict{"language": workflow.LangJavaScript, "source": "const text = JSON.stringify(parseYAML(inputs.yaml))\nreturn { text, json: [JSON.parse(text)], files: [] }", "inputs": dict{"yaml": args["yaml_content"]}}, true
+		return workflow.TypeCode, dict{"language": workflow.LangJavaScript, "source": "// 去掉模型常带的代码块标记。原来的 Lambda 把结果包在 json 字段里，两种取法都保留\nconst raw = String(inputs.yaml ?? '').trim()\nconst yaml = (raw.match(/(?:^|\\n)```\\w*[^\\S\\n]*\\n([\\s\\S]*)\\n```/)?.[1] ?? raw).replace(/^```\\w*[^\\S\\n]*\\n/, '').replace(/\\n?```\\s*$/, '')\nconst value = parseYAML(yaml)\nconst text = JSON.stringify({ ...value, json: value })\nreturn { text, json: [JSON.parse(text)], files: [] }", "inputs": dict{"yaml": args["yaml_content"]}}, true
 	}
 	return "", nil, false
 }

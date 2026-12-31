@@ -1,10 +1,11 @@
 /** 一次运行：状态、每个节点的输入输出，以及需要人处理的地方。运行中会自动更新。 */
 import { useCallback, useEffect, useRef, useState } from "react";
-import { ChevronRight, RefreshCw, Square } from "lucide-react";
+import { ChevronRight, Paperclip, RefreshCw, Square } from "lucide-react";
+import { Link } from "react-router";
 import { useTranslation } from "react-i18next";
-import { formatDateTime } from "../../lib/format";
+import { formatBytes, formatDateTime } from "../../lib/format";
 import { useAction } from "../../lib/use-api";
-import { baseId, isActive, watchRun, wfApi, type Json, type Layout, type Prompt, type RunDetail, type RunNode } from "../../lib/workflow";
+import { baseId, filesIn, isActive, watchRun, wfApi, type Json, type Layout, type Prompt, type RunDetail, type RunNode, type WfFile } from "../../lib/workflow";
 import { ErrorNote } from "../api-ui";
 import { Badge, Button, Spinner, cx, type Tone } from "../ui";
 import { FieldsForm, fieldDefaults, fieldsReady } from "./fields";
@@ -37,6 +38,23 @@ export function JsonBlock({ label, value }: { label: string; value: unknown }) {
       <div className="mb-1 text-xs text-neutral-500">{label}</div>
       <pre className="max-h-72 overflow-auto rounded-md bg-neutral-50 p-2.5 font-mono text-xs leading-5 break-all whitespace-pre-wrap text-neutral-800 ring-1 ring-neutral-200 ring-inset">{pretty(value)}</pre>
     </div>
+  );
+}
+
+/** 结果里的文件，点开下载。 */
+export function FileLinks({ value, url = (f) => `/api/workflow/files/${f.file_id}` }: { value: unknown; url?: (f: WfFile) => string }) {
+  const files = filesIn(value);
+  if (!files.length) return null;
+  return (
+    <ul className="space-y-1">
+      {files.map((f) => (
+        <li key={f.key ?? f.file_id}>
+          <a href={url(f)} download={f.name} className="inline-flex max-w-full items-center gap-1.5 text-[13px] font-medium text-brand-600 hover:underline">
+            <Paperclip size={13} aria-hidden className="shrink-0" /> <span className="truncate">{f.name}</span> <span className="shrink-0 text-xs font-normal text-neutral-500">{formatBytes(f.size)}</span>
+          </a>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -87,6 +105,7 @@ function NodeRow({ n, title, run, expand, onChanged }: { n: RunNode; title: stri
     setError(r.ok ? null : r.error);
     if (r.ok) onChanged();
   };
+  const sub = Number((n.output as { run_id?: number } | null)?.run_id) || 0;
   const round = n.node_id.match(/\[(\d+)\]/g)?.map((x) => Number(x.slice(1, -1)) + 1).join(".");
   return (
     <li data-run-node={n.node_id} className={cx("border-t border-neutral-100 first:border-t-0", round && "pl-4")}>
@@ -130,6 +149,12 @@ function NodeRow({ n, title, run, expand, onChanged }: { n: RunNode; title: stri
           {n.resume?.by && <div className="text-xs text-neutral-600">{t("workflow.handledBy", { name: n.resume.by })}</div>}
           <JsonBlock label={t("workflow.input")} value={n.input} />
           <JsonBlock label={t("workflow.output")} value={n.output} />
+          <FileLinks value={n.output} />
+          {!!sub && (
+            <Link to={`/workflow-runs/${sub}`} className="text-[13px] font-medium text-brand-600 hover:underline">
+              {t("workflow.openSub", { id: sub })}
+            </Link>
+          )}
         </div>
       )}
     </li>
@@ -254,6 +279,7 @@ export function RunView({ id, layout, only, onDetail }: { id: number; layout?: L
       {failed && <ErrorNote>{failed}</ErrorNote>}
       {run.error && (!only || shown.length === 0) && <ErrorNote>{run.error}</ErrorNote>}
       {!only && run.outputs && Object.keys(run.outputs).length > 0 && <JsonBlock label={t("workflow.result")} value={run.outputs} />}
+      {!only && <FileLinks value={run.outputs} />}
       <ul className="overflow-hidden rounded-md border border-neutral-200">
         {shown.map((n) => (
           <NodeRow key={n.node_id} n={n} run={id} expand={!!only} title={layout?.[baseId(n.node_id)]?.title || (n.node_id === "start" || n.node_id === "end" ? String(t(`workflow.node.${n.node_id}`)) : baseId(n.node_id))} onChanged={reload} />

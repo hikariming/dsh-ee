@@ -88,7 +88,7 @@ export default function AdminConnections() {
                           {c.spec.extension && <span className="ml-2">{c.spec.extension.id}@{c.spec.extension.version}</span>}
                         </div>
                       </td>
-                      <td className="px-5 py-3 text-neutral-700">{c.spec.type === "openapi" ? t("connections.typeOpenapi") : t("connections.typeMcp")}</td>
+                      <td className="px-5 py-3 text-neutral-700">{c.spec.type === "script" ? t("connections.typeScript") : c.spec.type === "openapi" ? t("connections.typeOpenapi") : t("connections.typeMcp")}</td>
                       <td className="px-5 py-3 text-right tabular-nums">
                         {c.tools} / {c.tools_total}
                       </td>

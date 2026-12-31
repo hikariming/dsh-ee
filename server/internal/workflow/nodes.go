@@ -20,6 +20,7 @@ const (
 	TypeExtract   = "extract"
 	TypeKnowledge = "knowledge"
 	TypeHTTP      = "http"
+	TypeWorkflow  = "workflow"
 )
 
 // 分支出口名。
@@ -125,8 +126,26 @@ type HTTPConfig struct {
 	// Body 是文本时原样发送，是对象或数组时按 JSON 发送；Form 按 urlencoded 发送。
 	Body any            `json:"body,omitempty"`
 	Form map[string]any `json:"form,omitempty"`
+	// Multipart 按 multipart/form-data 发送，可以带文件；BodyFile 直接用一个文件作请求体。
+	Multipart []HTTPPart `json:"multipart,omitempty"`
+	BodyFile  any        `json:"body_file,omitempty"`
+	// SaveFile 把响应存成文件。不是文本的响应总是存成文件。
+	SaveFile bool `json:"save_file,omitempty"`
 	// AllowErrorStatus 为真时 4xx / 5xx 也算成功，由后面的节点判断 status。
 	AllowErrorStatus bool `json:"allow_error_status,omitempty"`
+}
+
+// HTTPPart 的 File 引用一个文件或文件数组，与 Value 二选一。
+type HTTPPart struct {
+	Name  string `json:"name"`
+	Value any    `json:"value,omitempty"`
+	File  any    `json:"file,omitempty"`
+}
+
+// SubConfig 调用另一个已发布的工作流，等它结束。
+type SubConfig struct {
+	WorkflowID int64          `json:"workflow_id"`
+	Inputs     map[string]any `json:"inputs,omitempty"`
 }
 
 var httpMethods = []string{"GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"}
@@ -360,13 +379,71 @@ func (v *validator) nodeConfig(n *Node, config func(any) bool, text func(string,
 			v.add(n.ID, "config.method", "只能是 %s", strings.Join(httpMethods, " / "))
 		}
 		text("config.url", c.URL)
-		if c.Body != nil && c.Form != nil {
-			v.add(n.ID, "config.form", "body 和 form 只能用一个")
+		kinds := 0
+		for _, set := range []bool{c.Body != nil, c.Form != nil, c.Multipart != nil, c.BodyFile != nil} {
+			if set {
+				kinds++
+			}
+		}
+		if kinds > 1 {
+			v.add(n.ID, "config.body", "body、form、multipart 和 body_file 只能用一个")
+		}
+		for i, p := range c.Multipart {
+			at := fmt.Sprintf("config.multipart[%d]", i)
+			text(at+".name", p.Name)
+			if s, isText := p.File.(string); isText && !hasRef(s) {
+				v.add(n.ID, at+".file", "要引用一个文件或文件数组")
+			}
+			if p.File != nil && p.Value != nil {
+				v.add(n.ID, at, "value 和 file 只能用一个")
+			}
+		}
+		if s, isText := c.BodyFile.(string); isText && !hasRef(s) {
+			v.add(n.ID, "config.body_file", "要引用一个文件")
+		}
+	case TypeWorkflow:
+		var c SubConfig
+		if config(&c) {
+			if c.WorkflowID <= 0 {
+				v.add(n.ID, "config.workflow_id", "要选一个工作流")
+			}
+			if n.TimeoutSeconds != 0 {
+				v.add(n.ID, "timeout_seconds", "子工作流按自己的节点计时，不能在这里设")
+			}
 		}
 	default:
 		return v.interactiveConfig(n, config, text)
 	}
 	return true
+}
+
+// Writes 列出会改变外部数据、不能放心重跑的节点。subs 是它调用的其他工作流，要由调用方接着查。
+func (s *Spec) Writes() (nodes []string, subs []int64) {
+	s.Each(func(n *Node) {
+		switch n.Type {
+		case TypeAgent, TypeHuman:
+			nodes = append(nodes, n.ID)
+		case TypeWorkflow:
+			var c SubConfig
+			_ = Decode(n.Config, &c)
+			subs = append(subs, c.WorkflowID)
+		case TypeTool, TypeHTTP:
+			plain := *n
+			plain.OnCrash = ""
+			if replayOf(&plain, ReplayRerun) == ReplayManual {
+				nodes = append(nodes, n.ID)
+			}
+		case TypeAssistant:
+			var c AssistantConfig
+			_ = Decode(n.Config, &c)
+			for _, t := range c.Tools {
+				if t.WorkflowID > 0 {
+					subs = append(subs, t.WorkflowID)
+				}
+			}
+		}
+	})
+	return nodes, subs
 }
 
 // pureNode 是不访问外部的节点，崩溃后重算即可。

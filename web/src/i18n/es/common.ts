@@ -133,6 +133,7 @@ export default {
       "title": "¿Rotar la clave?",
       "action": "Rotar"
     },
+    "run": { "title": "¿Ejecutar de verdad?", "action": "Ejecutar" },
     "removeRole": {
       "title": "¿Quitar rol?",
       "action": "Quitar"

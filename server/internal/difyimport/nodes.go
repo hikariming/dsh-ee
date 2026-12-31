@@ -6,6 +6,7 @@ import (
 	"maps"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/hikariming/dsh-ee/server/internal/workflow"
@@ -233,21 +234,19 @@ func (c *converter) llm(at, id string, d dict) dict {
 			contextRef = c.ref(at, sel)
 		}
 	}
+	// 先占位，等其余文字转换完再写成引用，否则写好的引用会被当成普通花括号改掉。
 	text := func(s string) string {
-		s = strings.ReplaceAll(s, "{{#context#}}", contextRef)
-		s = strings.ReplaceAll(s, "{{#query#}}", "{{sys.query}}")
-		if strings.Contains(s, "{{#histories#}}") {
-			s = strings.ReplaceAll(s, "{{#histories#}}", "")
-		}
-		return c.text(at, s)
+		s = strings.NewReplacer("{{#context#}}", "\x00context\x00", "{{#query#}}", "\x00query\x00", "{{#histories#}}", "").Replace(s)
+		return strings.NewReplacer("\x00context\x00", contextRef, "\x00query\x00", "{{sys.query}}").Replace(c.text(at, s))
 	}
+
 	prompts := list(d["prompt_template"])
 	if single := m(d["prompt_template"]); single != nil {
 		single["role"] = "user"
 		prompts = []any{single}
 	}
 	var system, user []string
-	turns := 0
+	turns, fence := 0, ""
 	for i, item := range prompts {
 		p := m(item)
 		s := text(str(p["text"]))
@@ -268,6 +267,10 @@ func (c *converter) llm(at, id string, d dict) dict {
 		case "system":
 			system = append(system, s)
 		case "assistant":
+			if open := openFence.FindStringSubmatch(strings.TrimSpace(s)); open != nil && i == len(prompts)-1 {
+				fence = first(open[1], "原文")
+				continue
+			}
 			turns++
 			user = append(user, "助手：\n"+s)
 		default:
@@ -292,6 +295,11 @@ func (c *converter) llm(at, id string, d dict) dict {
 	if len(user) == 0 {
 		user, system = system, nil
 	}
+	if fence != "" {
+		// 原流程替模型写好了代码块的开头，再用 ``` 作停止词。这里不能预填，模型会自己写开头，一写就被停住。
+		user = append(user, "只输出内容本身（"+fence+"），不要写 ``` 代码块标记，也不要解释。")
+		c.report(at, LevelNote, "原来预填了代码块的开头，已改成在提示词里要求只输出内容")
+	}
 	if len(user) == 0 {
 		c.report(at, LevelTodo, "提示词是空的")
 	}
@@ -299,7 +307,16 @@ func (c *converter) llm(at, id string, d dict) dict {
 	if len(system) > 0 {
 		out["system"] = strings.Join(system, "\n\n")
 	}
-	params, dropped := m(m(d["model"])["completion_params"]), []string{}
+	params, dropped := maps.Clone(m(m(d["model"])["completion_params"])), []string{}
+	if stop := strs(params["stop"]); fence != "" && len(stop) > 0 {
+		kept := []any{}
+		for _, x := range stop {
+			if !strings.HasPrefix(x, "```") {
+				kept = append(kept, x)
+			}
+		}
+		params["stop"] = kept
+	}
 	for _, key := range slices.Sorted(maps.Keys(params)) {
 		switch key {
 		case "temperature", "top_p":
@@ -375,12 +392,8 @@ func (c *converter) agent(at string, d dict) dict {
 			c.report(at, LevelNote, "时间工具不用接：智能体节点本来就知道当前时间")
 			continue
 		}
-		source := provider + "/" + name
-		c.res.Tools = append(c.res.Tools, source)
-		if connection, tool, ok := strings.Cut(c.opts.Tools[source], "/"); ok {
-			tools = append(tools, dict{"connection": connection, "tool": tool})
-		} else {
-			c.report(at, LevelTodo, "智能体要用的工具 %s 没有对应，要在企业连接里接好后选上", source)
+		if t := c.agentTool(at, provider, name); t != nil {
+			tools = append(tools, t)
 		}
 	}
 	if server := get("mcp_server"); server != "" {
@@ -394,6 +407,30 @@ func (c *converter) agent(at string, d dict) dict {
 		out["max_steps"] = min(n, 20)
 	}
 	return out
+}
+
+// agentTool 找智能体要用的工具对应哪个连接或工作流；没有对应时写进报告并返回 nil。
+func (c *converter) agentTool(at, provider, name string) dict {
+	source := provider + "/" + name
+	c.res.Tools = append(c.res.Tools, source)
+	if id := subWorkflow(c.opts.Tools[source]); id > 0 {
+		return dict{"workflow_id": id}
+	}
+	if connection, tool, ok := strings.Cut(c.opts.Tools[source], "/"); ok {
+		return dict{"connection": connection, "tool": tool}
+	}
+	c.report(at, LevelTodo, "智能体要用的工具 %s 没有对应，要接成企业连接后选上", source)
+	return nil
+}
+
+// subWorkflow 认出「workflow:编号」形式的对应关系。
+func subWorkflow(v string) int64 {
+	text, ok := strings.CutPrefix(v, "workflow:")
+	if !ok {
+		return 0
+	}
+	id, _ := strconv.ParseInt(text, 10, 64)
+	return id
 }
 
 // first1 把没有填的参数当成空文本。
@@ -637,25 +674,43 @@ func (c *converter) http(at, id string, d dict) dict {
 		}
 	case "raw-text":
 		out["body"] = c.text(at, raw)
-	case "form-data", "x-www-form-urlencoded":
+	case "form-data":
+		parts := []any{}
+		if data == nil {
+			form := c.pairs(at, raw)
+			for _, key := range slices.Sorted(maps.Keys(form)) {
+				parts = append(parts, dict{"name": key, "value": form[key]})
+			}
+		}
+		for _, item := range data {
+			v := m(item)
+			part := dict{"name": c.text(at, str(v["key"]))}
+			if str(v["type"]) == "file" {
+				part["file"] = c.ref(at, strs(v["file"]))
+			} else {
+				part["value"] = c.text(at, str(v["value"]))
+			}
+			if part["name"] != "" {
+				parts = append(parts, part)
+			}
+		}
+		out["multipart"] = parts
+	case "x-www-form-urlencoded":
 		form := dict{}
 		if data == nil {
 			form = c.pairs(at, raw)
 		}
 		for _, item := range data {
 			v := m(item)
-			if str(v["type"]) == "file" {
-				c.report(at, LevelTodo, "不支持在请求里上传文件（%s）", str(v["key"]))
-				continue
-			}
 			form[str(v["key"])] = c.text(at, str(v["value"]))
 		}
 		out["form"] = form
-		if kind == "form-data" {
-			c.report(at, LevelNote, "表单改用 x-www-form-urlencoded 格式发送")
-		}
 	case "binary":
-		c.report(at, LevelTodo, "不支持用文件作请求体")
+		if len(data) > 0 && len(strs(m(data[0])["file"])) > 0 {
+			out["body_file"] = c.ref(at, strs(m(data[0])["file"]))
+		} else {
+			c.report(at, LevelTodo, "请求体要用一个文件，但原流程没有选")
+		}
 	}
 	if len(headers) > 0 {
 		out["headers"] = headers
@@ -872,13 +927,17 @@ func (c *converter) tool(at string, d dict) (string, any) {
 		}
 	}
 	c.res.Tools = append(c.res.Tools, source)
+	if id := subWorkflow(c.opts.Tools[source]); id > 0 {
+		return workflow.TypeWorkflow, dict{"workflow_id": id, "inputs": args}
+	}
 	connection, tool, ok := strings.Cut(c.opts.Tools[source], "/")
 	if !ok {
 		connection, tool = "todo", first(name, "tool")
 		what := "插件工具"
 		switch str(d["provider_type"]) {
 		case "workflow":
-			what = "发布成工具的工作流"
+			c.report(at, LevelTodo, "调用了另一个工作流 %s：先把它导入并发布，再在这里换成「工作流」节点；或导入时直接选好对应的工作流", source)
+			return workflow.TypeTool, dict{"connection": connection, "tool": tool, "args": args}
 		case "api":
 			what = "自定义 API 工具（可以把它的 OpenAPI 文档接成企业连接）"
 		case "mcp":
@@ -1230,8 +1289,6 @@ func (c *converter) bodyOutputs(sc *scope) dict {
 
 // ---- 没有画布的老应用 ----
 
-var formVar = regexp.MustCompile(`\{\{\s*([A-Za-z_][A-Za-z0-9_]*)\s*\}\}`)
-
 // simpleApp 把聊天助手、文本生成和 Agent 应用转成等价的小流程。
 func (c *converter) simpleApp(mode string, conf dict) (*graph, dict, error) {
 	fields := []any{}
@@ -1251,14 +1308,10 @@ func (c *converter) simpleApp(mode string, conf dict) (*graph, dict, error) {
 	}
 	start := dict{"fields": fields}
 	c.features(conf)
+	c.followUp(start, conf)
 	c.res.Total = 1
 	at := ""
-	system := formVar.ReplaceAllStringFunc(str(conf["pre_prompt"]), func(s string) string {
-		if name := formVar.FindStringSubmatch(s)[1]; names[name] {
-			return "{{start." + name + "}}"
-		}
-		return s
-	})
+	system := c.formText("", str(conf["pre_prompt"]), names)
 	config := dict{"model": c.model(at, conf)}
 	g := &graph{nodes: []workflow.Node{{ID: "start", Type: workflow.TypeStart}}}
 	tail := "start"
@@ -1309,12 +1362,31 @@ func (c *converter) simpleApp(mode string, conf dict) (*graph, dict, error) {
 	if n := int(num(params["max_tokens"])); n > 0 {
 		config["max_tokens"] = n
 	}
-	if len(list(m(conf["agent_mode"])["tools"])) > 0 && (mode == "agent-chat" || b(m(conf["agent_mode"])["enabled"])) {
-		c.report("", LevelTodo, "这个应用会自己调用工具：现在只转成了普通对话，要用工具请换成 Agent 节点或加工具节点")
-	} else {
-		c.res.Converted = 1
+	c.res.Converted = 1
+	kind := workflow.TypeLLM
+	if a := m(conf["agent_mode"]); len(list(a["tools"])) > 0 && (mode == "agent-chat" || b(a["enabled"])) {
+		kind = workflow.TypeAssistant
+		for _, key := range []string{"temperature", "top_p", "max_tokens"} {
+			delete(config, key)
+		}
+		tools := []any{}
+		for _, item := range list(a["tools"]) {
+			v := m(item)
+			if v["enabled"] != nil && !b(v["enabled"]) {
+				continue
+			}
+			if t := c.agentTool(at, first(str(v["provider_id"]), str(v["provider_name"])), str(v["tool_name"])); t != nil {
+				tools = append(tools, t)
+			}
+		}
+		if len(tools) > 0 {
+			config["tools"] = tools
+		}
+		if n := int(num(a["max_iteration"])); n > 0 {
+			config["max_steps"] = min(n, 20)
+		}
 	}
-	chain("llm", workflow.TypeLLM, config)
+	chain("llm", kind, config)
 	outputs := dict{"text": "{{llm.text}}"}
 	if c.chat {
 		chain("answer", workflow.TypeAnswer, dict{"text": "{{llm.text}}"})
@@ -1323,3 +1395,6 @@ func (c *converter) simpleApp(mode string, conf dict) (*graph, dict, error) {
 	chain("end", workflow.TypeEnd, dict{"outputs": outputs})
 	return g, start, nil
 }
+
+// openFence 是只有开头、等模型接着写的代码块。
+var openFence = regexp.MustCompile("^```([^\\n`]*)$")

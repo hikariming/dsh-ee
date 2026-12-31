@@ -1,10 +1,10 @@
 /** 对话流程的聊天界面：逐字显示回答、附件、中途等人处理、停止和评价。 */
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { MessageSquarePlus, SendHorizontal, Square, ThumbsDown, ThumbsUp, Trash2 } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { useConfirm } from "../../lib/confirm";
 import { useAction } from "../../lib/use-api";
-import { isActive, watchRun, wfApi, type Conversation, type Json, type Message, type RunNode, type WfFile, type Workflow } from "../../lib/workflow";
+import { isActive, ownChat, wfApi, type ChatApi, type Conversation, type Json, type Message, type RunNode, type WfFile, type Workflow } from "../../lib/workflow";
 import { ErrorNote } from "../api-ui";
 import { ChatMarkdown } from "../chat-markdown";
 import { Button, Spinner, cx } from "../ui";
@@ -64,9 +64,11 @@ function Answer({ m, onRate, onChanged, onSend }: { m: Message; onRate: (r: stri
 }
 
 /** draft 为真时用草稿对话，发送前先调用 beforeSend 保存。 */
-export function ChatView({ wf, draft, list, beforeSend, onRun }: { wf: Workflow; draft?: boolean; list?: boolean; beforeSend?: () => Promise<boolean>; onRun?: (id: number) => void }) {
+export function ChatView({ wf, api: given, draft, list, beforeSend, onRun }: { wf: Pick<Workflow, "id" | "fields" | "opening" | "suggestions" | "follow_up">; api?: ChatApi; draft?: boolean; list?: boolean; beforeSend?: () => Promise<boolean>; onRun?: (id: number) => void }) {
   const { t } = useTranslation();
   const confirm = useConfirm();
+  const api = useMemo(() => given ?? ownChat(wf.id), [given, wf.id]);
+  const [next, setNext] = useState<{ id: string; list: string[] } | null>(null);
   const [convs, setConvs] = useState<Conversation[]>([]);
   const [current, setCurrent] = useState("");
   const [messages, setMessages] = useState<Message[]>([]);
@@ -84,11 +86,11 @@ export function ChatView({ wf, draft, list, beforeSend, onRun }: { wf: Workflow;
 
   const loadList = useCallback(() => {
     if (list)
-      wfApi.conversations(wf.id).then(
+      api.conversations().then(
         (c) => setConvs(c.filter((x) => x.draft === !!draft)),
         (e: Error) => setError(e.message),
       );
-  }, [list, wf.id, draft]);
+  }, [list, api, draft]);
   useEffect(loadList, [loadList]);
   useEffect(() => () => stop.current(), []);
   // 用块体：新版浏览器的 scrollIntoView 会返回 Promise，被当成清理函数会报错
@@ -96,11 +98,28 @@ export function ChatView({ wf, draft, list, beforeSend, onRun }: { wf: Workflow;
     end.current?.scrollIntoView({ block: "end" });
   }, [messages]);
 
+  // 回答完再要推荐问题；生成不出来就不显示，不算出错
+  const ended = last?.status === "succeeded" ? last.id : "";
+  useEffect(() => {
+    if (!wf.follow_up || !ended || !current) return;
+    let live = true;
+    api.suggested(current, ended).then(
+      (list) => live && setNext({ id: ended, list }),
+      () => {},
+    );
+    return () => {
+      live = false;
+    };
+  }, [api, wf.follow_up, current, ended]);
+  useEffect(() => {
+    if (next?.list.length) end.current?.scrollIntoView({ block: "end" });
+  }, [next]);
+
   const patch = (id: string, p: (m: Message) => Partial<Message>) => setMessages((ms) => ms.map((m) => (m.id === id ? { ...m, ...p(m) } : m)));
 
   const refresh = async (conv: string) => {
     try {
-      const ms = await wfApi.messages(wf.id, conv);
+      const ms = await api.messages(conv);
       if (shown.current !== conv) return;
       setMessages(ms);
       const m = ms.at(-1);
@@ -111,7 +130,7 @@ export function ChatView({ wf, draft, list, beforeSend, onRun }: { wf: Workflow;
   };
   const follow = (conv: string, m: Message) => {
     stop.current();
-    stop.current = watchRun(m.run_id, {
+    stop.current = api.watch(m.run_id, {
       answer: (text, replace) => patch(m.id, (x) => ({ answer: replace ? text : x.answer + text })),
       done: () => void refresh(conv),
     });
@@ -131,7 +150,7 @@ export function ChatView({ wf, draft, list, beforeSend, onRun }: { wf: Workflow;
     setError(null);
     try {
       if (beforeSend && !(await beforeSend())) return;
-      const r = await wfApi.chat(wf.id, { conversation_id: current, query: text, inputs: current ? {} : values, files: files.map((f) => f.file_id), draft: !!draft });
+      const r = await api.chat({ conversation_id: current, query: text, inputs: current ? {} : values, files, draft: !!draft });
       shown.current = r.conversation.id;
       setCurrent(r.conversation.id);
       const m = { ...r.message, status: r.message.status || "queued", answer: r.message.answer ?? "" };
@@ -169,7 +188,7 @@ export function ChatView({ wf, draft, list, beforeSend, onRun }: { wf: Workflow;
                 onClick={async () => {
                   if (!(await confirm({ kind: "delete", description: t("workflow.deleteChatHint") }))) return;
                   try {
-                    await wfApi.deleteConversation(wf.id, c.id);
+                    await api.deleteConversation(c.id);
                     if (c.id === current) show("");
                   } catch (e) {
                     setError(e instanceof Error ? e.message : String(e));
@@ -210,7 +229,7 @@ export function ChatView({ wf, draft, list, beforeSend, onRun }: { wf: Workflow;
                 onChanged={() => void refresh(current)}
                 onRate={(r) => {
                   patch(m.id, () => ({ feedback: r }));
-                  wfApi.feedback(wf.id, current, m.id, r).catch((e: Error) => {
+                  api.feedback(current, m.id, r).catch((e: Error) => {
                     patch(m.id, () => ({ feedback: m.feedback }));
                     setError(e.message);
                   });
@@ -218,6 +237,15 @@ export function ChatView({ wf, draft, list, beforeSend, onRun }: { wf: Workflow;
               />
             </div>
           ))}
+          {!busy && !!next?.list.length && next.id === last?.id && (
+            <div data-follow-up className="flex flex-wrap gap-2">
+              {next.list.map((s) => (
+                <Button key={s} size="sm" variant="secondary" className="h-auto min-h-7 py-1 whitespace-normal" onClick={() => void send(s)}>
+                  {s}
+                </Button>
+              ))}
+            </div>
+          )}
           <div ref={end} />
         </div>
         {error && <ErrorNote>{error}</ErrorNote>}
@@ -251,7 +279,7 @@ export function ChatView({ wf, draft, list, beforeSend, onRun }: { wf: Workflow;
                 size="sm"
                 variant="secondary"
                 onClick={() =>
-                  void wfApi.cancel(last.run_id).then(
+                  void api.cancel(last.run_id).then(
                     () => refresh(current),
                     (e: Error) => setError(e.message),
                   )

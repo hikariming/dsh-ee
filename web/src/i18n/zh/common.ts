@@ -103,6 +103,7 @@ export default {
     restore: { title: "确认恢复？", action: "恢复" },
     unbind: { title: "确认解除绑定？", action: "解除绑定" },
     rotate: { title: "轮换密钥？", action: "轮换" },
+    run: { title: "真的执行一次？", action: "执行" },
     removeRole: { title: "确认撤销角色？", action: "撤销" },
   },
   api: {

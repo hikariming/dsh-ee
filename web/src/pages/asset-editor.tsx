@@ -20,6 +20,7 @@ import { AppAgentGuide } from "../components/app-agent-guide";
 import { UserAuthFields } from "../components/connection-identity";
 import { NamedSharedCredentials } from "../components/named-shared-credentials";
 import { CONNECTION_TEMPLATES } from "../lib/connection-templates";
+import { ScriptFields } from "../components/conn-script";
 import { ConnAgentGuide } from "../components/conn-agent-guide";
 
 /** 读本机文件成 base64（技能包上传用）。 */
@@ -92,6 +93,20 @@ function ConnectionFields({ spec, set, secret, setSecret, secretHint, slug, asse
   const auth = spec.auth ?? { type: "none" };
   // 扩展装的连接：接口文档和用谁的身份由清单决定，只能改根地址、共享凭据、说明和超时
   const ext = spec.extension;
+  if (spec.type === "script")
+    return (
+      <>
+        {!assetId && (
+          <button type="button" onClick={() => set({ type: "mcp", script: undefined })} className="text-xs font-medium text-neutral-500 hover:text-neutral-900 hover:underline">
+            {t("connScript.otherWay")}
+          </button>
+        )}
+        <ScriptFields spec={spec} set={set} secret={secret} setSecret={setSecret} secretHint={secretHint} assetId={assetId} />
+        <Field label={t("connections.timeout")}>
+          <input className={cx(inputBase, "w-24")} type="number" min={1} max={120} value={spec.timeout_seconds ?? 30} onChange={(e) => set({ timeout_seconds: Number(e.target.value) })} />
+        </Field>
+      </>
+    );
   return (
     <>
       {ext && (
@@ -112,6 +127,7 @@ function ConnectionFields({ spec, set, secret, setSecret, secretHint, slug, asse
           options={[
             { value: "mcp", label: t("connections.typeMcp") },
             { value: "openapi", label: t("connections.typeOpenapi") },
+            { value: "script", label: t("connections.typeScript") },
           ]}
         />
       </Field>
@@ -192,13 +208,14 @@ function ConnectionFields({ spec, set, secret, setSecret, secretHint, slug, asse
   );
 }
 
-export default function AssetEditorRoute({ forceKind, tabs }: { forceKind?: AssetKind; tabs?: ReactNode }) {
+export default function AssetEditorRoute({ forceKind, tabs, script }: { forceKind?: AssetKind; tabs?: ReactNode; script?: boolean }) {
   const { id } = useParams();
   const [params] = useSearchParams();
-  return <AssetEditor key={`${id ?? "new"}:${forceKind ?? params.get("kind") ?? ""}:${params.get("form") ?? ""}:${params.get("from") ?? ""}:${params.get("knowledge") ?? ""}:${params.get("connection") ?? ""}`} forceKind={forceKind} tabs={tabs} />;
+  return <AssetEditor key={`${id ?? "new"}:${forceKind ?? params.get("kind") ?? ""}:${params.get("form") ?? ""}:${params.get("from") ?? ""}:${params.get("knowledge") ?? ""}:${params.get("connection") ?? ""}`} forceKind={forceKind} tabs={tabs} script={script} />;
 }
 
 type NewMode = "agent" | "manual";
+type ConnMode = NewMode | "script";
 
 /**
  * 「造 → 新建应用」：默认是「让 AI 帮我做」，给一段发到 DSH 的提示词；「手动配置」是固定为应用的编辑器。
@@ -261,8 +278,9 @@ export function AppNew() {
 export function ConnNew() {
   const { t } = useTranslation();
   const [params, setParams] = useSearchParams();
-  const mode: NewMode = params.get("mode") === "manual" || params.get("mode") === "agent" ? (params.get("mode") as NewMode) : "agent";
-  const setMode = (m: NewMode) =>
+  const asked = params.get("mode");
+  const mode: ConnMode = asked === "manual" || asked === "script" ? asked : "agent";
+  const setMode = (m: ConnMode) =>
     setParams(
       (p) => {
         const n = new URLSearchParams(p);
@@ -273,7 +291,7 @@ export function ConnNew() {
     );
   const tabs = (
     <div className="mb-5">
-      <Segmented value={mode} onChange={setMode} options={[{ value: "agent", label: t("appAgent.tabAgent") }, { value: "manual", label: t("appAgent.tabManual") }]} />
+      <Segmented value={mode} onChange={setMode} options={[{ value: "agent", label: t("connScript.tabDsh") }, { value: "script", label: t("connScript.tab") }, { value: "manual", label: t("appAgent.tabManual") }]} />
     </div>
   );
   // 同 AppNew：手动编辑器首次进「手动配置」才挂，之后保持挂载；?mode=manual 直接进来首帧就挂。
@@ -289,6 +307,7 @@ export function ConnNew() {
         <AssetEditorRoute forceKind="connection" tabs={tabs} />
       </div>
     )}
+    {mode === "script" && <AssetEditorRoute forceKind="connection" script tabs={tabs} />}
     <div hidden={mode !== "agent"} className="max-w-[1400px]">
       <PageLink page="admin-connections" className="mb-4 inline-flex items-center gap-1 text-sm text-neutral-600 hover:text-neutral-900">
         <ArrowLeft size={14} /> {t("asset.back", { page: t("pages.admin-connections") })}
@@ -313,7 +332,7 @@ export function AssetNew() {
   return <AssetEditorRoute />;
 }
 
-function AssetEditor({ forceKind, tabs }: { forceKind?: AssetKind; tabs?: ReactNode }) {
+function AssetEditor({ forceKind, tabs, script }: { forceKind?: AssetKind; tabs?: ReactNode; script?: boolean }) {
   const { t } = useTranslation();
   const { id } = useParams();
   const [params] = useSearchParams();
@@ -376,12 +395,12 @@ function AssetEditor({ forceKind, tabs }: { forceKind?: AssetKind; tabs?: ReactN
       setTablesText("");
       setSlug(draft.data.slug);
     } else if (!editing && !fromId) {
-      setSpec({ ...emptySpec(kind), ...(kind === "app" && kbSlug ? { knowledge: [kbSlug] } : {}), ...(kind === "app" && expertParam ? { form: "expert" as const } : {}) });
+      setSpec({ ...emptySpec(kind), ...(kind === "app" && kbSlug ? { knowledge: [kbSlug] } : {}), ...(kind === "app" && expertParam ? { form: "expert" as const } : {}), ...(script ? { type: "script" as const } : {}) });
       setWbText("");
       setTablesText("");
     }
     // 依赖里不放 params：切换页签只改 ?mode=，不应该把已经填好的内容重置成空白
-  }, [existing.data, source.data, draft.data, editing, fromId, kind, kbSlug, expertParam, t]);
+  }, [existing.data, source.data, draft.data, editing, fromId, kind, kbSlug, expertParam, script, t]);
 
   const set = (p: Partial<AssetSpec>) => setSpec((s) => ({ ...s, ...p }));
   const expert = kind === "app" && spec.form === "expert";
@@ -456,6 +475,7 @@ function AssetEditor({ forceKind, tabs }: { forceKind?: AssetKind; tabs?: ReactN
           ...(can("plugins.manage") ? { template: !!spec.template } : {}),
         };
       case "connection":
+        if (spec.type === "script") return { ...base, type: "script", script: spec.script ?? { hosts: [], secrets: [], tools: [] }, instructions: spec.instructions, timeout_seconds: spec.timeout_seconds };
         return { ...base, type: spec.type, url: spec.url, auth: spec.auth, user_auth: spec.user_auth, instructions: spec.instructions, timeout_seconds: spec.timeout_seconds, ...(spec.type === "openapi" ? { openapi: spec.openapi } : {}), ...(spec.extension ? { extension: spec.extension } : {}) };
     }
   };
@@ -692,7 +712,7 @@ function AssetEditor({ forceKind, tabs }: { forceKind?: AssetKind; tabs?: ReactN
         {kind === "connection" && (
           <Section>
             <ConnectionFields spec={spec} set={set} secret={secret} setSecret={setSecret} secretHint={existing.data?.asset.secret_hint} slug={slug} assetId={editing ? Number(id) : undefined} />
-            <div className="flex flex-wrap items-center gap-3">
+            <div className={cx("flex flex-wrap items-center gap-3", spec.type === "script" && "hidden")}>
               <Button type="button" variant="secondary" disabled={busy} onClick={runTest}>
                 {busy ? t("connections.testing") : t("connections.test")}
               </Button>

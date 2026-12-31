@@ -906,6 +906,12 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 				tools = append(tools, dataToolDefs(sets)...)
 			}
 			tools = append(tools, homeToolDefs()...)
+			flows, err := s.flowToolDefs(r.Context(), v)
+			if err != nil {
+				s.internalErr(w, r, err)
+				return
+			}
+			tools = append(tools, flows...)
 			for _, def := range s.agentToolList(r.Context(), pr) {
 				tools = append(tools, def)
 			}
@@ -931,7 +937,7 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if pr.Runtime && (strings.HasPrefix(p.Name, "ee_") || strings.HasPrefix(p.Name, dataConn+"__") ||
-			strings.HasPrefix(p.Name, appConn+"__") || strings.HasPrefix(p.Name, homeConn+"__")) {
+			strings.HasPrefix(p.Name, appConn+"__") || strings.HasPrefix(p.Name, homeConn+"__") || isFlowTool(p.Name)) {
 			writeRPC(w, msg.ID, mcp.TextResult(runtimeReadOnlyRejection, true), nil)
 			return
 		}
@@ -949,6 +955,10 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 		}
 		if strings.HasPrefix(p.Name, appConn+"__") {
 			writeRPC(w, msg.ID, s.appCall(r, v, pr, p.Name, p.Arguments), nil)
+			return
+		}
+		if isFlowTool(p.Name) {
+			writeRPC(w, msg.ID, s.flowCall(r, v, p.Name, p.Arguments), nil)
 			return
 		}
 		if strings.HasPrefix(p.Name, homeConn+"__") {
