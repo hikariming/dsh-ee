@@ -13,6 +13,15 @@ export interface ActionMeta {
   en: string;
 }
 
+export interface ApprovalNeed {
+  effect: "write" | "danger";
+  zh: string;
+  en: string;
+  preview?: string;
+  /** 企业连接写工具：审批框展示完整参数 JSON，而不只挑 ee_* 的固定字段。 */
+  connector?: boolean;
+}
+
 export type LocalAction = (args: any) => Promise<unknown>;
 
 /** MCP 工具结果里的文字；服务端返回的 isError 原样带上「错误：」前缀。 */
@@ -81,6 +90,8 @@ export class McpBridge {
   private local = new Map<string, LocalAction>();
   /** 服务端在 tools/list 里标了 readOnlyHint 的工具（服务端工具名）；工作台取数只能用它们 */
   private readOnly = new Set<string>();
+  /** 企业连接里的非只读工具：默认弹 DSH 审批卡；off 不弹，always 交给服务端确认不弹两次。 */
+  private connectors = new Map<string, { system: string; tool: string; writeConfirm: string }>();
   readonly status = { lastSyncAt: 0, tools: 0, error: "" };
   /** 有写操作完成时调用；index.ts 接到 WriteLog 上 */
   onWrite?: WriteListener;
@@ -126,18 +137,28 @@ export class McpBridge {
   }
 
   /** 这次调用该不该先让用户批准；只读的返回 undefined。 */
-  approval(fullName: string, args: any): { effect: "write" | "danger"; zh: string; en: string; preview?: string } | undefined {
+  approval(fullName: string, args: any): ApprovalNeed | undefined {
     const serverName = this.serverNames.get(fullName);
     if ((serverName === "ee_feishu" || serverName === "ee_dingtalk") && args?.action === "reply") return undefined;
     const metas = this.metas.get(fullName);
-    const meta = metas?.[String(args?.action)];
-    if (!meta) return undefined;
-    if (meta.e === "danger") {
-      // 危险操作的第一步只是拿预览，没有副作用，不必打扰用户；带 confirm 的第二步才真正执行
-      if (!args?.confirm) return undefined;
-      return { effect: "danger", zh: meta.zh, en: meta.en, preview: this.previews.get(`${fullName}\n${canonArgs(args)}`) };
+    if (metas) {
+      const meta = metas[String(args?.action)];
+      if (!meta) return undefined;
+      if (meta.e === "danger") {
+        // 危险操作的第一步只是拿预览，没有副作用，不必打扰用户；带 confirm 的第二步才真正执行
+        if (!args?.confirm) return undefined;
+        return { effect: "danger", zh: meta.zh, en: meta.en, preview: this.previews.get(`${fullName}\n${canonArgs(args)}`) };
+      }
+      return { effect: "write", zh: meta.zh, en: meta.en };
     }
-    return { effect: "write", zh: meta.zh, en: meta.en };
+    const conn = this.connectors.get(fullName);
+    if (!conn || conn.writeConfirm === "off" || conn.writeConfirm === "always") return undefined;
+    return {
+      effect: "write",
+      zh: `通过「${conn.system}」执行写操作 ${conn.tool}`,
+      en: `Run write tool ${conn.tool} on "${conn.system}"`,
+      connector: true,
+    };
   }
 
   private remember(fullName: string, args: any, result: any): void {
@@ -169,10 +190,19 @@ export class McpBridge {
 
   private register(tool: any): void {
     const name = `mcp__${this.config.serverName}__${tool.name}`;
-    const actions = tool._meta?.dshee?.actions;
+    const meta = tool._meta?.dshee;
+    const actions = meta?.actions;
     if (actions && typeof actions === "object") this.metas.set(name, actions);
     this.serverNames.set(name, tool.name);
-    if (tool.annotations?.readOnlyHint === true) this.readOnly.add(tool.name);
+    if (tool.annotations?.readOnlyHint === true) {
+      this.readOnly.add(tool.name);
+    } else if (meta && !actions && (Number(meta.asset) > 0 || (typeof meta.system === "string" && meta.system) || typeof meta.writeConfirm === "string")) {
+      const serverName = String(tool.name);
+      const slug = serverName.includes("__") ? serverName.slice(0, serverName.indexOf("__")) : serverName;
+      const system = typeof meta.system === "string" && meta.system ? meta.system : slug;
+      const writeConfirm = typeof meta.writeConfirm === "string" ? meta.writeConfirm : "non_dsh";
+      this.connectors.set(name, { system, tool: serverName, writeConfirm });
+    }
     const dispose = this.ctx.tools.register({
       name,
       description: tool.description || tool.name,
@@ -201,6 +231,7 @@ export class McpBridge {
       this.metas.delete(name);
       this.serverNames.delete(name);
       this.readOnly.delete(tool.name);
+      this.connectors.delete(name);
     });
   }
 

@@ -357,13 +357,16 @@ Dify 的模型插件和 Agent 策略插件不做：dsh-ee 不自己跑 AI（road
 
 ### 7.5 写操作要员工确认
 
-现状：写操作的确认在 DSH 客户端做。工具带着「是不是只读」的标记下发，DSH 遇到非只读的工具会弹审批卡；没有审批通道的无头模式下直接不执行。**服务端自己并不拦截**，这对 DSH 够用，但对其他 Agent 不够：Claude Code、Codex 可以被设成自动同意。
+现状：写操作的确认由服务端和 DSH 接入插件按管理员设置（`write_confirm`：`off` / `non_dsh` / `always`，默认 `non_dsh`）配合完成。`/mcp` `tools/list` 会给非只读的企业连接工具带上 `_meta.dshee.writeConfirm`：
 
-要做的：
+- `non_dsh`（默认）：DSH 接入插件在 `tools/pre-execute` 遇到没标 `readOnlyHint: true` 的企业连接工具时弹出审批卡（展示连接名、工具名和参数），没有审批通道的无头模式下 fail closed 不执行；非 DSH 客户端由服务端拦截并返回网页确认链接。
+- `off`：插件和服务端都不弹确认。
+- `always`：插件不弹本地审批卡（避免弹两次），统一由服务端返回网页确认链接。
+- 管理员修改 `write_confirm` 时服务端推送 `notifications/tools/list_changed`，在线 DSH 立即重拉工具清单生效。旧版接入插件不会弹企业连接写操作的审批卡，升级后需要员工重新执行接入命令。
 
 - 没标 `readOnly` 的工具一律当写操作（§5.2）。`dsh-ee extension check` 反过来提醒：标了 `readOnly`、但名字像写操作（`submit_`、`create_`、`delete_` 等开头）或 OpenAPI 方法不是 GET 的工具。
 - **服务端确认**：调用方不是 DSH（或管理员要求一律服务端确认）时，写操作不直接执行，dsh-ee 返回「需要你确认：<链接>」，员工在网页或飞书卡片上确认后才把调用转给扩展。这就是 roadmap 阶段 E 里说的「L1 的主要安全工作」，和扩展一起做。
-- DSH 里仍然用审批卡，体验不变。
+- DSH 里默认仍用审批卡；设成 `always` 时改走网页确认。
 
 ### 7.6 底线
 

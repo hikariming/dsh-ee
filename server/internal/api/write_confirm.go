@@ -75,6 +75,7 @@ func (s *Server) handlePutWriteConfirm(w http.ResponseWriter, r *http.Request) {
 		s.internalErr(w, r, err)
 		return
 	}
+	s.hub.notify()
 	s.audit(r, "settings.update", writeConfirmSetting, map[string]any{"mode": req.Mode})
 	writeJSON(w, http.StatusOK, req)
 }

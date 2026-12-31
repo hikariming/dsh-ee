@@ -4610,6 +4610,8 @@ var McpBridge = class {
   local = /* @__PURE__ */ new Map();
   /** 服务端在 tools/list 里标了 readOnlyHint 的工具（服务端工具名）；工作台取数只能用它们 */
   readOnly = /* @__PURE__ */ new Set();
+  /** 企业连接里的非只读工具：默认弹 DSH 审批卡；off 不弹，always 交给服务端确认不弹两次。 */
+  connectors = /* @__PURE__ */ new Map();
   status = { lastSyncAt: 0, tools: 0, error: "" };
   /** 有写操作完成时调用；index.ts 接到 WriteLog 上 */
   onWrite;
@@ -4649,14 +4651,24 @@ var McpBridge = class {
     const serverName = this.serverNames.get(fullName);
     if ((serverName === "ee_feishu" || serverName === "ee_dingtalk") && args?.action === "reply") return void 0;
     const metas = this.metas.get(fullName);
-    const meta = metas?.[String(args?.action)];
-    if (!meta) return void 0;
-    if (meta.e === "danger") {
-      if (!args?.confirm) return void 0;
-      return { effect: "danger", zh: meta.zh, en: meta.en, preview: this.previews.get(`${fullName}
+    if (metas) {
+      const meta = metas[String(args?.action)];
+      if (!meta) return void 0;
+      if (meta.e === "danger") {
+        if (!args?.confirm) return void 0;
+        return { effect: "danger", zh: meta.zh, en: meta.en, preview: this.previews.get(`${fullName}
 ${canonArgs(args)}`) };
+      }
+      return { effect: "write", zh: meta.zh, en: meta.en };
     }
-    return { effect: "write", zh: meta.zh, en: meta.en };
+    const conn = this.connectors.get(fullName);
+    if (!conn || conn.writeConfirm === "off" || conn.writeConfirm === "always") return void 0;
+    return {
+      effect: "write",
+      zh: `通过「${conn.system}」执行写操作 ${conn.tool}`,
+      en: `Run write tool ${conn.tool} on "${conn.system}"`,
+      connector: true
+    };
   }
   remember(fullName, args, result) {
     try {
@@ -4684,10 +4696,19 @@ ${canonArgs(args)}`, body.preview);
   }
   register(tool) {
     const name2 = `mcp__${this.config.serverName}__${tool.name}`;
-    const actions = tool._meta?.dshee?.actions;
+    const meta = tool._meta?.dshee;
+    const actions = meta?.actions;
     if (actions && typeof actions === "object") this.metas.set(name2, actions);
     this.serverNames.set(name2, tool.name);
-    if (tool.annotations?.readOnlyHint === true) this.readOnly.add(tool.name);
+    if (tool.annotations?.readOnlyHint === true) {
+      this.readOnly.add(tool.name);
+    } else if (meta && !actions && (Number(meta.asset) > 0 || typeof meta.system === "string" && meta.system || typeof meta.writeConfirm === "string")) {
+      const serverName = String(tool.name);
+      const slug = serverName.includes("__") ? serverName.slice(0, serverName.indexOf("__")) : serverName;
+      const system = typeof meta.system === "string" && meta.system ? meta.system : slug;
+      const writeConfirm = typeof meta.writeConfirm === "string" ? meta.writeConfirm : "non_dsh";
+      this.connectors.set(name2, { system, tool: serverName, writeConfirm });
+    }
     const dispose = this.ctx.tools.register({
       name: name2,
       description: tool.description || tool.name,
@@ -4716,6 +4737,7 @@ ${canonArgs(args)}`, body.preview);
       this.metas.delete(name2);
       this.serverNames.delete(name2);
       this.readOnly.delete(tool.name);
+      this.connectors.delete(name2);
     });
   }
   async sync() {
@@ -4820,18 +4842,32 @@ function describeArgs(args, zh2 = true) {
   if (!parts.length) return "";
   return zh2 ? `（${parts.join("，")}）` : ` (${parts.join(", ")})`;
 }
+function formatConnectorArgs(args, zh2) {
+  if (!args || typeof args !== "object" || !Object.keys(args).length) return "";
+  let text = "";
+  try {
+    text = JSON.stringify(args);
+  } catch {
+    return "";
+  }
+  if (!text || text === "{}") return "";
+  const clipped = text.length > 300 ? `${text.slice(0, 300)}…` : text;
+  return zh2 ? `，参数：${clipped}` : `, args: ${clipped}`;
+}
 function registerApproval(ctx, bridge) {
   ctx.on("tools/pre-execute", async (exec, next) => {
     const need = bridge.approval(String(exec.name), exec.arguments);
     if (!need) return next();
     const preview = need.preview ? `
 ${need.preview}` : "";
+    const zhArgs = need.connector ? formatConnectorArgs(exec.arguments, true) : describeArgs(exec.arguments);
+    const enArgs = need.connector ? formatConnectorArgs(exec.arguments, false) : describeArgs(exec.arguments, false);
     return {
       kind: "ask",
       reason: `dsh-ee ${need.effect}: ${exec.name}`,
       displayReason: {
-        en: `dsh-ee: ${need.en}${describeArgs(exec.arguments, false)}${preview}`,
-        zh: `dsh-ee：${need.zh}${describeArgs(exec.arguments)}${preview}`
+        en: `dsh-ee: ${need.en}${enArgs}${preview}`,
+        zh: `dsh-ee：${need.zh}${zhArgs}${preview}`
       }
     };
   });

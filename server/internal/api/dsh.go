@@ -870,19 +870,25 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 		tools := []map[string]any{}
 		// 云任务：审批模式不是只读时才下发写工具，执行前再按模式审批（runtime_approval.go）
 		runtimeWrites := pr.Runtime && s.runtimeWritesListed(r.Context(), pr)
+		writeConfirm := s.writeConfirmMode(r.Context())
 		for _, cn := range c.conns {
 			for _, t := range cn.tools {
 				name := mcpToolName(cn.asset.Slug, t.Name)
 				if pr.Runtime && (runtimeBotToolName(name) || !t.ReadOnly && !runtimeWrites) {
 					continue
 				}
+				meta := map[string]any{"asset": cn.asset.ID, "system": cn.spec.Title}
+				if !t.ReadOnly {
+					meta["writeConfirm"] = writeConfirm
+				}
 				tools = append(tools, map[string]any{
 					"name":        name,
 					"description": "【" + cn.spec.Title + "】" + t.Description,
 					"inputSchema": t.InputSchema,
 					"annotations": map[string]any{"readOnlyHint": t.ReadOnly},
-					// 接入插件在写操作那一轮末尾放「已留痕」提示，链接到这个连接的网页详情
-					"_meta": map[string]any{"dshee": map[string]any{"asset": cn.asset.ID, "system": cn.spec.Title}},
+					// 接入插件在写操作那一轮末尾放「已留痕」提示，链接到这个连接的网页详情；
+					// 非只读工具另带 writeConfirm，让接入插件决定要不要弹 DSH 审批卡。
+					"_meta": map[string]any{"dshee": meta},
 				})
 			}
 		}
