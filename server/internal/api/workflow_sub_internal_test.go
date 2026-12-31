@@ -212,6 +212,13 @@ func TestWorkflowDSHTools(t *testing.T) {
 	if err := json.Unmarshal([]byte(text), &out); err != nil || bad || out.Outputs.Twice != 5 {
 		t.Fatalf("运行 %s", text)
 	}
+	// 会写数据的流程：接入插件分辨不出来、不弹审批卡，所以 DSH 令牌也要先在网页上确认
+	pay, _ := f.publish(s, f.employee, "workflow", `{"version":1,"nodes":[{"id":"start","type":"start"},{"id":"pay","type":"http","config":{"method":"POST","url":"https://pay.example.com"}},{"id":"end","type":"end","config":{"outputs":{}}}],"edges":[{"from":"start","to":"pay"},{"from":"pay","to":"end"}]}`)
+	dv := v
+	dv.clientKind = store.ClientKindDSH
+	if text, bad := call(dv, "flow__run", map[string]any{"id": pay}); !bad || !strings.Contains(text, "/confirm/") {
+		t.Errorf("DSH 里运行会写数据的流程应先确认：%s", text)
+	}
 	other := f.member("mcp-other")
 	ov, err := s.workflowViewer(ctx, other.ID)
 	if err != nil {

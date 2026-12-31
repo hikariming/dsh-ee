@@ -123,7 +123,8 @@ func TestDeclarativeExtension(t *testing.T) {
 	dsh := dshClient{t: t, base: ts.URL, token: decodeAs[struct{ Token string }](t, body).Token}
 	call := func(tool string, args map[string]any) (string, bool) {
 		t.Helper()
-		res := dsh.rpc("tools/call", map[string]any{"name": tool, "arguments": args})
+		// 演接入插件：写操作已经在 DSH 审批卡上同意过
+		res := dsh.rpc("tools/call", map[string]any{"name": tool, "arguments": args, "_meta": map[string]any{"dsh-ee/approved": true}})
 		r, _ := res["result"].(map[string]any)
 		if r == nil {
 			t.Fatalf("调 %s：%v", tool, res)

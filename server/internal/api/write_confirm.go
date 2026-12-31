@@ -17,13 +17,14 @@ import (
 
 // 写操作的服务端确认（docs/plugins.md §7.5）。
 //
-// DSH 里的写操作由接入插件弹审批卡，员工点了才执行。但 /mcp 是标准协议，Claude Code、Codex 这类
+// DSH 里的写操作由接入插件弹审批卡，员工点了才执行，插件随调用带上 _meta["dsh-ee/approved"]。没带的
+// （旧版插件不会弹卡、插件还没同步到新的确认方式）退回网页确认，不会悄悄执行。但 /mcp 是标准协议，Claude Code、Codex 这类
 // 客户端可以被设成自动同意，所以服务端要有自己的一道：调用方不是 DSH 时，没标只读的工具不直接执行，
 // 先返回一个确认链接；员工在网页上看过参数、点了同意之后，同一个人用同样的参数再调一次才真正执行，
 // 而且一次同意只能执行一次。
 //
 // 是不是 DSH 只认令牌的 client_kind 属性（签发时确定），不认可伪造的 X-DshEE-Client 请求头：
-// dsh 令牌沿用「DSH 自己有审批卡」的快捷语义；third_party 令牌始终走服务端人工确认。
+// 只有 dsh 令牌带的「已批准」算数；third_party 令牌始终走服务端人工确认。
 // 这道确认防的是「客户端被设成自动同意」，不是防恶意客户端；要一律确认，把方式改成 always。
 
 const (
@@ -76,6 +77,8 @@ func (s *Server) handlePutWriteConfirm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.audit(r, "settings.update", writeConfirmSetting, map[string]any{"mode": req.Mode})
+	// 要不要弹审批卡写在工具清单里，让在线的 DSH 马上重新拉一次
+	s.hub.notify()
 	writeJSON(w, http.StatusOK, req)
 }
 
@@ -98,10 +101,9 @@ func canonicalArgs(raw json.RawMessage) (string, string) {
 
 // confirmWrite 在 /mcp 上执行一个写操作之前调用。返回 nil 表示可以执行（不需要确认，或员工已经同意、这次把同意用掉）；
 // 否则返回要回给调用方的结果：请员工去确认。
-func (s *Server) confirmWrite(r *http.Request, v viewer, a *store.Asset, t *store.ConnectionTool, args json.RawMessage) json.RawMessage {
-	ctx := r.Context()
-	mode := s.writeConfirmMode(ctx)
-	if t.ReadOnly || mode == confirmOff || (mode == confirmNonDSH && v.isDSHToken()) {
+func (s *Server) confirmWrite(r *http.Request, v viewer, a *store.Asset, t *store.ConnectionTool, args json.RawMessage, approved bool) json.RawMessage {
+	mode := s.writeConfirmMode(r.Context())
+	if t.ReadOnly || mode == confirmOff || (mode == confirmNonDSH && v.isDSHToken() && approved) {
 		return nil
 	}
 	return s.askConfirmation(r, v, a.ID, 0, t.Name, "这个操作会修改「"+a.Title+"」里的数据，要先由你本人在网页上确认，现在还没有执行。", args)

@@ -78,6 +78,10 @@ export class McpBridge {
   private serverNames = new Map<string, string>();
   private metas = new Map<string, Record<string, ActionMeta>>();
   private previews = new Map<string, string>();
+  /** 企业连接里要先弹审批卡的写工具（DSH 里的工具全名 -> 服务端下发的定义） */
+  private connectionWrites = new Map<string, any>();
+  /** 弹过审批卡的调用（callId -> 工具和参数）；DSH 只在员工同意后才会执行它 */
+  private asked = new Map<string, string>();
   private local = new Map<string, LocalAction>();
   /** 服务端在 tools/list 里标了 readOnlyHint 的工具（服务端工具名）；工作台取数只能用它们 */
   private readOnly = new Set<string>();
@@ -126,9 +130,21 @@ export class McpBridge {
   }
 
   /** 这次调用该不该先让用户批准；只读的返回 undefined。 */
-  approval(fullName: string, args: any): { effect: "write" | "danger"; zh: string; en: string; preview?: string } | undefined {
+  approval(fullName: string, args: any): { effect: "write" | "danger"; zh: string; en: string; preview?: string; allArgs?: boolean } | undefined {
     const serverName = this.serverNames.get(fullName);
     if ((serverName === "ee_feishu" || serverName === "ee_dingtalk") && args?.action === "reply") return undefined;
+    const connection = this.connectionWrites.get(fullName);
+    if (connection) {
+      const write = writeOf(connection, args);
+      const system = write?.system ?? "";
+      const label = write?.label ?? String(connection.name);
+      return {
+        effect: "write",
+        zh: system ? `在「${system}」执行写操作 ${label}` : `执行写操作 ${label}`,
+        en: system ? `Run write operation ${label} in "${system}"` : `Run write operation ${label}`,
+        allArgs: true,
+      };
+    }
     const metas = this.metas.get(fullName);
     const meta = metas?.[String(args?.action)];
     if (!meta) return undefined;
@@ -138,6 +154,21 @@ export class McpBridge {
       return { effect: "danger", zh: meta.zh, en: meta.en, preview: this.previews.get(`${fullName}\n${canonArgs(args)}`) };
     }
     return { effect: "write", zh: meta.zh, en: meta.en };
+  }
+
+  /** 这次调用弹了审批卡：执行时告诉服务端，免得员工再去网页确认一遍。 */
+  noteAsked(callId: unknown, fullName: string, args: any): void {
+    if (typeof callId !== "string" || !callId || !this.connectionWrites.has(fullName)) return;
+    if (this.asked.size >= 200) this.asked.delete(this.asked.keys().next().value!);
+    this.asked.set(callId, `${fullName}\n${JSON.stringify(args)}`);
+  }
+
+  /** 取出并用掉这次调用的审批记录；参数和审批时不一样就不算。 */
+  private takeAsked(callId: unknown, fullName: string, args: any): boolean {
+    if (typeof callId !== "string") return false;
+    const key = this.asked.get(callId);
+    this.asked.delete(callId);
+    return key === `${fullName}\n${JSON.stringify(args)}`;
   }
 
   private remember(fullName: string, args: any, result: any): void {
@@ -173,6 +204,9 @@ export class McpBridge {
     if (actions && typeof actions === "object") this.metas.set(name, actions);
     this.serverNames.set(name, tool.name);
     if (tool.annotations?.readOnlyHint === true) this.readOnly.add(tool.name);
+    // ask 由服务端按「写操作确认」的设置给；旧服务端不给，按要审批处理
+    const dshee = tool._meta?.dshee;
+    if (!actions && Number(dshee?.asset) > 0 && tool.annotations?.readOnlyHint !== true && dshee.ask !== false) this.connectionWrites.set(name, tool);
     const dispose = this.ctx.tools.register({
       name,
       description: tool.description || tool.name,
@@ -181,10 +215,11 @@ export class McpBridge {
       execute: async (args: any, exec?: any) => {
         const local = this.local.get(`${tool.name}.${args?.action}`);
         if (local) return local(args);
+        const approved = this.takeAsked(exec?.callId, name, args);
         const at = Date.now();
         let result: any;
         try {
-          result = await this.rpc("tools/call", { name: tool.name, arguments: args }, 0);
+          result = await this.rpc("tools/call", { name: tool.name, arguments: args, ...(approved ? { _meta: { "dsh-ee/approved": true } } : {}) }, 0);
         } catch (error) {
           this.noteWrite(tool, args, exec, at, false);
           throw error;
@@ -199,6 +234,7 @@ export class McpBridge {
       dispose();
       this.signatures.delete(name);
       this.metas.delete(name);
+      this.connectionWrites.delete(name);
       this.serverNames.delete(name);
       this.readOnly.delete(tool.name);
     });

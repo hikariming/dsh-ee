@@ -38,7 +38,7 @@ export default {
     nonDsh: "When not DSH",
     always: "Always",
     offDesc: "dsh-ee does not stop writes; confirmation is up to the agent.",
-    nonDshDesc: "When the caller is not DSH, a write first returns a confirmation link and only runs after the employee approves it on the web (default).",
+    nonDshDesc: "DSH shows an approval card first. For other agents, a write first returns a confirmation link and only runs after the employee approves it on the web (default).",
     alwaysDesc: "Every write needs the employee's approval on the web, whatever the agent.",
     saved: "Saved",
     offConfirm: "Turning this off lets agents set to auto-approve change company data without the employee confirming. Turn it off?",

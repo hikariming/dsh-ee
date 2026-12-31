@@ -39,7 +39,7 @@ export default {
     nonDsh: "Confirmar fora do DSH",
     always: "Sempre confirmar",
     offDesc: "O dsh-ee não bloqueia; a confirmação da escrita fica a critério do próprio agente.",
-    nonDshDesc: "Quando o chamador não é o DSH, a operação de escrita primeiro retorna um link de confirmação e só é executada após o funcionário aprovar na web (padrão).",
+    nonDshDesc: "O DSH mostra primeiro um cartão de aprovação. Com outros agentes, a operação de escrita primeiro retorna um link de confirmação e só é executada após o funcionário aprovar na web (padrão).",
     alwaysDesc: "Qualquer que seja o agente, a operação de escrita exige que o funcionário aprove na web.",
     saved: "Salvo",
     offConfirm: "Ao desativar, agentes configurados para aprovar automaticamente poderão alterar dados de sistemas corporativos sem a confirmação do funcionário. Desativar?",

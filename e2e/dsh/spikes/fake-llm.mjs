@@ -4,6 +4,13 @@ function frame(data) {
   return `data: ${typeof data === 'string' ? data : JSON.stringify(data)}\n\n`
 }
 
+/** 这条消息是不是用户发的 task。DSH 0.4 会把正文放进分段内容，或在前后附上环境信息，所以按整行比。 */
+export function userSays(message, task) {
+  if (message.role !== 'user') return false
+  const parts = Array.isArray(message.content) ? message.content.map((part) => part.text ?? '') : [String(message.content)]
+  return parts.some((part) => part.split('\n').some((line) => line.trim() === task))
+}
+
 export function textResponse(text) {
   return [
     { choices: [{ delta: { role: 'assistant', content: '' }, index: 0, finish_reason: null }] },
@@ -97,7 +104,7 @@ export async function startFakeLlm(scenario) {
       requests.push({ body, headers: req.headers })
       let behavior
       for (const [task, queue] of tasks) {
-        if (queue.length && body.messages?.some((message) => message.role === 'user' && String(message.content) === task)) {
+        if (queue.length && body.messages?.some((message) => userSays(message, task))) {
           behavior = queue.shift()
           break
         }

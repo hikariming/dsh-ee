@@ -220,7 +220,7 @@ func TestDemoImport(t *testing.T) {
 
 	// 演示差旅系统：读汇总、提交一张、列表里能看到
 	call := func(tool string, args map[string]any) (string, bool) {
-		r := dsh.rpc("tools/call", map[string]any{"name": "demo-travel__" + tool, "arguments": args})
+		r := dsh.rpc("tools/call", map[string]any{"name": "demo-travel__" + tool, "arguments": args, "_meta": map[string]any{"dsh-ee/approved": true}})
 		if r["error"] != nil {
 			t.Fatalf("%s：%v", tool, r["error"])
 		}
@@ -264,7 +264,7 @@ func TestDemoImport(t *testing.T) {
 		if conn == "demo-crm" {
 			d = zhou
 		}
-		r := d.rpc("tools/call", map[string]any{"name": conn + "__" + tool, "arguments": args})
+		r := d.rpc("tools/call", map[string]any{"name": conn + "__" + tool, "arguments": args, "_meta": map[string]any{"dsh-ee/approved": true}})
 		out, _ := r["result"].(map[string]any)
 		if r["error"] != nil || out == nil || out["isError"] == true {
 			t.Fatalf("%s__%s：%v", conn, tool, r)
