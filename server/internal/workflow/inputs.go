@@ -17,8 +17,8 @@ const (
 	maxFields = 50
 )
 
-// reservedIDs 不能当节点 id：它们在引用里另有含义。sys 和 conv 留给对话流程。
-var reservedIDs = []string{refIter, refLoop, refSecret, "sys", "conv"}
+// reservedIDs 不能当节点 id：它们在引用里另有含义。
+var reservedIDs = []string{refIter, refLoop, refSecret, refSys, refConv}
 
 // Field 是一个输入项，前端按它生成表单。
 type Field struct {
@@ -33,7 +33,7 @@ type Field struct {
 	MaxLength int `json:"max_length,omitempty"`
 }
 
-var fieldTypes = []string{"text", "paragraph", "number", "boolean", "select", "json"}
+var fieldTypes = []string{"text", "paragraph", "number", "boolean", "select", "json", "file", "files"}
 
 // Fields 返回流程声明的输入。
 func (s *Spec) Fields() []Field {
@@ -61,16 +61,16 @@ func (v *validator) declared(ref string) bool {
 	return slices.ContainsFunc(v.inputs, func(f Field) bool { return f.Name == parts[1] })
 }
 
-func (v *validator) fields(node string, fields []Field, depth int) {
+func (v *validator) fields(node, path string, fields []Field, depth int) {
 	if depth > 0 && len(fields) > 0 {
-		v.add(node, "config.fields", "循环体的开始节点不能声明输入")
+		v.add(node, path, "循环体的开始节点不能声明输入")
 	}
 	if len(fields) > maxFields {
-		v.add(node, "config.fields", "最多 %d 个输入", maxFields)
+		v.add(node, path, "最多 %d 个", maxFields)
 	}
 	seen := map[string]bool{}
 	for i, f := range fields {
-		at := fmt.Sprintf("config.fields[%d]", i)
+		at := fmt.Sprintf("%s[%d]", path, i)
 		if !handleID.MatchString(f.Name) || seen[f.Name] {
 			v.add(node, at+".name", "要唯一，只含字母、数字、下划线和连字符，最长 64")
 		}
@@ -106,6 +106,15 @@ func (f *Field) check(value any) error {
 			return fmt.Errorf("要是 true 或 false")
 		}
 	case "json":
+	case "file":
+		if !isFile(value) {
+			return fmt.Errorf("要是已上传的文件")
+		}
+	case "files":
+		list, ok := value.([]any)
+		if !ok || slices.ContainsFunc(list, func(v any) bool { return !isFile(v) }) {
+			return fmt.Errorf("要是已上传文件的数组")
+		}
 	default:
 		s, ok := value.(string)
 		if !ok {
@@ -130,6 +139,10 @@ func (s *Spec) PrepareInputs(raw json.RawMessage) (json.RawMessage, error) {
 	if len(fields) == 0 {
 		return raw, nil
 	}
+	return prepareFields(fields, raw)
+}
+
+func prepareFields(fields []Field, raw json.RawMessage) (json.RawMessage, error) {
 	var in map[string]any
 	if err := decodeStrict(raw, &in); err != nil {
 		return nil, err

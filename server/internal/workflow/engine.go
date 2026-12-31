@@ -39,7 +39,22 @@ type Task struct {
 	// Config 是引用已经替换好的节点配置。
 	Config  json.RawMessage
 	Timeout time.Duration
+	// Resume 是人对这个节点的回应；第一次执行时为空。
+	Resume json.RawMessage
+	// Context 是提交时的对话快照。
+	Context *RunContext
+	// Emit 把已经生成的文本片段推给正在看的人；不需要流式时为 nil。
+	Emit func(text string)
 }
+
+// Suspend 让节点停下来等人处理。由执行器作为错误返回；人回应后节点带着 Task.Resume 重新执行。
+type Suspend struct {
+	Prompt    any
+	Until     *time.Time
+	Assignees []int64
+}
+
+func (Suspend) Error() string { return "等待人工处理" }
 
 // TaskKey 是一次尝试的固定标识，用作外部任务的幂等键。
 func TaskKey(runID int64, nodeID string, attempt int) string {
@@ -77,12 +92,13 @@ type Store interface {
 	ReleaseWorkflowRun(ctx context.Context, r *store.WorkflowRun) error
 	WorkflowNodes(ctx context.Context, runID int64) ([]store.WorkflowNode, error)
 	SaveWorkflowNode(ctx context.Context, r *store.WorkflowRun, n *store.WorkflowNode) error
+	AppendWorkflowDelta(ctx context.Context, runID int64, nodeID string, attempt, seq int, text string) error
 	FinishWorkflowRun(ctx context.Context, r *store.WorkflowRun, status string, outputs json.RawMessage, message string) error
 }
 
 const (
-	maxRuns     = 8 // 每个实例同时推进的运行数
-	maxParallel = 4 // 每次运行同时执行的节点数
+	maxRuns     = 32 // 每个实例同时推进的运行数
+	maxParallel = 4  // 每次运行同时执行的节点数
 	// crashBudget：在 retry 之外，最多容忍几次「执行中崩溃」。
 	crashBudget   = 3
 	maxErrorRunes = 2000
@@ -102,17 +118,28 @@ type Engine struct {
 	Backoff func(attempt int) time.Duration
 	// Secrets 取出流程保存的密钥。只在节点执行的那一刻读，不进数据库里的节点输入。
 	Secrets func(ctx context.Context, workflowID int64) (map[string]string, error)
+	kick    chan struct{}
+}
+
+// Kick 提醒本实例马上去领新的运行，不用等下一次轮询。
+func (e *Engine) Kick() {
+	select {
+	case e.kick <- struct{}{}:
+	default:
+	}
 }
 
 // New 用默认时间参数创建引擎。executors 只需要给出 llm / code / agent 这类外部节点。
 func New(st Store, executors map[string]Executor, log *slog.Logger) *Engine {
 	all := map[string]Executor{TypeStart: startNode{}, TypeIf: ifNode{}, TypeEnd: endNode{},
-		TypeSwitch: pureNode(runSwitch), TypeTemplate: pureNode(runTemplate), TypeAggregate: pureNode(runAggregate), TypeList: pureNode(runList)}
+		TypeSwitch: pureNode(runSwitch), TypeTemplate: pureNode(runTemplate), TypeAggregate: pureNode(runAggregate), TypeList: pureNode(runList),
+		TypeHuman: humanNode{}, TypeAnswer: pureNode(runAnswer), TypeAssign: pureNode(runAssign)}
 	for typ, ex := range executors {
 		all[typ] = ex
 	}
 	return &Engine{
 		Store: st, Executors: all, Log: log,
+		kick:     make(chan struct{}, 1),
 		LeaseTTL: 30 * time.Second, RenewEvery: 2 * time.Second, PollEvery: time.Second,
 		Backoff: func(attempt int) time.Duration { return min(time.Second<<min(attempt, 5), 30*time.Second) },
 	}
@@ -143,8 +170,11 @@ func (e *Engine) Work(ctx context.Context) {
 		if !errors.Is(err, store.ErrNotFound) && ctx.Err() == nil {
 			e.Log.Warn("领取工作流运行失败", "err", err)
 		}
-		if !sleep(ctx, e.PollEvery) {
+		select {
+		case <-ctx.Done():
 			return
+		case <-e.kick:
+		case <-time.After(e.PollEvery):
 		}
 	}
 }
@@ -235,6 +265,7 @@ type execution struct {
 	// prefix 加上节点 id 就是数据库里的节点名；最外层为空，容器里形如 each[2].
 	prefix  string
 	journal *journal
+	context *RunContext
 	// retry 表示外层容器在重试：上次失败的节点重新执行，成功的不重跑。
 	retry    bool
 	waiting  bool
@@ -259,13 +290,19 @@ func (x *execution) drive() error {
 	for _, name := range spec.Secrets() {
 		masked[name] = secretMask
 	}
-	x.spec, x.inputs, x.outputs = spec, x.run.Inputs, map[string]any{refSecret: masked}
-	x.journal = &journal{nodes: make(map[string]store.WorkflowNode, len(saved))}
-	for _, n := range saved {
-		x.journal.nodes[n.NodeID] = n
+	x.context = &RunContext{}
+	if len(x.run.Context) > 0 {
+		if err := decodeStrict(x.run.Context, x.context); err != nil {
+			return x.finish(store.WorkflowFailed, nil, "运行上下文无效："+err.Error())
+		}
 	}
+	x.spec, x.inputs, x.outputs = spec, x.run.Inputs, map[string]any{refSecret: masked, refSys: x.context.system(x.run)}
+	x.journal = newJournal(spec, saved, x.context.Conv)
 	o, err := x.walk()
 	if err != nil {
+		return err
+	}
+	if x.run.Conv, err = json.Marshal(x.journal.conversation()); err != nil {
 		return err
 	}
 	return x.finish(o.status, o.output, o.message)
@@ -429,6 +466,7 @@ func (x *execution) start(n *Node, st *store.WorkflowNode, delay time.Duration) 
 	next := *st
 	var config json.RawMessage
 	var err error
+	x.outputs[refConv] = x.journal.conversation()
 	if next.Status == store.WorkflowRunning {
 		config = next.Input
 	} else {
@@ -437,6 +475,9 @@ func (x *execution) start(n *Node, st *store.WorkflowNode, delay time.Duration) 
 			config = x.inputs
 		} else if config, err = resolveConfig(n, x.outputs); err == nil && len(config) > 2*MaxDataBytes {
 			err = errors.New("引用展开后的输入超过 2 MiB")
+		}
+		if err == nil && n.Type == TypeAssign {
+			config, err = withCurrent(config, x.journal.conversation())
 		}
 		if err == nil {
 			next.Input = config
@@ -538,6 +579,19 @@ func (x *execution) execute(n *Node, st *store.WorkflowNode, config json.RawMess
 	task := Task{
 		RunID: x.run.ID, OwnerID: x.run.OwnerID, NodeID: st.NodeID, Attempt: st.Attempt, Config: config,
 		Key: TaskKey(x.run.ID, st.NodeID, st.Attempt), Timeout: time.Duration(seconds) * time.Second,
+		Resume: st.Resume, Context: x.context,
+	}
+	if x.context.Stream {
+		seq := 0
+		task.Emit = func(text string) {
+			seq++
+			c, stop := context.WithTimeout(context.WithoutCancel(x.ctx), 5*time.Second)
+			defer stop()
+			// 片段只是给人先看着，丢了不影响结果。
+			if err := x.engine.Store.AppendWorkflowDelta(c, x.run.ID, st.NodeID, st.Attempt, seq, text); err != nil {
+				x.engine.Log.Warn("保存流式片段失败", "workflow_run", x.run.ID, "node", st.NodeID, "err", err)
+			}
+		}
 	}
 	ex := x.engine.Executors[n.Type]
 	ctx := x.ctx
@@ -571,9 +625,28 @@ func (x *execution) complete(r result) error {
 				return err
 			}
 			x.state[n.ID] = st
+			if n.Type == TypeAssign {
+				if err := x.journal.assign(output); err != nil {
+					return err
+				}
+			}
 			return x.remember(n, st)
 		}
 		r.err = Permanent(err)
+	}
+	var wait Suspend
+	if errors.As(r.err, &wait) {
+		prompt, err := json.Marshal(wait.Prompt)
+		if err != nil {
+			return x.fail(n, st, err.Error())
+		}
+		// 停下来等人不算一次尝试，之后的重试次数不受影响。
+		st.Status, st.Attempt, st.Wait, st.WaitUntil, st.Assignees = store.WorkflowWaiting, st.Attempt-1, prompt, wait.Until, wait.Assignees
+		if err := x.save(st); err != nil {
+			return err
+		}
+		x.state[n.ID] = st
+		return nil
 	}
 	if x.ctx.Err() != nil {
 		// 是停机或接管打断了它，不是节点自己失败：保持 running，由接手的一方判断。
@@ -624,7 +697,7 @@ func (x *execution) settle() *outcome {
 	for i := range x.spec.Nodes {
 		n := &x.spec.Nodes[i]
 		st := x.state[n.ID]
-		if st != nil && st.Status == store.WorkflowUnknown {
+		if st != nil && (st.Status == store.WorkflowUnknown || st.Status == store.WorkflowWaiting) {
 			return &outcome{status: store.WorkflowWaiting}
 		}
 		if n.Type == TypeEnd {

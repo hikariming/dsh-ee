@@ -155,6 +155,10 @@ func handles(n *Node) []string {
 			out = append(out, item.ID)
 		}
 		return out
+	case TypeHuman:
+		var c HumanConfig
+		_ = Decode(n.Config, &c)
+		return c.exits()
 	}
 	if n.OnError == OnErrorBranch {
 		return []string{handleSuccess, handleError}
@@ -177,6 +181,9 @@ func route(n *Node, output any) string {
 	case TypeClassify:
 		id, _ := m["class_id"].(string)
 		return id
+	case TypeHuman:
+		id, _ := m["action"].(string)
+		return id
 	}
 	if _, failed := output.(failedOutput); failed {
 		return handleError
@@ -191,6 +198,12 @@ func replayOf(n *Node, fallback Replay) Replay {
 		return ReplayManual
 	case OnCrashRerun:
 		return fallback
+	}
+	if n.Type == TypeTool {
+		var c ToolConfig
+		if Decode(n.Config, &c) != nil || !c.ReadOnly {
+			return ReplayManual
+		}
 	}
 	if n.Type == TypeHTTP {
 		var c HTTPConfig
@@ -351,7 +364,7 @@ func (v *validator) nodeConfig(n *Node, config func(any) bool, text func(string,
 			v.add(n.ID, "config.form", "body 和 form 只能用一个")
 		}
 	default:
-		return false
+		return v.interactiveConfig(n, config, text)
 	}
 	return true
 }

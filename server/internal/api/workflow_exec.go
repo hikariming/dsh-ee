@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/hikariming/dsh-ee/server/internal/rbac"
@@ -23,7 +24,10 @@ func (s *Server) workflowEnabled() bool { return s.opts.Workflow && s.opts.DemoS
 
 func (s *Server) runWorkflows(ctx context.Context) {
 	defer close(s.workflowsDone)
-	s.newWorkflowEngine().Work(ctx)
+	e := s.newWorkflowEngine()
+	s.workflowEngine.Store(e)
+	go s.runWorkflowClock(ctx)
+	e.Work(ctx)
 }
 
 func (s *Server) newWorkflowEngine() *workflow.Engine {
@@ -35,6 +39,9 @@ func (s *Server) newWorkflowEngine() *workflow.Engine {
 		workflow.TypeClassify:  workflowClassify{workflowLLM{s, s.Handler()}},
 		workflow.TypeExtract:   workflowExtract{workflowLLM{s, s.Handler()}},
 		workflow.TypeKnowledge: workflowKnowledge{s},
+		workflow.TypeTool:      workflowTool{s},
+		workflow.TypeResearch:  workflowResearch{workflowLLM{s, s.Handler()}},
+		workflow.TypeDocument:  workflowDocument{s},
 		workflow.TypeHTTP:      newWorkflowHTTP(s.opts.WorkflowHTTPHosts),
 	}, s.log)
 	e.Secrets = s.workflowSecretValues
@@ -70,39 +77,99 @@ func (workflowLLM) Replay() workflow.Replay { return workflow.ReplayRerun }
 
 func (e workflowLLM) Execute(ctx context.Context, t workflow.Task) (any, error) {
 	var c workflow.LLMConfig
-	if err := json.Unmarshal(t.Config, &c); err != nil {
+	if err := workflow.Decode(t.Config, &c); err != nil {
 		return nil, workflow.Permanent(err)
 	}
-	r, err := e.complete(ctx, t, c)
+	system := c.System
+	var schema any
+	if c.Schema != nil {
+		if err := workflow.Decode(c.Schema, &schema); err != nil {
+			return nil, workflow.Permanent(err)
+		}
+		system = strings.TrimSpace(system + "\n\n只返回一个 JSON 对象，不要有其他文字，必须符合这个 JSON Schema：\n" + string(c.Schema))
+	}
+	messages := []any{}
+	if system != "" {
+		messages = append(messages, map[string]any{"role": "system", "content": system})
+	}
+	if c.Memory > 0 && t.Context != nil {
+		h := t.Context.History
+		for _, turn := range h[max(len(h)-c.Memory, 0):] {
+			messages = append(messages, map[string]any{"role": "user", "content": turn.Query}, map[string]any{"role": "assistant", "content": turn.Answer})
+		}
+	}
+	var content any = c.Prompt
+	if c.Images != nil {
+		parts, err := e.s.imageParts(ctx, t.OwnerID, c.Images)
+		if err != nil {
+			return nil, err
+		}
+		if len(parts) > 0 {
+			content = append([]any{map[string]any{"type": "text", "text": c.Prompt}}, parts...)
+		}
+	}
+	body := map[string]any{"model": c.Model, "messages": append(messages, map[string]any{"role": "user", "content": content})}
+	if c.MaxTokens > 0 {
+		body["max_tokens"] = c.MaxTokens
+	}
+	if c.Temperature != nil {
+		body["temperature"] = *c.Temperature
+	}
+	if c.TopP != nil {
+		body["top_p"] = *c.TopP
+	}
+	r, err := e.chat(ctx, t, c.Model, body, t.Emit != nil && schema == nil)
 	if err != nil {
 		return nil, err
 	}
-	return map[string]any{"text": r.text, "finish_reason": r.finish, "usage": r.usage}, nil
+	out := map[string]any{"text": r.text, "finish_reason": r.finish, "usage": r.usage}
+	if schema != nil {
+		value, err := jsonIn(r.text)
+		if err == nil {
+			err = workflow.CheckSchema(schema, value, "$")
+		}
+		if err != nil {
+			return nil, fmt.Errorf("模型的回答不符合要求的格式：%w", err)
+		}
+		out["json"] = value
+	}
+	return out, nil
+}
+
+type toolCall struct {
+	ID       string `json:"id"`
+	Type     string `json:"type"`
+	Function struct {
+		Name      string `json:"name"`
+		Arguments string `json:"arguments"`
+	} `json:"function"`
 }
 
 type llmReply struct {
 	text, finish string
 	usage        json.RawMessage
+	tools        []toolCall
 }
 
-// complete 以提交者的身份调用一次模型。
+// complete 用一段系统提示和一段用户内容调用模型。
 func (e workflowLLM) complete(ctx context.Context, t workflow.Task, c workflow.LLMConfig) (*llmReply, error) {
+	return e.chat(ctx, t, c.Model, map[string]any{"model": c.Model, "messages": []any{
+		map[string]any{"role": "system", "content": c.System}, map[string]any{"role": "user", "content": c.Prompt},
+	}}, false)
+}
+
+// chat 以提交者的身份调用一次模型。
+func (e workflowLLM) chat(ctx context.Context, t workflow.Task, model string, body map[string]any, stream bool) (*llmReply, error) {
 	if err := e.s.workflowOwner(ctx, t.OwnerID); err != nil {
 		return nil, err
 	}
-	token, revoke, err := e.s.workflowToken(ctx, t, c.Model)
+	token, revoke, err := e.s.workflowToken(ctx, t, model)
 	if err != nil {
 		return nil, err
 	}
 	defer revoke()
-
-	messages := []map[string]string{}
-	if c.System != "" {
-		messages = append(messages, map[string]string{"role": "system", "content": c.System})
-	}
-	body := map[string]any{"model": c.Model, "messages": append(messages, map[string]string{"role": "user", "content": c.Prompt})}
-	if c.MaxTokens > 0 {
-		body["max_tokens"] = c.MaxTokens
+	if stream {
+		body["stream"] = true
 	}
 	raw, err := json.Marshal(body)
 	if err != nil {
@@ -117,6 +184,9 @@ func (e workflowLLM) complete(ctx context.Context, t workflow.Task, c workflow.L
 	req.Header.Set("Content-Type", "application/json")
 	req.Header.Set("Authorization", "Bearer "+token)
 	rec := &responseBuffer{header: http.Header{}, status: http.StatusOK}
+	if stream {
+		rec.stream = &chatStream{emit: t.Emit}
+	}
 	e.gateway.ServeHTTP(rec, req)
 	if err := ctx.Err(); err != nil {
 		return nil, err
@@ -124,10 +194,14 @@ func (e workflowLLM) complete(ctx context.Context, t workflow.Task, c workflow.L
 	if rec.overflow {
 		return nil, workflow.Permanent(errors.New("模型响应过大"))
 	}
+	if rec.streaming() && rec.status == http.StatusOK {
+		return rec.stream.reply()
+	}
 	var resp struct {
 		Choices []struct {
 			Message struct {
-				Content string `json:"content"`
+				Content   string     `json:"content"`
+				ToolCalls []toolCall `json:"tool_calls"`
 			} `json:"message"`
 			FinishReason string `json:"finish_reason"`
 		} `json:"choices"`
@@ -147,7 +221,98 @@ func (e workflowLLM) complete(ctx context.Context, t workflow.Task, c workflow.L
 	if parseErr != nil || len(resp.Choices) == 0 {
 		return nil, errors.New("模型响应格式不正确")
 	}
-	return &llmReply{resp.Choices[0].Message.Content, resp.Choices[0].FinishReason, resp.Usage}, nil
+	m := resp.Choices[0]
+	return &llmReply{text: m.Message.Content, finish: m.FinishReason, usage: resp.Usage, tools: m.Message.ToolCalls}, nil
+}
+
+// chatStream 边收边解析模型的 SSE 流，攒够一小段就推出去。
+type chatStream struct {
+	emit    func(string)
+	line    []byte
+	text    strings.Builder
+	pending strings.Builder
+	last    time.Time
+	finish  string
+	usage   json.RawMessage
+	done    bool
+	failed  string
+}
+
+const streamFlushEvery = 250 * time.Millisecond
+
+func (s *chatStream) Write(p []byte) {
+	s.line = append(s.line, p...)
+	for {
+		i := bytes.IndexByte(s.line, '\n')
+		if i < 0 {
+			break
+		}
+		s.handle(bytes.TrimSpace(s.line[:i]))
+		s.line = s.line[i+1:]
+	}
+	if s.pending.Len() > 0 && time.Since(s.last) >= streamFlushEvery {
+		s.flush()
+	}
+}
+
+func (s *chatStream) handle(line []byte) {
+	data, ok := bytes.CutPrefix(line, []byte("data:"))
+	if !ok {
+		return
+	}
+	data = bytes.TrimSpace(data)
+	if string(data) == "[DONE]" {
+		s.done = true
+		return
+	}
+	var chunk struct {
+		Choices []struct {
+			Delta struct {
+				Content string `json:"content"`
+			} `json:"delta"`
+			FinishReason string `json:"finish_reason"`
+		} `json:"choices"`
+		Usage json.RawMessage `json:"usage"`
+		Error *struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if json.Unmarshal(data, &chunk) != nil {
+		return
+	}
+	if chunk.Error != nil {
+		s.failed = chunk.Error.Message
+	}
+	if len(chunk.Usage) > 0 && string(chunk.Usage) != "null" {
+		s.usage = chunk.Usage
+	}
+	for _, c := range chunk.Choices {
+		s.text.WriteString(c.Delta.Content)
+		s.pending.WriteString(c.Delta.Content)
+		if c.FinishReason != "" {
+			s.finish = c.FinishReason
+		}
+	}
+}
+
+func (s *chatStream) flush() {
+	if s.pending.Len() > 0 {
+		s.emit(s.pending.String())
+		s.pending.Reset()
+	}
+	s.last = time.Now()
+}
+
+func (s *chatStream) reply() (*llmReply, error) {
+	s.handle(bytes.TrimSpace(s.line))
+	s.flush()
+	if s.failed != "" {
+		return nil, errors.New("模型中途返回错误：" + s.failed)
+	}
+	if !s.done && s.finish == "" {
+		return nil, errors.New("模型的回答中途断开")
+	}
+	return &llmReply{text: s.text.String(), finish: s.finish, usage: s.usage}, nil
 }
 
 // workflowToken 签一张只能调用这个模型的短期令牌，节点结束就吊销。
@@ -177,7 +342,16 @@ type responseBuffer struct {
 	wrote    bool
 	overflow bool
 	body     bytes.Buffer
+	stream   *chatStream
 }
+
+// streaming 表示上游真的按流返回；不支持流式的上游会直接给完整 JSON。
+func (b *responseBuffer) streaming() bool {
+	return b.stream != nil && strings.HasPrefix(b.header.Get("Content-Type"), "text/event-stream")
+}
+
+// Flush 让网关能按流转发。
+func (b *responseBuffer) Flush() {}
 
 const workflowMaxResponse = 4 << 20
 
@@ -194,6 +368,9 @@ func (b *responseBuffer) Write(p []byte) (int, error) {
 	if b.body.Len()+len(p) > workflowMaxResponse {
 		b.overflow = true
 		return 0, errors.New("response too large")
+	}
+	if b.streaming() {
+		b.stream.Write(p)
 	}
 	return b.body.Write(p)
 }

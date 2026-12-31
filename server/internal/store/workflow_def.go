@@ -8,11 +8,18 @@ import (
 	"time"
 )
 
+// 工作流的两种用法。
+const (
+	WorkflowModeFlow = "workflow"
+	WorkflowModeChat = "chat"
+)
+
 // Workflow 是一个工作流定义。Draft 可以是没写完的流程，只有发布的版本保证有效。
 type Workflow struct {
 	ID               int64           `json:"id"`
 	OwnerID          int64           `json:"owner_id"`
 	OwnerName        string          `json:"owner_name"`
+	Mode             string          `json:"mode"`
 	Name             string          `json:"name"`
 	Description      string          `json:"description"`
 	Draft            json.RawMessage `json:"draft,omitempty"`
@@ -46,7 +53,7 @@ type WorkflowSecret struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-const workflowColumns = `w.id, w.owner_id, COALESCE(u.display_name,''), w.name, w.description, w.draft, w.layout, w.revision, w.published_version,
+const workflowColumns = `w.id, w.owner_id, COALESCE(u.display_name,''), w.mode, w.name, w.description, w.draft, w.layout, w.revision, w.published_version,
 	w.scope, w.shared_version, w.pending_scope, w.pending_version, w.share_note, w.created_at, w.updated_at`
 
 const workflowFrom = ` FROM workflows w LEFT JOIN users u ON u.id=w.owner_id `
@@ -55,7 +62,7 @@ func scanWorkflow(row interface{ Scan(...any) error }) (*Workflow, error) {
 	var w Workflow
 	var draft, layout, scope string
 	var pending sql.NullString
-	err := row.Scan(&w.ID, &w.OwnerID, &w.OwnerName, &w.Name, &w.Description, &draft, &layout, &w.Revision, &w.PublishedVersion,
+	err := row.Scan(&w.ID, &w.OwnerID, &w.OwnerName, &w.Mode, &w.Name, &w.Description, &draft, &layout, &w.Revision, &w.PublishedVersion,
 		&scope, &w.SharedVersion, &pending, &w.PendingVersion, &w.ShareNote, &w.CreatedAt, &w.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
@@ -77,8 +84,8 @@ func (s *Store) CreateWorkflow(ctx context.Context, w Workflow) (*Workflow, erro
 		return nil, err
 	}
 	t := now()
-	res, err := s.db.ExecContext(ctx, `INSERT INTO workflows (owner_id, name, description, draft, layout, scope, created_at, updated_at)
-		VALUES (?,?,?,?,?,?,?,?)`, w.OwnerID, w.Name, w.Description, string(w.Draft), string(w.Layout), scope, t, t)
+	res, err := s.db.ExecContext(ctx, `INSERT INTO workflows (owner_id, mode, name, description, draft, layout, scope, created_at, updated_at)
+		VALUES (?,?,?,?,?,?,?,?,?)`, w.OwnerID, w.Mode, w.Name, w.Description, string(w.Draft), string(w.Layout), scope, t, t)
 	if err != nil {
 		return nil, err
 	}
@@ -241,6 +248,10 @@ func (s *Store) DeleteWorkflow(ctx context.Context, id, ownerID int64) error {
 		for _, q := range []string{
 			`DELETE FROM workflow_secrets WHERE workflow_id=?`,
 			`DELETE FROM workflow_versions WHERE workflow_id=?`,
+			`DELETE FROM workflow_triggers WHERE workflow_id=?`,
+			`DELETE FROM workflow_api_keys WHERE workflow_id=?`,
+			`DELETE FROM workflow_messages WHERE conversation_id IN (SELECT id FROM workflow_conversations WHERE workflow_id=?)`,
+			`DELETE FROM workflow_conversations WHERE workflow_id=?`,
 			`DELETE FROM workflows WHERE id=?`,
 		} {
 			if _, err := tx.ExecContext(ctx, q, id); err != nil {

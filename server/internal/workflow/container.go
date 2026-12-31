@@ -6,7 +6,9 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"slices"
 	"strconv"
+	"strings"
 	"sync"
 
 	"github.com/hikariming/dsh-ee/server/internal/store"
@@ -42,6 +44,8 @@ type IterateConfig struct {
 	Parallel int    `json:"parallel,omitempty"`
 	// OnItemError：空表示整体失败；null 用空值占位；skip 去掉这一项。
 	OnItemError string `json:"on_item_error,omitempty"`
+	// Flatten 为真且每一项的结果都是数组时，把它们接成一个数组。
+	Flatten bool `json:"flatten,omitempty"`
 }
 
 // LoopConfig 反复跑 Body。循环体 end 输出里与 Vars 同名的字段成为下一轮的值。
@@ -139,6 +143,50 @@ type outcome struct {
 type journal struct {
 	mu    sync.Mutex
 	nodes map[string]store.WorkflowNode
+	conv  map[string]any
+}
+
+// newJournal 从数据库里的状态恢复，会话变量按当时赋值的先后重新算一遍。
+func newJournal(spec *Spec, saved []store.WorkflowNode, conv map[string]any) *journal {
+	j := &journal{nodes: make(map[string]store.WorkflowNode, len(saved)), conv: map[string]any{}}
+	for _, f := range spec.conversation() {
+		j.conv[f.Name] = f.Default
+		if v, ok := conv[f.Name]; ok {
+			j.conv[f.Name] = v
+		}
+	}
+	types := map[string]string{}
+	spec.Each(func(n *Node) { types[n.ID] = n.Type })
+	var assigned []store.WorkflowNode
+	for _, n := range saved {
+		j.nodes[n.NodeID] = n
+		id := n.NodeID[strings.LastIndexByte(n.NodeID, '.')+1:]
+		if types[id] == TypeAssign && n.Status == store.WorkflowSucceeded && n.FinishedAt != nil {
+			assigned = append(assigned, n)
+		}
+	}
+	slices.SortStableFunc(assigned, func(a, b store.WorkflowNode) int { return a.FinishedAt.Compare(*b.FinishedAt) })
+	for _, n := range assigned {
+		_ = j.assign(n.Output)
+	}
+	return j
+}
+
+func (j *journal) conversation() map[string]any {
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	return maps.Clone(j.conv)
+}
+
+func (j *journal) assign(output json.RawMessage) error {
+	v, err := decodeOutput(output)
+	if err != nil {
+		return err
+	}
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	maps.Copy(j.conv, v)
+	return nil
 }
 
 func (j *journal) get(id string) *store.WorkflowNode {
@@ -167,7 +215,7 @@ func (x *execution) container(n *Node, st *store.WorkflowNode, config json.RawMe
 		outputs := maps.Clone(scope)
 		outputs[name] = vars
 		child := &execution{
-			engine: x.engine, run: x.run, ctx: ctx, cancel: cancel, results: make(chan result), journal: x.journal,
+			engine: x.engine, run: x.run, ctx: ctx, cancel: cancel, results: make(chan result), journal: x.journal, context: x.context,
 			spec: &Spec{Version: SpecVersion, Nodes: b.Nodes, Edges: b.Edges}, inputs: json.RawMessage(`{}`),
 			prefix: fmt.Sprintf("%s%s[%d].", x.prefix, n.ID, index), outputs: outputs, retry: x.retry || st.Attempt > 1,
 		}
@@ -252,7 +300,22 @@ func (x *execution) iterate(config json.RawMessage, run runRound) (any, bool, er
 			}
 		}
 	}
+	if c.Flatten {
+		collected = flatten(collected)
+	}
 	return map[string]any{"items": collected, "count": len(collected), "failed": failed}, false, nil
+}
+
+func flatten(items []any) []any {
+	out := []any{}
+	for _, item := range items {
+		list, ok := item.([]any)
+		if !ok && item != nil {
+			return items
+		}
+		out = append(out, list...)
+	}
+	return out
 }
 
 func (x *execution) loop(n *Node, config json.RawMessage, scope map[string]any, run runRound) (any, bool, error) {

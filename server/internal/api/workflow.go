@@ -25,6 +25,10 @@ func (s *Server) workflowAvailable(w http.ResponseWriter) bool {
 func (s *Server) workflowError(w http.ResponseWriter, r *http.Request, err error) {
 	var invalid workflow.ValidationError
 	switch {
+	case errors.Is(err, errChatBusy):
+		writeErr(w, http.StatusConflict, err.Error())
+	case errors.Is(err, errWorkflowOwner):
+		writeErr(w, http.StatusForbidden, err.Error())
 	case errors.As(err, &invalid):
 		writeJSON(w, http.StatusBadRequest, map[string]any{"error": "流程无效：" + invalid.Error(), "problems": invalid})
 	case notFound(err):
@@ -54,10 +58,6 @@ func (s *Server) handleWorkflowSubmit(w http.ResponseWriter, r *http.Request) {
 func (s *Server) startWorkflow(w http.ResponseWriter, r *http.Request, run store.WorkflowRun) {
 	run.OwnerID = currentUser(r).ID
 	created, err := s.enqueueWorkflow(r.Context(), run)
-	if errors.Is(err, errWorkflowOwner) {
-		writeErr(w, http.StatusForbidden, err.Error())
-		return
-	}
 	if err != nil {
 		s.workflowError(w, r, err)
 		return
@@ -70,6 +70,19 @@ func (s *Server) startWorkflow(w http.ResponseWriter, r *http.Request, run store
 var errWorkflowOwner = errors.New("只有拥有模型权限的普通员工账号可以运行工作流")
 
 func (s *Server) enqueueWorkflow(ctx context.Context, run store.WorkflowRun) (*store.WorkflowRun, error) {
+	ready, err := s.prepareWorkflow(ctx, run)
+	if err != nil {
+		return nil, err
+	}
+	created, err := s.store.CreateWorkflowRun(ctx, *ready)
+	if err == nil {
+		s.kickWorkflows()
+	}
+	return created, err
+}
+
+// prepareWorkflow 做提交前的全部检查，返回可以直接入库的运行。
+func (s *Server) prepareWorkflow(ctx context.Context, run store.WorkflowRun) (*store.WorkflowRun, error) {
 	if len(run.IdempotencyKey) > 100 {
 		return nil, workflow.ValidationError{{Field: "idempotency_key", Message: "最长 100 字节"}}
 	}
@@ -96,7 +109,7 @@ func (s *Server) enqueueWorkflow(ctx context.Context, run store.WorkflowRun) (*s
 		return nil, err
 	}
 	run.Spec, run.Inputs = compactJSON(run.Spec), compactJSON(run.Inputs)
-	return s.store.CreateWorkflowRun(ctx, run)
+	return &run, nil
 }
 
 // runtimeProblems 指出当前部署跑不了的节点。
@@ -109,6 +122,17 @@ func (s *Server) runtimeProblems(spec *workflow.Spec) workflow.ValidationError {
 			}
 		})
 	}
+	// 导入时没有对应关系的地方先写成 todo，处理完之前不能发布。
+	spec.Each(func(n *workflow.Node) {
+		var c struct{ Model, Connection string }
+		_ = json.Unmarshal(n.Config, &c)
+		if c.Model == "todo" {
+			problems = append(problems, workflow.Problem{Node: n.ID, Field: "config.model", Message: "还没有选模型"})
+		}
+		if n.Type == workflow.TypeTool && c.Connection == "todo" {
+			problems = append(problems, workflow.Problem{Node: n.ID, Field: "config.tool", Message: "导入后还没有选对应的工具"})
+		}
+	})
 	return problems
 }
 
@@ -155,24 +179,30 @@ func (s *Server) handleWorkflowRun(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) handleWorkflowCancel(w http.ResponseWriter, r *http.Request) {
-	id, owner := runtimeID(r, "id"), currentUser(r).ID
-	if err := s.store.CancelWorkflowRun(r.Context(), id, owner); err != nil {
+	id := runtimeID(r, "id")
+	if err := s.stopWorkflow(r.Context(), id, currentUser(r).ID); err != nil {
 		s.workflowError(w, r, err)
 		return
-	}
-	// 执行它的实例可能刚好崩溃了，所以这里直接取消云任务，不只依赖执行器自己收尾。
-	nodes, err := s.store.WorkflowNodes(r.Context(), id)
-	if err != nil {
-		s.workflowError(w, r, err)
-		return
-	}
-	for _, n := range nodes {
-		if n.Status == store.WorkflowCanceled {
-			s.cancelWorkflowTask(r.Context(), owner, workflow.TaskKey(id, n.NodeID, n.Attempt))
-		}
 	}
 	s.audit(r, "workflow.run.cancel", strconv.FormatInt(id, 10), nil)
 	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) stopWorkflow(ctx context.Context, id, owner int64) error {
+	if err := s.store.CancelWorkflowRun(ctx, id, owner); err != nil {
+		return err
+	}
+	// 执行它的实例可能刚好崩溃了，所以这里直接取消云任务，不只依赖执行器自己收尾。
+	nodes, err := s.store.WorkflowNodes(ctx, id)
+	if err != nil {
+		return err
+	}
+	for _, n := range nodes {
+		if n.Status == store.WorkflowCanceled {
+			s.cancelWorkflowTask(ctx, owner, workflow.TaskKey(id, n.NodeID, n.Attempt))
+		}
+	}
+	return nil
 }
 
 func (s *Server) handleWorkflowResolve(w http.ResponseWriter, r *http.Request) {

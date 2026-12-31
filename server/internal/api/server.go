@@ -30,6 +30,7 @@ import (
 	"github.com/hikariming/dsh-ee/server/internal/secret"
 	"github.com/hikariming/dsh-ee/server/internal/store"
 	"github.com/hikariming/dsh-ee/server/internal/tracing"
+	"github.com/hikariming/dsh-ee/server/internal/workflow"
 )
 
 type Options struct {
@@ -199,6 +200,8 @@ type Server struct {
 	initAdmin initAdminState
 	// workflowsDone 在工作流引擎停稳后关闭，见 WaitWorkflows。
 	workflowsDone chan struct{}
+	// workflowEngine 在引擎启动后可用，新运行入队时提醒它。
+	workflowEngine atomic.Pointer[workflow.Engine]
 	// teamComputer 判断一轮云任务是不是团队对话的轮次、该用哪个团队（部门）的电脑（见 runtime_computer.go 的
 	// cloudTaskComputer）。为 nil 时没有团队电脑：团队共享（#320）合进来后由它接上。测试里直接赋值。
 	teamComputer func(ctx context.Context, task *store.RuntimeTask) (department string, botID int64, err error)

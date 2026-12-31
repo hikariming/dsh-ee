@@ -154,9 +154,33 @@ func newWorkflowFixture(t *testing.T) *workflowFixture {
 		if f.onLLM != nil {
 			f.onLLM(r)
 		}
+		if bytes.Contains(body, []byte(`"stream":true`)) {
+			// 流式：回答里带上收到的历史条数，用来检查记忆。
+			w.Header().Set("Content-Type", "text/event-stream")
+			for _, part := range []string{"第", "一", "段", fmt.Sprintf("（历史 %d 条）", bytes.Count(body, []byte(`"role":"assistant"`)))} {
+				fmt.Fprintf(w, "data: {\"choices\":[{\"delta\":{\"content\":%q}}]}\n\n", part)
+				_ = http.NewResponseController(w).Flush()
+				time.Sleep(150 * time.Millisecond)
+			}
+			fmt.Fprint(w, "data: {\"choices\":[{\"delta\":{},\"finish_reason\":\"stop\"}],\"usage\":{\"prompt_tokens\":3,\"completion_tokens\":2,\"total_tokens\":5}}\n\ndata: [DONE]\n\n")
+			return
+		}
 		w.Header().Set("Content-Type", "application/json")
+		if bytes.Contains(body, []byte("企业知识库研究员")) && !bytes.Contains(body, []byte(`"role":"tool"`)) {
+			writeJSON(w, http.StatusOK, map[string]any{"choices": []any{map[string]any{"finish_reason": "tool_calls", "message": map[string]any{"content": "", "tool_calls": []any{
+				map[string]any{"id": "c1", "type": "function", "function": map[string]any{"name": "kb__search", "arguments": `{"query":"报销"}`}},
+				map[string]any{"id": "c2", "type": "function", "function": map[string]any{"name": "kb__read", "arguments": `{"doc":1}`}}}}}}})
+			return
+		}
 		content := "模型回答"
 		switch {
+		case bytes.Contains(body, []byte("你是工作流助手")):
+			// 第一次编造一个不存在的工具，被退回后才给出能用的版本。
+			node := `{"id":"call","type":"tool","config":{"connection":"made-up","tool":"x"}}`
+			if bytes.Contains(body, []byte("清单里没有工具 made-up/x")) {
+				node = `{"id":"call","type":"template","config":{"template":"改好了"}}`
+			}
+			content = `{"summary":"换掉了占位节点","draft":{"version":1,"nodes":[{"id":"start","type":"start"},` + node + `,{"id":"end","type":"end","config":{"outputs":{"x":"{{call.text}}"}}}],"edges":[{"from":"start","to":"call"},{"from":"call","to":"end"}]}}`
 		case bytes.Contains(body, []byte("文本分类器")):
 			content = "```json\n{\"class_id\": \"refund\"}\n```"
 		case bytes.Contains(body, []byte("参数提取器")):

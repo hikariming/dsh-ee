@@ -30,12 +30,18 @@ func (e workflowLLM) jsonReply(ctx context.Context, t workflow.Task, model, syst
 	if err != nil {
 		return nil, nil, err
 	}
-	from, to := strings.IndexByte(r.text, '{'), strings.LastIndexByte(r.text, '}')
+	out, err := jsonIn(r.text)
+	return out, r, err
+}
+
+// jsonIn 取出模型回复里的 JSON 对象，允许前后有代码块标记之类的文字。
+func jsonIn(text string) (map[string]any, error) {
+	from, to := strings.IndexByte(text, '{'), strings.LastIndexByte(text, '}')
 	var out map[string]any
-	if from < 0 || to < from || workflow.Decode([]byte(r.text[from:to+1]), &out) != nil {
-		return nil, nil, errors.New("模型没有按要求返回 JSON")
+	if from < 0 || to < from || workflow.Decode([]byte(text[from:to+1]), &out) != nil {
+		return nil, errors.New("模型没有按要求返回 JSON")
 	}
-	return out, r, nil
+	return out, nil
 }
 
 type workflowClassify struct{ llm workflowLLM }

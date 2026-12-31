@@ -602,6 +602,7 @@ func (s *Server) routes() []route {
 		pub("GET /v1/skills/{name}", s.handleNeutralSkill),
 	}
 	rs = append(rs, s.workflowRoutes()...)
+	rs = append(rs, s.workflowPublicRoutes()...)
 	for i := range rs {
 		rs[i].agent = agentSpecs[rs[i].pattern]
 	}

@@ -24,9 +24,14 @@ const (
 	WorkflowSourceAPI   = "api"
 	WorkflowSourceDebug = "debug"
 	WorkflowSourceWeb   = "web"
+	WorkflowSourceTimer = "schedule"
+	WorkflowSourceHook  = "webhook"
+	WorkflowSourceKey   = "key"
 
 	// WorkflowActiveLimit 是每位员工未结束的运行上限。
 	WorkflowActiveLimit = 20
+	// WorkflowTriggeredLimit 是由定时、webhook 和 API 发起的未结束运行上限。
+	WorkflowTriggeredLimit = 500
 )
 
 // ErrWorkflowQueueFull 表示这位员工未结束的运行已达上限。
@@ -49,20 +54,30 @@ type WorkflowRun struct {
 	CreatedAt      time.Time       `json:"created_at"`
 	UpdatedAt      time.Time       `json:"updated_at"`
 	FinishedAt     *time.Time      `json:"finished_at,omitempty"`
+	Context        json.RawMessage `json:"-"`
+	// EndUser 是通过 API 接入时对方系统里的用户标识。
+	EndUser string          `json:"-"`
+	Conv    json.RawMessage `json:"-"`
 	// Mocks 只在创建时用：这些节点直接当作已完成，不会执行。
 	Mocks map[string]json.RawMessage `json:"-"`
 }
 
 // WorkflowNode 是运行里一个节点的当前状态。
 type WorkflowNode struct {
-	NodeID     string          `json:"node_id"`
-	Status     string          `json:"status"`
-	Attempt    int             `json:"attempt"`
-	Input      json.RawMessage `json:"input"`
-	Output     json.RawMessage `json:"output"`
-	Error      string          `json:"error"`
-	StartedAt  *time.Time      `json:"started_at,omitempty"`
-	FinishedAt *time.Time      `json:"finished_at,omitempty"`
+	NodeID  string          `json:"node_id"`
+	Status  string          `json:"status"`
+	Attempt int             `json:"attempt"`
+	Input   json.RawMessage `json:"input"`
+	Output  json.RawMessage `json:"output"`
+	Error   string          `json:"error"`
+	// Wait 是等人处理时要展示的内容，Resume 是人的回应；WaitUntil 到了还没人处理就按超时继续。
+	Wait      json.RawMessage `json:"wait,omitempty"`
+	Resume    json.RawMessage `json:"resume,omitempty"`
+	WaitUntil *time.Time      `json:"wait_until,omitempty"`
+	// Assignees 只在写入时用：谁能处理。
+	Assignees  []int64    `json:"-"`
+	StartedAt  *time.Time `json:"started_at,omitempty"`
+	FinishedAt *time.Time `json:"finished_at,omitempty"`
 }
 
 // WorkflowEvent 是一次状态变化；NodeID 为空表示整个运行。
@@ -75,19 +90,20 @@ type WorkflowEvent struct {
 	CreatedAt time.Time `json:"created_at"`
 }
 
-const workflowRunColumns = `id, owner_id, workflow_id, version, source, status, spec, inputs, outputs, error, COALESCE(idempotency_key,''), epoch, created_at, updated_at, finished_at`
+const workflowRunColumns = `id, owner_id, workflow_id, version, source, status, spec, inputs, outputs, error, COALESCE(idempotency_key,''), epoch, created_at, updated_at, finished_at, context, conv, end_user`
 
 func scanWorkflowRun(row interface{ Scan(...any) error }) (*WorkflowRun, error) {
 	var r WorkflowRun
 	var spec, inputs string
-	var outputs sql.NullString
-	err := row.Scan(&r.ID, &r.OwnerID, &r.WorkflowID, &r.Version, &r.Source, &r.Status, &spec, &inputs, &outputs, &r.Error, &r.IdempotencyKey, &r.Epoch, &r.CreatedAt, &r.UpdatedAt, &r.FinishedAt)
+	var outputs, runContext, conv sql.NullString
+	err := row.Scan(&r.ID, &r.OwnerID, &r.WorkflowID, &r.Version, &r.Source, &r.Status, &spec, &inputs, &outputs, &r.Error, &r.IdempotencyKey, &r.Epoch, &r.CreatedAt, &r.UpdatedAt, &r.FinishedAt, &runContext, &conv, &r.EndUser)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
 	if err != nil {
 		return nil, err
 	}
+	r.Context, r.Conv = rawJSON(runContext), rawJSON(conv)
 	r.Spec, r.Inputs, r.Outputs = json.RawMessage(spec), json.RawMessage(inputs), rawJSON(outputs)
 	return &r, nil
 }
@@ -108,6 +124,11 @@ func jsonParam(v json.RawMessage) any {
 
 // CreateWorkflowRun 提交一次运行。同一幂等键重复提交同样的内容返回原来那条，内容不同返回 ErrConflict。
 func (s *Store) CreateWorkflowRun(ctx context.Context, r WorkflowRun) (*WorkflowRun, error) {
+	return s.createWorkflowRun(ctx, r, nil)
+}
+
+// createWorkflowRun 的 also 在同一个事务里执行，用来把消息和运行一起建好。
+func (s *Store) createWorkflowRun(ctx context.Context, r WorkflowRun, also func(tx *sql.Tx, id int64) error) (*WorkflowRun, error) {
 	var id int64
 	if r.Source == "" {
 		r.Source = WorkflowSourceAPI
@@ -135,17 +156,22 @@ func (s *Store) CreateWorkflowRun(ctx context.Context, r WorkflowRun) (*Workflow
 				return err
 			}
 		}
+		// 人在网页上发起的和系统触发的分开计数：触发积压时，本人仍然能调试。
 		var active int
-		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM workflow_runs WHERE owner_id=? AND status IN (?,?,?)`,
-			r.OwnerID, WorkflowQueued, WorkflowRunning, WorkflowWaiting).Scan(&active); err != nil {
+		limit, same := WorkflowActiveLimit, "NOT IN"
+		if r.Source == WorkflowSourceTimer || r.Source == WorkflowSourceHook || r.Source == WorkflowSourceKey {
+			limit, same = WorkflowTriggeredLimit, "IN"
+		}
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM workflow_runs WHERE owner_id=? AND status IN (?,?,?) AND source `+same+` (?,?,?)`,
+			r.OwnerID, WorkflowQueued, WorkflowRunning, WorkflowWaiting, WorkflowSourceTimer, WorkflowSourceHook, WorkflowSourceKey).Scan(&active); err != nil {
 			return err
 		}
-		if active >= WorkflowActiveLimit {
+		if active >= limit {
 			return ErrWorkflowQueueFull
 		}
 		t := now()
-		res, err := tx.ExecContext(ctx, `INSERT INTO workflow_runs (owner_id, workflow_id, version, source, status, spec, inputs, error, idempotency_key, created_at, updated_at)
-			VALUES (?,?,?,?,?,?,?,'',NULLIF(?,''),?,?)`, r.OwnerID, r.WorkflowID, r.Version, r.Source, WorkflowQueued, string(r.Spec), string(r.Inputs), r.IdempotencyKey, t, t)
+		res, err := tx.ExecContext(ctx, `INSERT INTO workflow_runs (owner_id, workflow_id, version, source, status, spec, inputs, context, end_user, error, idempotency_key, created_at, updated_at)
+			VALUES (?,?,?,?,?,?,?,?,?,'',NULLIF(?,''),?,?)`, r.OwnerID, r.WorkflowID, r.Version, r.Source, WorkflowQueued, string(r.Spec), string(r.Inputs), jsonParam(r.Context), r.EndUser, r.IdempotencyKey, t, t)
 		if err != nil {
 			return err
 		}
@@ -155,6 +181,11 @@ func (s *Store) CreateWorkflowRun(ctx context.Context, r WorkflowRun) (*Workflow
 		for node, output := range r.Mocks {
 			if _, err := tx.ExecContext(ctx, `INSERT INTO workflow_node_runs (run_id, node_id, status, attempt, output, error, finished_at) VALUES (?,?,?,0,?,'',?)`,
 				id, node, WorkflowSucceeded, string(output), t); err != nil {
+				return err
+			}
+		}
+		if also != nil {
+			if err := also(tx, id); err != nil {
 				return err
 			}
 		}
@@ -173,7 +204,7 @@ func (s *Store) WorkflowRun(ctx context.Context, id, ownerID int64) (*WorkflowRu
 
 // WorkflowNodes 返回一次运行里已经有状态的节点。
 func (s *Store) WorkflowNodes(ctx context.Context, runID int64) ([]WorkflowNode, error) {
-	rows, err := s.db.QueryContext(ctx, `SELECT node_id, status, attempt, input, output, error, started_at, finished_at
+	rows, err := s.db.QueryContext(ctx, `SELECT node_id, status, attempt, input, output, error, started_at, finished_at, wait_spec, resume_data, wait_until
 		FROM workflow_node_runs WHERE run_id=? ORDER BY node_id`, runID)
 	if err != nil {
 		return nil, err
@@ -182,11 +213,11 @@ func (s *Store) WorkflowNodes(ctx context.Context, runID int64) ([]WorkflowNode,
 	out := []WorkflowNode{}
 	for rows.Next() {
 		var n WorkflowNode
-		var input, output sql.NullString
-		if err := rows.Scan(&n.NodeID, &n.Status, &n.Attempt, &input, &output, &n.Error, &n.StartedAt, &n.FinishedAt); err != nil {
+		var input, output, wait, resume sql.NullString
+		if err := rows.Scan(&n.NodeID, &n.Status, &n.Attempt, &input, &output, &n.Error, &n.StartedAt, &n.FinishedAt, &wait, &resume, &n.WaitUntil); err != nil {
 			return nil, err
 		}
-		n.Input, n.Output = rawJSON(input), rawJSON(output)
+		n.Input, n.Output, n.Wait, n.Resume = rawJSON(input), rawJSON(output), rawJSON(wait), rawJSON(resume)
 		out = append(out, n)
 	}
 	return out, rows.Err()
@@ -262,14 +293,24 @@ func (s *Store) SaveWorkflowNode(ctx context.Context, r *WorkflowRun, n *Workflo
 	return s.workflowFenced(ctx, r, func(tx *sql.Tx, t time.Time) error {
 		if n.Status == WorkflowRunning {
 			n.StartedAt, n.FinishedAt = &t, nil
-		} else {
+		} else if n.Status != WorkflowWaiting {
 			n.FinishedAt = &t
 		}
-		if _, err := tx.ExecContext(ctx, `INSERT INTO workflow_node_runs (run_id, node_id, status, attempt, input, output, error, started_at, finished_at)
-			VALUES (?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE status=VALUES(status), attempt=VALUES(attempt), input=VALUES(input),
-			output=VALUES(output), error=VALUES(error), started_at=VALUES(started_at), finished_at=VALUES(finished_at)`,
-			r.ID, n.NodeID, n.Status, n.Attempt, jsonParam(n.Input), jsonParam(n.Output), n.Error, n.StartedAt, n.FinishedAt); err != nil {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO workflow_node_runs (run_id, node_id, status, attempt, input, output, error, started_at, finished_at, wait_spec, resume_data, wait_until)
+			VALUES (?,?,?,?,?,?,?,?,?,?,?,?) ON DUPLICATE KEY UPDATE status=VALUES(status), attempt=VALUES(attempt), input=VALUES(input),
+			output=VALUES(output), error=VALUES(error), started_at=VALUES(started_at), finished_at=VALUES(finished_at),
+			wait_spec=VALUES(wait_spec), resume_data=VALUES(resume_data), wait_until=VALUES(wait_until)`,
+			r.ID, n.NodeID, n.Status, n.Attempt, jsonParam(n.Input), jsonParam(n.Output), n.Error, n.StartedAt, n.FinishedAt,
+			jsonParam(n.Wait), jsonParam(n.Resume), n.WaitUntil); err != nil {
 			return err
+		}
+		if n.Status == WorkflowWaiting {
+			for _, user := range n.Assignees {
+				if _, err := tx.ExecContext(ctx, `INSERT INTO workflow_assignees (run_id, node_id, user_id) VALUES (?,?,?)
+					ON DUPLICATE KEY UPDATE user_id=user_id`, r.ID, n.NodeID, user); err != nil {
+					return err
+				}
+			}
 		}
 		return appendWorkflowEvent(ctx, tx, r.ID, n.NodeID, n.Status, n.Attempt, r.Epoch)
 	})
@@ -279,15 +320,30 @@ func (s *Store) SaveWorkflowNode(ctx context.Context, r *WorkflowRun, n *Workflo
 func (s *Store) FinishWorkflowRun(ctx context.Context, r *WorkflowRun, status string, outputs json.RawMessage, message string) error {
 	return s.workflowFenced(ctx, r, func(tx *sql.Tx, t time.Time) error {
 		var finished *time.Time
-		if status != WorkflowWaiting {
+		if status == WorkflowWaiting {
+			// 推进其他分支的这段时间里，可能已经有人处理了某个节点，那就不挂起，接着排队。
+			var answered int
+			if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM workflow_node_runs WHERE run_id=? AND status=? AND resume_data IS NOT NULL`,
+				r.ID, WorkflowPending).Scan(&answered); err != nil {
+				return err
+			}
+			if answered > 0 {
+				status = WorkflowQueued
+			}
+		} else {
 			finished = &t
 			if err := cancelWorkflowNodes(ctx, tx, r.ID, r.Epoch, t); err != nil {
 				return err
 			}
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE workflow_runs SET status=?, outputs=?, error=?, lease_until=NULL, updated_at=?, finished_at=? WHERE id=?`,
-			status, jsonParam(outputs), message, t, finished, r.ID); err != nil {
+		if _, err := tx.ExecContext(ctx, `UPDATE workflow_runs SET status=?, outputs=?, error=?, conv=?, lease_until=NULL, updated_at=?, finished_at=? WHERE id=?`,
+			status, jsonParam(outputs), message, jsonParam(r.Conv), t, finished, r.ID); err != nil {
 			return err
+		}
+		if finished != nil {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM workflow_deltas WHERE run_id=?`, r.ID); err != nil {
+				return err
+			}
 		}
 		return appendWorkflowEvent(ctx, tx, r.ID, "", status, 0, r.Epoch)
 	})
@@ -403,12 +459,12 @@ func lockWorkflowRun(ctx context.Context, tx *sql.Tx, id, ownerID int64) (*Workf
 
 func cancelWorkflowNodes(ctx context.Context, tx *sql.Tx, runID, epoch int64, t time.Time) error {
 	if _, err := tx.ExecContext(ctx, `INSERT INTO workflow_events (run_id, node_id, status, attempt, epoch, created_at)
-		SELECT run_id, node_id, ?, attempt, ?, ? FROM workflow_node_runs WHERE run_id=? AND status IN (?,?,?)`,
-		WorkflowCanceled, epoch, t, runID, WorkflowPending, WorkflowRunning, WorkflowUnknown); err != nil {
+		SELECT run_id, node_id, ?, attempt, ?, ? FROM workflow_node_runs WHERE run_id=? AND status IN (?,?,?,?)`,
+		WorkflowCanceled, epoch, t, runID, WorkflowPending, WorkflowRunning, WorkflowUnknown, WorkflowWaiting); err != nil {
 		return err
 	}
-	_, err := tx.ExecContext(ctx, `UPDATE workflow_node_runs SET status=?, finished_at=? WHERE run_id=? AND status IN (?,?,?)`,
-		WorkflowCanceled, t, runID, WorkflowPending, WorkflowRunning, WorkflowUnknown)
+	_, err := tx.ExecContext(ctx, `UPDATE workflow_node_runs SET status=?, finished_at=? WHERE run_id=? AND status IN (?,?,?,?)`,
+		WorkflowCanceled, t, runID, WorkflowPending, WorkflowRunning, WorkflowUnknown, WorkflowWaiting)
 	return err
 }
 
@@ -416,4 +472,166 @@ func appendWorkflowEvent(ctx context.Context, tx *sql.Tx, runID int64, nodeID, s
 	_, err := tx.ExecContext(ctx, `INSERT INTO workflow_events (run_id, node_id, status, attempt, epoch, created_at) VALUES (?,?,?,?,?,?)`,
 		runID, nodeID, status, attempt, epoch, now())
 	return err
+}
+
+// AppendWorkflowDelta 保存一段流式输出。
+func (s *Store) AppendWorkflowDelta(ctx context.Context, runID int64, nodeID string, attempt, seq int, text string) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO workflow_deltas (run_id, node_id, attempt, seq, content) VALUES (?,?,?,?,?)
+		ON DUPLICATE KEY UPDATE content=VALUES(content)`, runID, nodeID, attempt, seq, text)
+	return err
+}
+
+// WorkflowDeltas 返回每个节点最近一次尝试已经输出的文本。
+func (s *Store) WorkflowDeltas(ctx context.Context, runID int64) (map[string]string, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT node_id, attempt, content FROM workflow_deltas WHERE run_id=? ORDER BY node_id, attempt, seq`, runID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out, attempts := map[string]string{}, map[string]int{}
+	for rows.Next() {
+		var node, text string
+		var attempt int
+		if err := rows.Scan(&node, &attempt, &text); err != nil {
+			return nil, err
+		}
+		if attempts[node] != attempt {
+			attempts[node], out[node] = attempt, ""
+		}
+		out[node] += text
+	}
+	return out, rows.Err()
+}
+
+// WorkflowTask 是一个等人处理的节点。
+type WorkflowTask struct {
+	RunID        int64           `json:"run_id"`
+	NodeID       string          `json:"node_id"`
+	WorkflowName string          `json:"workflow_name"`
+	Requester    string          `json:"requester"`
+	Prompt       json.RawMessage `json:"prompt"`
+	StartedAt    *time.Time      `json:"started_at"`
+	Until        *time.Time      `json:"until,omitempty"`
+}
+
+// WorkflowTasks 列出等这个人处理的节点，先来的在前。
+func (s *Store) WorkflowTasks(ctx context.Context, userID int64) ([]WorkflowTask, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT n.run_id, n.node_id, COALESCE(w.name,''), COALESCE(u.display_name,''), n.wait_spec, n.started_at, n.wait_until
+		FROM workflow_assignees a JOIN workflow_node_runs n ON n.run_id=a.run_id AND n.node_id=a.node_id
+		JOIN workflow_runs r ON r.id=a.run_id LEFT JOIN workflows w ON w.id=r.workflow_id LEFT JOIN users u ON u.id=r.owner_id
+		WHERE a.user_id=? AND n.status=? ORDER BY n.started_at, n.run_id LIMIT 200`, userID, WorkflowWaiting)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []WorkflowTask{}
+	for rows.Next() {
+		var t WorkflowTask
+		var prompt sql.NullString
+		if err := rows.Scan(&t.RunID, &t.NodeID, &t.WorkflowName, &t.Requester, &prompt, &t.StartedAt, &t.Until); err != nil {
+			return nil, err
+		}
+		t.Prompt = rawJSON(prompt)
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+// AnswerWorkflowNode 保存人的回应并让运行继续。check 根据表单核对并给出要保存的回应。
+// 不是处理人返回 ErrNotFound；已经处理过或运行已结束返回 ErrConflict。userID 为 0 表示超时，不核对处理人。
+func (s *Store) AnswerWorkflowNode(ctx context.Context, runID, userID int64, nodeID string, check func(prompt json.RawMessage) (json.RawMessage, error)) error {
+	return s.workflowTx(ctx, func(tx *sql.Tx) error {
+		var status string
+		var epoch int64
+		err := tx.QueryRowContext(ctx, `SELECT status, epoch FROM workflow_runs WHERE id=? FOR UPDATE`, runID).Scan(&status, &epoch)
+		if errors.Is(err, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if err != nil {
+			return err
+		}
+		if userID != 0 {
+			var allowed int
+			if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM workflow_assignees WHERE run_id=? AND node_id=? AND user_id=?`, runID, nodeID, userID).Scan(&allowed); err != nil {
+				return err
+			}
+			if allowed == 0 {
+				return ErrNotFound
+			}
+		}
+		var nodeStatus string
+		var attempt int
+		var prompt sql.NullString
+		if err := tx.QueryRowContext(ctx, `SELECT status, attempt, wait_spec FROM workflow_node_runs WHERE run_id=? AND node_id=?`, runID, nodeID).Scan(&nodeStatus, &attempt, &prompt); err != nil {
+			return err
+		}
+		if nodeStatus != WorkflowWaiting {
+			return ErrConflict
+		}
+		resume, err := check(rawJSON(prompt))
+		if err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE workflow_node_runs SET status=?, resume_data=?, wait_until=NULL WHERE run_id=? AND node_id=?`,
+			WorkflowPending, string(resume), runID, nodeID); err != nil {
+			return err
+		}
+		if err := appendWorkflowEvent(ctx, tx, runID, nodeID, WorkflowPending, attempt, epoch); err != nil {
+			return err
+		}
+		// 运行还在推进别的分支时不改它的状态，执行者停下来时会发现这个节点已经有回应（见 FinishWorkflowRun）。
+		if status != WorkflowWaiting {
+			return nil
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE workflow_runs SET status=?, updated_at=? WHERE id=?`, WorkflowQueued, now(), runID); err != nil {
+			return err
+		}
+		return appendWorkflowEvent(ctx, tx, runID, "", WorkflowQueued, 0, epoch)
+	})
+}
+
+// ExpiredWorkflowNodes 返回等到超时还没人处理的节点。
+func (s *Store) ExpiredWorkflowNodes(ctx context.Context) ([]WorkflowTask, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT run_id, node_id FROM workflow_node_runs WHERE status=? AND wait_until<=? LIMIT 100`, WorkflowWaiting, now())
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []WorkflowTask
+	for rows.Next() {
+		var t WorkflowTask
+		if err := rows.Scan(&t.RunID, &t.NodeID); err != nil {
+			return nil, err
+		}
+		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+// WorkflowNodeStates 只读节点状态，不带输入输出，给实时查看轮询用。
+func (s *Store) WorkflowNodeStates(ctx context.Context, runID int64) ([]WorkflowNode, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT node_id, status, attempt, error, started_at, finished_at FROM workflow_node_runs WHERE run_id=? ORDER BY started_at, node_id`, runID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := []WorkflowNode{}
+	for rows.Next() {
+		var n WorkflowNode
+		if err := rows.Scan(&n.NodeID, &n.Status, &n.Attempt, &n.Error, &n.StartedAt, &n.FinishedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, n)
+	}
+	return out, rows.Err()
+}
+
+// WorkflowRunStatus 只读运行状态。
+func (s *Store) WorkflowRunStatus(ctx context.Context, id int64) (string, error) {
+	var status string
+	err := s.db.QueryRowContext(ctx, `SELECT status FROM workflow_runs WHERE id=?`, id).Scan(&status)
+	if errors.Is(err, sql.ErrNoRows) {
+		err = ErrNotFound
+	}
+	return status, err
 }

@@ -41,6 +41,11 @@ func (s *Server) workflowRoutes() []route {
 		usr("POST /api/workflow/runs", s.handleWorkflowSubmit),
 		usr("GET /api/workflow/runs", s.handleWorkflowRuns),
 		usr("GET /api/workflow/runs/{id}", s.handleWorkflowRun),
+		usr("GET /api/workflow/runs/{id}/events", s.handleWorkflowEvents),
+		usr("POST /api/workflow/runs/{id}/nodes/{node}/respond", s.handleWorkflowRespond),
+		usr("GET /api/workflow/tasks", s.handleWorkflowTasks),
+		usr("POST /api/workflow/files", s.handleWorkflowUpload),
+		usr("GET /api/workflow/files/{id}", s.handleWorkflowDownload),
 		usr("POST /api/workflow/runs/{id}/cancel", s.handleWorkflowCancel),
 		usr("POST /api/workflow/runs/{id}/nodes/{node}/resolve", s.handleWorkflowResolve),
 
@@ -57,6 +62,21 @@ func (s *Server) workflowRoutes() []route {
 		usr("GET /api/workflows/{id}/secrets", s.handleWorkflowSecrets),
 		usr("PUT /api/workflows/{id}/secrets/{name}", s.handleWorkflowSecretSave),
 		usr("DELETE /api/workflows/{id}/secrets/{name}", s.handleWorkflowSecretDelete),
+		usr("GET /api/workflow/catalog", s.handleWorkflowCatalog),
+		usr("POST /api/workflow/import", s.handleWorkflowImport),
+		usr("POST /api/workflows/{id}/assist", s.handleWorkflowAssist),
+		usr("GET /api/workflows/{id}/triggers", s.handleWorkflowTriggers),
+		usr("POST /api/workflows/{id}/triggers", s.handleWorkflowTriggerSave),
+		usr("PUT /api/workflows/{id}/triggers/{trigger}", s.handleWorkflowTriggerSave),
+		usr("DELETE /api/workflows/{id}/triggers/{trigger}", s.handleWorkflowTriggerDelete),
+		usr("GET /api/workflows/{id}/keys", s.handleWorkflowKeys),
+		usr("POST /api/workflows/{id}/keys", s.handleWorkflowKeyCreate),
+		usr("DELETE /api/workflows/{id}/keys/{key}", s.handleWorkflowKeyDelete),
+		usr("POST /api/workflows/{id}/chat", s.handleWorkflowChat),
+		usr("GET /api/workflows/{id}/conversations", s.handleWorkflowConversations),
+		usr("GET /api/workflows/{id}/conversations/{conversation}", s.handleWorkflowMessages),
+		usr("DELETE /api/workflows/{id}/conversations/{conversation}", s.handleWorkflowConversationDelete),
+		usr("POST /api/workflows/{id}/conversations/{conversation}/messages/{message}/feedback", s.handleWorkflowFeedback),
 		usr("POST /api/workflows/{id}/share", s.handleWorkflowShare),
 		usr("DELETE /api/workflows/{id}/share", s.handleWorkflowUnshare),
 		adm("GET /api/admin/workflow-shares", s.handleWorkflowShares),
@@ -99,9 +119,11 @@ type workflowView struct {
 	*store.Workflow
 	CanEdit bool `json:"can_edit"`
 	// RunVersion 是点「运行」时用的版本。
-	RunVersion int                `json:"run_version"`
-	Fields     []workflow.Field   `json:"fields,omitempty"`
-	Problems   []workflow.Problem `json:"problems,omitempty"`
+	RunVersion  int                `json:"run_version"`
+	Fields      []workflow.Field   `json:"fields,omitempty"`
+	Opening     string             `json:"opening,omitempty"`
+	Suggestions []string           `json:"suggestions,omitempty"`
+	Problems    []workflow.Problem `json:"problems,omitempty"`
 }
 
 // viewWorkflow 去掉使用者不该看到的内容：流程本身、共享范围和申请状态只给所有者。
@@ -134,6 +156,8 @@ func (s *Server) handleWorkflowList(w http.ResponseWriter, r *http.Request) {
 }
 
 type workflowInput struct {
+	// Mode 只在新建时有效。
+	Mode        string          `json:"mode"`
 	Name        string          `json:"name"`
 	Description string          `json:"description"`
 	Draft       json.RawMessage `json:"draft"`
@@ -150,6 +174,9 @@ func (in *workflowInput) clean() string {
 	if len([]rune(in.Description)) > 1024 {
 		return "说明最长 1024 个字"
 	}
+	if in.Mode != "" && in.Mode != store.WorkflowModeFlow && in.Mode != store.WorkflowModeChat {
+		return "mode 只能是 workflow 或 chat"
+	}
 	for _, f := range []*json.RawMessage{&in.Draft, &in.Layout} {
 		var object map[string]json.RawMessage
 		if len(*f) > workflow.MaxSpecBytes || json.Unmarshal(*f, &object) != nil || object == nil {
@@ -165,6 +192,9 @@ func (s *Server) handleWorkflowCreate(w http.ResponseWriter, r *http.Request) {
 	if !readJSONLimit(w, r, &in, 1<<20) {
 		return
 	}
+	if in.Mode == "" {
+		in.Mode = store.WorkflowModeFlow
+	}
 	if in.Draft == nil {
 		in.Draft = json.RawMessage(emptyWorkflow)
 	}
@@ -175,7 +205,7 @@ func (s *Server) handleWorkflowCreate(w http.ResponseWriter, r *http.Request) {
 		writeErr(w, http.StatusBadRequest, msg)
 		return
 	}
-	wf, err := s.store.CreateWorkflow(r.Context(), store.Workflow{OwnerID: currentUser(r).ID, Name: in.Name, Description: in.Description, Draft: in.Draft, Layout: in.Layout})
+	wf, err := s.store.CreateWorkflow(r.Context(), store.Workflow{OwnerID: currentUser(r).ID, Mode: in.Mode, Name: in.Name, Description: in.Description, Draft: in.Draft, Layout: in.Layout})
 	if err != nil {
 		s.workflowError(w, r, err)
 		return
@@ -188,7 +218,12 @@ func (s *Server) handleWorkflowCreate(w http.ResponseWriter, r *http.Request) {
 func (s *Server) fullWorkflow(v viewer, wf *store.Workflow) workflowView {
 	view := viewWorkflow(v, wf, true)
 	var problems workflow.ValidationError
-	if spec, err := workflow.Parse(wf.Draft); errors.As(err, &problems) {
+	spec, err := workflow.Parse(wf.Draft)
+	if spec != nil {
+		start := spec.Start()
+		view.Fields, view.Opening, view.Suggestions = start.Fields, start.Opening, start.Suggestions
+	}
+	if errors.As(err, &problems) {
 		view.Problems = problems
 	} else if err == nil {
 		view.Problems = s.runtimeProblems(spec)
@@ -222,7 +257,8 @@ func (s *Server) handleWorkflowGet(w http.ResponseWriter, r *http.Request) {
 		s.workflowError(w, r, err)
 		return
 	}
-	view.Fields = spec.Fields()
+	start := spec.Start()
+	view.Fields, view.Opening, view.Suggestions = start.Fields, start.Opening, start.Suggestions
 	writeJSON(w, http.StatusOK, view)
 }
 
@@ -294,6 +330,11 @@ func (s *Server) handleWorkflowPublish(w http.ResponseWriter, r *http.Request) {
 	spec, err := workflow.Parse(wf.Draft)
 	if err == nil {
 		err = s.checkWorkflowSecrets(r.Context(), wf.ID, spec)
+	}
+	if err == nil {
+		if problems := s.runtimeProblems(spec); problems != nil {
+			err = problems
+		}
 	}
 	version := 0
 	if err == nil {

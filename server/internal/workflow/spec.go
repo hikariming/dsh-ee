@@ -71,6 +71,14 @@ type LLMConfig struct {
 	System    string `json:"system,omitempty"`
 	Prompt    string `json:"prompt"`
 	MaxTokens int    `json:"max_tokens,omitempty"`
+	// Memory 是带上最近几轮对话，只在对话流程里有意义。
+	Memory      int      `json:"memory,omitempty"`
+	Temperature *float64 `json:"temperature,omitempty"`
+	TopP        *float64 `json:"top_p,omitempty"`
+	// Schema 不为空时要求模型按这个 JSON Schema 回答，结果放在输出的 json 里。
+	Schema json.RawMessage `json:"schema,omitempty"`
+	// Images 引用图片文件，或文件数组。
+	Images any `json:"images,omitempty"`
 }
 
 // 代码节点的语言。
@@ -94,6 +102,11 @@ type AgentConfig struct {
 // StartConfig 声明运行时要填的输入；不声明时接受任意字段。
 type StartConfig struct {
 	Fields []Field `json:"fields,omitempty"`
+	// Conversation 声明会话变量，同一段对话里跨轮保留，用 assign 节点修改。
+	Conversation []Field `json:"conversation,omitempty"`
+	// Opening 和 Suggestions 是对话开始前给人看的内容。
+	Opening     string   `json:"opening,omitempty"`
+	Suggestions []string `json:"suggestions,omitempty"`
 }
 
 type EndConfig struct {
@@ -148,7 +161,7 @@ func Parse(raw []byte) (*Spec, error) {
 	if err := decodeStrict(raw, &s); err != nil {
 		return nil, ValidationError{{Field: "spec", Message: err.Error()}}
 	}
-	v := &validator{spec: &s, nodes: map[string]bool{}, inputs: s.Fields()}
+	v := &validator{spec: &s, nodes: map[string]bool{}, inputs: s.Fields(), conv: s.conversation()}
 	v.run()
 	if len(v.problems) > 0 {
 		return nil, v.problems
@@ -178,6 +191,7 @@ type validator struct {
 	nodes    map[string]bool
 	total    int
 	inputs   []Field
+	conv     []Field
 	problems ValidationError
 }
 
@@ -258,7 +272,8 @@ func (v *validator) node(n *Node, depth int) {
 	case TypeStart:
 		var c StartConfig
 		if config(&c) {
-			v.fields(n.ID, c.Fields, depth)
+			v.fields(n.ID, "config.fields", c.Fields, depth)
+			v.fields(n.ID, "config.conversation", c.Conversation, depth)
 		}
 	case TypeEnd:
 		config(&EndConfig{})
@@ -272,6 +287,13 @@ func (v *validator) node(n *Node, depth int) {
 			}
 			if c.MaxTokens < 0 {
 				v.add(n.ID, "config.max_tokens", "不能为负数")
+			}
+			if c.Memory < 0 || c.Memory > MaxMemory {
+				v.add(n.ID, "config.memory", "要在 0–%d 之间", MaxMemory)
+			}
+			var schema map[string]any
+			if c.Schema != nil && (json.Unmarshal(c.Schema, &schema) != nil || schema == nil) {
+				v.add(n.ID, "config.schema", "必须是 JSON Schema 对象")
 			}
 		}
 	case TypeCode:
@@ -334,7 +356,7 @@ func (v *validator) onError(n *Node) {
 	default:
 		v.add(n.ID, "on_error", "只能是 default、branch 或不填")
 	}
-	if n.OnError != "" && slices.Contains([]string{TypeStart, TypeEnd, TypeIf, TypeSwitch}, n.Type) {
+	if n.OnError != "" && slices.Contains([]string{TypeStart, TypeEnd, TypeIf, TypeSwitch, TypeHuman, TypeAnswer, TypeAssign}, n.Type) {
 		v.add(n.ID, "on_error", "%s 节点不支持", n.Type)
 	}
 }
@@ -434,6 +456,14 @@ func (v *validator) refs(node string, refs []string, visible map[string]bool) {
 		switch {
 		case !hasField:
 			v.add(node, "config", "引用 {{%s}} 要写成 {{节点.字段}}", ref)
+		case id == refSys:
+			if !slices.Contains(sysKeys, strings.Split(ref, ".")[1]) {
+				v.add(node, "config", "引用 {{%s}}：没有这个系统变量，可用 %s", ref, strings.Join(sysKeys, " / "))
+			}
+		case id == refConv:
+			if name := strings.Split(ref, ".")[1]; !slices.ContainsFunc(v.conv, func(f Field) bool { return f.Name == name }) {
+				v.add(node, "config", "引用 {{%s}}：开始节点没有声明这个会话变量", ref)
+			}
 		case !visible[id]:
 			v.add(node, "config", "引用 {{%s}} 指向的不是上游节点", ref)
 		case len(v.inputs) > 0 && id == v.start() && !v.declared(ref):
