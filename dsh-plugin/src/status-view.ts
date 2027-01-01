@@ -114,6 +114,11 @@ export function enterprisePanel(createElement: (...args: any[]) => any, org: str
         createElement("dd", { key: `${label}-value`, style: { margin: 0 } }, value),
       ]),
     ));
+    const unmanaged = data.unmanaged_plugins ?? [];
+    if (unmanaged.length) children.push(section(createElement, t("statusView.unmanagedTitle"),
+      createElement("div", { role: "note", "data-dsh-ee-ui": "unmanaged-plugins", style: { lineHeight: 1.6 } },
+        createElement("div", { style: { color: "#d97706", overflowWrap: "anywhere" } }, unmanaged.slice(0, 10).join(t("common.listSeparator")) + (unmanaged.length > 10 ? t("statusView.unmanagedMore", { count: unmanaged.length }) : "")),
+        createElement("div", { style: { marginTop: 4, opacity: 0.75 } }, t("statusView.unmanagedHint")))));
     const du = data.desktop_update;
     const avail = du?.available;
     if (du?.updateAvailable && avail) {
@@ -187,7 +192,9 @@ export function enterpriseHeader(createElement: (...args: any[]) => any, data: E
   const me = data?.me;
   const quota = effectiveQuota(data?.usage);
   const baseLabel = !me ? failed ? t("statusView.headerDisconnected") : t("statusView.headerChecking") : me.admin_live ? t("statusView.headerAdmin", { remaining: adminRemaining(me) }) : quota ? t("statusView.headerQuota", { percent: quota.remainingPercent }) : t("statusView.headerUser", { username: me.username });
-  const label = me && data?.desktop_update?.updateAvailable ? baseLabel + t("statusView.headerUpdateSuffix") : baseLabel;
+  const unmanaged = me ? data?.unmanaged_plugins?.length ?? 0 : 0;
+  const label = baseLabel + (me && data?.desktop_update?.updateAvailable ? t("statusView.headerUpdateSuffix") : "")
+    + (unmanaged ? t("statusView.headerUnmanagedSuffix", { count: unmanaged }) : "");
   return createElement("button", {
     type: "button",
     onClick,

@@ -83,3 +83,14 @@ test("连不上时面板写出地址与原因，未登录时只提示登录", ()
   const auth = enterprisePanel(createElement, "示例企业", { failed: true, failure: { reason: "auth", base: "http://x", detail: "HTTP 401" } }, actions);
   assert.match(JSON.stringify(auth), /还没有登录企业账号/);
 });
+
+test("有私装插件时头部和面板都提醒；没有时不显示", () => {
+  const risky = { ...data, unmanaged_plugins: ["community-x"] };
+  assert.match(enterpriseHeader(createElement, risky, false, () => {}).children[0], /1 个插件未审核/);
+  const text = JSON.stringify(enterprisePanel(createElement, "示例企业", { data: risky, failed: false }, actions));
+  assert.match(text, /未经企业审核的插件/);
+  assert.match(text, /community-x/);
+  assert.doesNotMatch(JSON.stringify(enterprisePanel(createElement, "示例企业", { data, failed: false }, actions)), /未经企业审核/);
+  const many = { ...data, unmanaged_plugins: Array.from({ length: 12 }, (_, i) => `p${i}`) };
+  assert.match(JSON.stringify(enterprisePanel(createElement, "示例企业", { data: many, failed: false }, actions)), /p9 等 12 个/);
+});

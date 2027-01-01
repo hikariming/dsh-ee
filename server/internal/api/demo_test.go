@@ -243,9 +243,10 @@ func TestDemoImport(t *testing.T) {
 			t.Fatalf("报销单里应有异常单据「%s」：%s", want, text)
 		}
 	}
+	// 比较上个月和最早的一个月：本月在月初还没有几笔
 	text, _ = call("monthly", nil)
 	var monthly struct{ Items []struct{ Amount float64 } }
-	if json.Unmarshal([]byte(text), &monthly) != nil || len(monthly.Items) != 6 || monthly.Items[5].Amount <= monthly.Items[0].Amount {
+	if json.Unmarshal([]byte(text), &monthly) != nil || len(monthly.Items) != 6 || monthly.Items[4].Amount <= monthly.Items[0].Amount {
 		t.Fatalf("近 6 个月应有上涨的趋势：%s", text)
 	}
 	text, isErr = call("create_claim", map[string]any{"body": map[string]any{"applicant": "张晓", "city": "杭州", "days": 2, "amount": 1260, "reason": "客户培训"}})

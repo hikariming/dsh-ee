@@ -111,7 +111,7 @@ func (s *Server) handleLocalConfirm(w http.ResponseWriter, r *http.Request) {
 	}
 	if _, err := s.store.FindWriteConfirmation(ctx, u.ID, 0, tool, hash, store.ConfirmRejected); err == nil {
 		writeJSON(w, http.StatusOK, map[string]any{"approved": false, "rejected": true,
-			"message": "你刚才在网页上拒绝了这个操作，所以没有执行。如果还是要做，请先告诉我，我会重新发起确认；不要自动重试。"})
+			"message": "你刚才在网页上拒绝了这个操作，所以没有执行。如果还是要做，10 分钟后再让我发起同样的操作，或者改了参数再来；不要自动重试。"})
 		return
 	}
 	if pending, err := s.store.FindWriteConfirmation(ctx, u.ID, 0, tool, hash, store.ConfirmPending); err == nil {

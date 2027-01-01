@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/hikariming/dsh-ee/server/internal/rbac"
@@ -65,17 +66,41 @@ func TestDshPluginInventoryReportAndAdminStats(t *testing.T) {
 		{"name": "@company/tool", "version": "1.0.0", "enabled": true, "source_kind": "registry"},
 		{"name": "community-x", "version": "2.0.0", "enabled": true, "source_kind": "path"},
 		{"name": "@deepseek-ai/shipped", "version": "0.9.0", "enabled": false, "official": true, "source_kind": "registry"},
+		{"name": "@deepseek-ai/dsh-base", "version": "0.4.0", "enabled": true, "source_kind": "registry"},
+		{"name": "@deepseek-ai/fake", "version": "1.0.0", "enabled": true, "source_kind": "path"},
 		{"name": "../bad", "version": "1.0.0"},
 		{"name": "community-x", "version": "9.9.9"},
 	})
 	expect(t, "员工 A 上报", code, 200, body)
-	if got := decode[map[string]any](t, body)["accepted"]; got != float64(3) {
-		t.Fatalf("应收下 3 个插件（丢掉非法名与重复名），得到 %v", got)
+	if got := decode[map[string]any](t, body)["accepted"]; got != float64(5) {
+		t.Fatalf("应收下 5 个插件（丢掉非法名与重复名），得到 %v", got)
+	}
+	// 只把私装的告诉员工：企业源里上架的、DSH 官方自带的（包括没带官方标记的基础包）不算；本机目录里冒名的算
+	if got := decode[struct{ Unmanaged []string }](t, body).Unmanaged; strings.Join(got, ",") != "community-x,@deepseek-ai/fake" {
+		t.Fatalf("私装名单不对：%s", body)
 	}
 	code, body = report("ee_at_inv_b", []map[string]any{
 		{"name": "@company/tool", "version": "1.2.0", "enabled": true, "source_kind": "weird"},
 	})
 	expect(t, "员工 B 上报", code, 200, body)
+
+	// 同名的包一台是官方自带、一台来自本机目录：管理端仍要算私装
+	code, body = report("ee_at_inv_b", []map[string]any{
+		{"name": "@company/tool", "version": "1.2.0", "enabled": true, "source_kind": "weird"},
+		{"name": "@deepseek-ai/dsh-base", "version": "0.4.0", "enabled": true, "source_kind": "path"},
+	})
+	expect(t, "员工 B 装了冒名的包", code, 200, body)
+	code, body = f.admin.do("GET", "/api/admin/plugin-installs", nil, nil)
+	expect(t, "装机统计", code, 200, body)
+	for _, p := range decode[inventoryView](t, body).Plugins {
+		if p.Name == "@deepseek-ai/dsh-base" && p.Official {
+			t.Fatalf("有一台是本机目录装的，不能算官方：%s", body)
+		}
+	}
+	code, body = report("ee_at_inv_b", []map[string]any{
+		{"name": "@company/tool", "version": "1.2.0", "enabled": true, "source_kind": "weird"},
+	})
+	expect(t, "员工 B 卸掉", code, 200, body)
 
 	// 再报一次整体替换：A 卸掉了官方插件。
 	code, body = report("ee_at_inv_a", []map[string]any{

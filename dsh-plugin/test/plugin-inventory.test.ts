@@ -32,7 +32,7 @@ test("清单只含装了或启用了的插件，去重、排序，不含来源�
   assert.ok(!JSON.stringify(list).includes("/secret/path"));
 });
 
-function harness(statuses: number[] = []) {
+function harness(statuses: number[] = [], reply: () => unknown = () => ({ ok: true })) {
   let clock = 0;
   let bundles: any[] = [{ name: "a", version: "1.0.0", installed: true, enabled: true }];
   const posts: any[] = [];
@@ -42,7 +42,7 @@ function harness(statuses: number[] = []) {
       assert.equal(path, "/api/dsh/plugin-inventory");
       assert.equal(init.method, "POST");
       posts.push(JSON.parse(init.body));
-      return { ok: (statuses[0] ?? 200) < 300, status: statuses.shift() ?? 200 } as Response;
+      return { ok: (statuses[0] ?? 200) < 300, status: statuses.shift() ?? 200, json: async () => reply() } as unknown as Response;
     },
   } as any;
   const reporter = createInventoryReporter(ctx, http, { refreshMs: 1000, checkMs: 100, unsupportedBackoffMs: 5000, now: () => clock });
@@ -91,4 +91,41 @@ test("上报失败下次重试；服务端没有这个接口就暂停一段时�
 test("没有插件管理接口时什么都不做", async () => {
   const reporter = createInventoryReporter({ get: () => undefined } as any, { fetch: async () => assert.fail("不应请求") } as any);
   assert.equal(await reporter.tick(true), "skipped");
+});
+
+test("记下服务端认出的私装插件；有私装时更快重报，上架后提醒自动消失", async () => {
+  let unmanaged: unknown = ["a", 1];
+  const h = harness([], () => ({ ok: true, unmanaged }));
+  const reporter = h.reporter;
+  assert.deepEqual(reporter.unmanaged(), []);
+  await reporter.tick();
+  assert.deepEqual(reporter.unmanaged(), ["a"]);
+  unmanaged = undefined; // 服务端这次没查出来
+  h.advance(1000);
+  await reporter.tick();
+  assert.deepEqual(reporter.unmanaged(), ["a"], "没有结果时保留上次的");
+  unmanaged = [];
+  h.advance(1000);
+  await reporter.tick();
+  assert.deepEqual(reporter.unmanaged(), []);
+  unmanaged = ["a"];
+  reporter.reset();
+  assert.equal(await reporter.tick(true), "sent", "换了服务端后清单没变也要重报");
+  assert.deepEqual(reporter.unmanaged(), ["a"]);
+  reporter.reset();
+  assert.deepEqual(reporter.unmanaged(), []);
+
+  let clock = 0;
+  let posts = 0;
+  const fast = createInventoryReporter(
+    { get: () => ({ listBundles: async () => [{ name: "a", installed: true }] }) } as any,
+    { fetch: async () => ({ ok: true, status: 200, json: async () => ({ unmanaged: posts++ ? [] : ["a"] }) }) } as any,
+    { refreshMs: 1000, unmanagedRefreshMs: 200, checkMs: 0, now: () => clock },
+  );
+  await fast.tick();
+  clock = 200;
+  assert.equal(await fast.tick(), "sent", "有私装插件时按短间隔重报");
+  assert.deepEqual(fast.unmanaged(), []);
+  clock = 400;
+  assert.equal(await fast.tick(), "skipped", "没有私装插件后恢复长间隔");
 });

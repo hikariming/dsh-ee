@@ -61,7 +61,36 @@ func (s *Server) handleDshPluginInventory(w http.ResponseWriter, r *http.Request
 		s.internalErr(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "accepted": len(items)})
+	resp := map[string]any{"ok": true, "accepted": len(items)}
+	// 私装名单只用来提醒员工（#378），查不到不影响上报
+	if unmanaged, err := s.unmanagedPlugins(r.Context(), items); err != nil {
+		s.log.Warn("查私装插件失败", "err", err)
+	} else {
+		resp["unmanaged"] = unmanaged
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+// unmanagedPlugins 挑出既不在企业插件源上架、也不是 DSH 官方自带的插件，口径和管理端的「私装」相同。
+func (s *Server) unmanagedPlugins(ctx context.Context, items []store.DshPluginEntry) ([]string, error) {
+	out := []string{}
+	if !slices.ContainsFunc(items, func(p store.DshPluginEntry) bool { return !p.Official }) {
+		return out, nil
+	}
+	published, err := s.store.PublishedPluginVersions(ctx)
+	if err != nil {
+		return nil, err
+	}
+	managed := map[string]bool{}
+	for _, v := range published {
+		managed[v.Name] = true
+	}
+	for _, p := range items {
+		if !p.Official && !managed[p.Name] {
+			out = append(out, p.Name)
+		}
+	}
+	return out, nil
 }
 
 // normalizeInventory 丢掉非法包名、按名字去重，截短版本号，未知来源类别记为 other。
@@ -77,6 +106,10 @@ func normalizeInventory(in []store.DshPluginEntry) []store.DshPluginEntry {
 		p.Version = strings.TrimSpace(p.Version)
 		if len(p.Version) > 64 {
 			p.Version = p.Version[:64]
+		}
+		// DSH 自己的基础包（@deepseek-ai/dsh-base 等）不带官方标记。只认从 npm 源来的：本机目录里的包可以随便起这个名字
+		if strings.HasPrefix(p.Name, "@deepseek-ai/") && p.SourceKind == "registry" {
+			p.Official = true
 		}
 		if p.Official {
 			p.SourceKind = "official"
@@ -164,7 +197,7 @@ func (s *Server) handleAdminPluginInstalls(w http.ResponseWriter, r *http.Reques
 		if sum == nil {
 			_, managed := latest[row.Name]
 			sum = &pluginInstallSummary{Name: row.Name, Managed: managed, LatestVersion: latest[row.Name],
-				Delivery: policies[row.Name].Delivery, SourceKinds: map[string]int{}}
+				Official: true, Delivery: policies[row.Name].Delivery, SourceKinds: map[string]int{}}
 			byName[row.Name] = sum
 			usersOf[row.Name] = map[int64]bool{}
 			versionsOf[row.Name] = map[string]int{}
@@ -177,8 +210,9 @@ func (s *Server) handleAdminPluginInstalls(w http.ResponseWriter, r *http.Reques
 		if row.Enabled {
 			sum.EnabledDevices++
 		}
-		if row.Official {
-			sum.Official = true
+		// 每台设备都是官方自带才算官方：有一台从本机目录装了同名的包，也要让管理员看到
+		if !row.Official {
+			sum.Official = false
 		}
 		if outdated {
 			sum.OutdatedDevices++
