@@ -870,11 +870,17 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 		tools := []map[string]any{}
 		// 云任务：审批模式不是只读时才下发写工具，执行前再按模式审批（runtime_approval.go）
 		runtimeWrites := pr.Runtime && s.runtimeWritesListed(r.Context(), pr)
+		// 写工具要不要由接入插件弹审批卡：只有默认方式下的 DSH 令牌要；关掉确认或一律走网页确认时不弹
+		ask := !pr.Runtime && v.isDSHToken() && s.writeConfirmMode(r.Context()) == confirmNonDSH
 		for _, cn := range c.conns {
 			for _, t := range cn.tools {
 				name := mcpToolName(cn.asset.Slug, t.Name)
 				if pr.Runtime && (runtimeBotToolName(name) || !t.ReadOnly && !runtimeWrites) {
 					continue
+				}
+				meta := map[string]any{"asset": cn.asset.ID, "system": cn.spec.Title}
+				if !t.ReadOnly {
+					meta["ask"] = ask
 				}
 				tools = append(tools, map[string]any{
 					"name":        name,
@@ -882,7 +888,7 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 					"inputSchema": t.InputSchema,
 					"annotations": map[string]any{"readOnlyHint": t.ReadOnly},
 					// 接入插件在写操作那一轮末尾放「已留痕」提示，链接到这个连接的网页详情
-					"_meta": map[string]any{"dshee": map[string]any{"asset": cn.asset.ID, "system": cn.spec.Title}},
+					"_meta": map[string]any{"dshee": meta},
 				})
 			}
 		}
@@ -931,6 +937,10 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 		var p struct {
 			Name      string          `json:"name"`
 			Arguments json.RawMessage `json:"arguments"`
+			Meta      struct {
+				// Approved：接入插件已经弹过审批卡、员工点了同意（write_confirm.go）
+				Approved bool `json:"dsh-ee/approved"`
+			} `json:"_meta"`
 		}
 		if err := json.Unmarshal(msg.Params, &p); err != nil {
 			writeRPC(w, msg.ID, nil, &mcp.Error{Code: -32602, Message: "参数格式不对"})
@@ -997,8 +1007,8 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 						return
 					}
 					ctx := r.Context()
-					// 写操作：调用方不是 DSH 时先由员工在网页上确认（write_confirm.go）
-					if ask := s.confirmWrite(r, v, cn.asset, t, p.Arguments); ask != nil {
+					// 写操作：没在 DSH 里点过审批卡的，先由员工在网页上确认（write_confirm.go）
+					if ask := s.confirmWrite(r, v, cn.asset, t, p.Arguments, p.Meta.Approved); ask != nil {
 						writeRPC(w, msg.ID, ask, nil)
 						return
 					}

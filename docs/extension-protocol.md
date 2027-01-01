@@ -128,7 +128,7 @@
 | `POST /api/local/confirm` | `{"extension", "version", "tool", "args", "harness"}` | `{"approved": true}`；或 `{"approved": false, "id", "url", "message"}`，把 `message` 原样交给模型；员工拒绝过的带 `"rejected": true` |
 | `POST /api/local/audit` | `{"extension", "version", "tool", "ok", "duration_ms", "code", "harness"}` | 204 |
 
-- **没标 `readOnly` 的工具执行前必须先问 `confirm`**，`approved` 不是 `true` 就不执行。员工在 `/confirm/<id>` 页面上同意后，同样的参数再调一次才放行，一次同意只能用一次。管理员把写操作确认设成 `non_dsh` 时，`harness` 是 `dsh` 的不用再确认（DSH 自己有审批卡）。
+- **没标 `readOnly` 的工具执行前必须先问 `confirm`**，`approved` 不是 `true` 就不执行。员工在 `/confirm/<id>` 页面上同意后，同样的参数再调一次才放行，一次同意只能用一次。写操作确认为 `non_dsh`（默认）或 `always` 时都要确认，在 DSH 里也一样；只有 `off` 直接放行。`harness` 只作参考，不影响结果。
 - **每次调用后报 `audit`**：只有摘要，不带参数和返回内容。
 - 这是弱保证（[plugins.md](./plugins.md) §13 待定 2）：本机进程可以不问、不报。SDK 让正常写出来的扩展默认就问、就报。
 - 员工的登录态（cookie）只存在他自己的电脑上，不经过 dsh-ee。SDK 的 `webSignIn` 负责弹出登录窗口、取 cookie。

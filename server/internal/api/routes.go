@@ -440,7 +440,8 @@ func (s *Server) routes() []route {
 		prm("GET /api/kb-docs/{id}/original", s.handleKDocOriginal, rbac.PortalView),
 
 		// DSH 接入：接入插件的发布，以及员工本机 DSH 调用的目录与 MCP 网关（令牌认证）
-		prm("GET /api/connect", s.handleConnectInfo, rbac.PortalView),
+		// 网页的接入指南用会话；接入插件「更新到最新版」只有设备令牌，拿到的是精简结果
+		prmt("GET /api/connect", s.handleConnectInfo, rbac.PortalView),
 		prm("GET /api/admin/connect", s.handleAdminConnect, rbac.SettingsManage),
 		prm("POST /api/admin/connect/publish", s.handlePublishConnect, rbac.SettingsManage),
 		pub("GET /api/dsh/whoami", s.handleDshWhoami),

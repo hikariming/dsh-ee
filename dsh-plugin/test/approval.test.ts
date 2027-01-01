@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { McpBridge, canonArgs, renderResult } from "../src/bridge.js";
-import { registerApproval, describeArgs } from "../src/approval.js";
+import { registerApproval, describeAllArgs, describeArgs } from "../src/approval.js";
 import { normalizeConfig } from "../src/config.js";
 
 const hubMeta = { enable: { e: "write", zh: "启用能力", en: "Enable a capability" }, revoke: { e: "danger", zh: "吊销令牌", en: "Revoke a token" } };
@@ -42,7 +42,7 @@ test("读操作直接放行，写操作要用户批准", async () => {
   bridge.stop();
 });
 
-test("没有标注的工具（企业连接、别的插件）不受影响", async () => {
+test("没有标注的工具（知识库、别的插件）不受影响", async () => {
   const { hooks, bridge } = setup([{ name: "crm__lookup", inputSchema: { type: "object" } }]);
   await bridge.start();
   assert.deepEqual(await hooks["tools/pre-execute"](exec("mcp__ee__crm__lookup", { q: "x" }), pass), { kind: "allow" });
@@ -112,4 +112,54 @@ test("参数规范化与摘要", () => {
   assert.equal(describeArgs({ action: "create", kind: "prompt", slug: "weekly", spec: { title: "周报" } }), "（slug=weekly，kind=prompt，title=周报）");
   assert.equal(describeArgs({ action: "create", slug: "weekly" }, false), " (slug=weekly)");
   assert.equal(describeArgs({ action: "search" }), "");
+});
+
+const connTool = (name: string, extra: any = {}, readOnly = false) => ({
+  name, inputSchema: { type: "object" }, annotations: { readOnlyHint: readOnly },
+  _meta: { dshee: { asset: 7, system: "工单系统", ...extra } },
+});
+
+test("企业连接：写工具弹审批卡并列出参数，同意后带批准标记执行；只读不弹", async () => {
+  const calls: any[] = [];
+  const { hooks, registered, bridge } = setup([connTool("itsm__create_ticket", { ask: true }), connTool("itsm__list", {}, true)], (params) => { calls.push(params); return { content: [] }; });
+  await bridge.start();
+  assert.deepEqual(await hooks["tools/pre-execute"](exec("mcp__ee__itsm__list", { q: "x" }), pass), { kind: "allow" });
+  const name = "mcp__ee__itsm__create_ticket";
+  const args = { title: "打印机坏了", level: 2 };
+  const ask = await hooks["tools/pre-execute"](exec(name, args), pass);
+  assert.equal(ask.kind, "ask");
+  assert.match(ask.displayReason.zh, /工单系统.*create_ticket\n参数：title: "打印机坏了"；\nlevel: 2/);
+  assert.match(ask.displayReason.en, /create_ticket in "工单系统"\nArguments: title:/);
+  assert.equal(calls.length, 0, "批准之前服务端不该收到调用");
+  await registered.get(name).execute(args, { callId: "c1" });
+  assert.deepEqual(calls[0]._meta, { "dsh-ee/approved": true });
+  // 一次批准只算一次；换了参数、没弹过卡的都不带标记，由服务端拦下
+  await registered.get(name).execute(args, { callId: "c1" });
+  await hooks["tools/pre-execute"](exec(name, args), pass);
+  await registered.get(name).execute({ ...args, level: 1 }, { callId: "c1" });
+  await registered.get(name).execute(args);
+  assert.deepEqual(calls.slice(1).map((call) => call._meta), [undefined, undefined, undefined]);
+  bridge.stop();
+});
+
+test("企业连接：服务端说不用问就不弹卡，设置变了同步后生效；旧服务端没给时照样弹", async () => {
+  const tools = [connTool("itsm__create_ticket", { ask: false })];
+  const { hooks, bridge } = setup(tools);
+  await bridge.start();
+  const call = () => hooks["tools/pre-execute"](exec("mcp__ee__itsm__create_ticket", {}), pass);
+  assert.equal((await call()).kind, "allow");
+  tools[0] = connTool("itsm__create_ticket", { ask: true });
+  await bridge.sync();
+  assert.equal((await call()).kind, "ask");
+  tools[0] = connTool("itsm__create_ticket");
+  await bridge.sync();
+  assert.equal((await call()).kind, "ask");
+  bridge.stop();
+});
+
+test("审批卡的参数：太长、太多都写明没显示完，换行不会伪造出新行", () => {
+  assert.equal(describeAllArgs({}), "\n（没有参数）");
+  assert.equal(describeAllArgs({ a: "x\ny" }), '\n参数：a: "x\\ny"');
+  assert.match(describeAllArgs({ a: "x".repeat(500) }), /共 502 字符，未显示完/);
+  assert.match(describeAllArgs(Object.fromEntries(Array.from({ length: 50 }, (_, i) => [`k${i}`, "x".repeat(200)]))), /还有 \d+ 项参数没有显示$/);
 });

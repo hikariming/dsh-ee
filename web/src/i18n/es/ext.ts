@@ -39,7 +39,7 @@ export default {
     "nonDsh": "Confirmar fuera de DSH",
     "always": "Confirmar siempre",
     "offDesc": "dsh-ee no interviene; que se confirme o no una operación de escritura depende del propio agente.",
-    "nonDshDesc": "Cuando quien llama no es DSH, la operación de escritura devuelve primero un enlace de confirmación y solo se ejecuta después de que el empleado la acepte en la web (predeterminado).",
+    "nonDshDesc": "DSH muestra una tarjeta de aprobación al escribir mediante conexiones empresariales. Con otros agentes y extensiones locales, la operación de escritura devuelve primero un enlace de confirmación y solo se ejecuta después de que el empleado la acepte en la web (predeterminado).",
     "alwaysDesc": "Independientemente del agente, el empleado debe aceptar la operación de escritura en la web antes de que se ejecute.",
     "saved": "Guardado",
     "offConfirm": "Si lo desactiva, un agente configurado para aceptar automáticamente podrá modificar datos del sistema de la empresa sin la confirmación del empleado. ¿Desactivarlo?"

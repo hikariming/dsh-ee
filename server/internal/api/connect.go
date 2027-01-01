@@ -429,6 +429,14 @@ type connectInfo struct {
 	Error      string `json:"error,omitempty"`
 }
 
+// connectVersion 是带令牌查 /api/connect 时的精简结果。
+type connectVersion struct {
+	Package    string `json:"package"`
+	Version    string `json:"version"`
+	Ready      bool   `json:"ready"`
+	TarballURL string `json:"tarball_url,omitempty"`
+}
+
 // GET /api/connect：接入指南用，告诉员工装哪个包、令牌写进哪个环境变量。
 func (s *Server) handleConnectInfo(w http.ResponseWriter, r *http.Request) {
 	set, err := s.appSettings(r.Context())
@@ -439,6 +447,11 @@ func (s *Server) handleConnectInfo(w http.ResponseWriter, r *http.Request) {
 	info, err := s.connectInfoFor(r.Context(), r, set)
 	if err != nil {
 		s.internalErr(w, r, err)
+		return
+	}
+	// 带令牌来的是接入插件查新版本：只给版本和安装地址，接入指南的其余内容仍要网页登录。
+	if r.Header.Get("Authorization") != "" {
+		writeJSON(w, http.StatusOK, connectVersion{Package: info.Package, Version: info.Version, Ready: info.Ready, TarballURL: info.TarballURL})
 		return
 	}
 	writeJSON(w, http.StatusOK, info)

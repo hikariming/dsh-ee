@@ -4607,6 +4607,10 @@ var McpBridge = class {
   serverNames = /* @__PURE__ */ new Map();
   metas = /* @__PURE__ */ new Map();
   previews = /* @__PURE__ */ new Map();
+  /** 企业连接里要先弹审批卡的写工具（DSH 里的工具全名 -> 服务端下发的定义） */
+  connectionWrites = /* @__PURE__ */ new Map();
+  /** 弹过审批卡的调用（callId -> 工具和参数）；DSH 只在员工同意后才会执行它 */
+  asked = /* @__PURE__ */ new Map();
   local = /* @__PURE__ */ new Map();
   /** 服务端在 tools/list 里标了 readOnlyHint 的工具（服务端工具名）；工作台取数只能用它们 */
   readOnly = /* @__PURE__ */ new Set();
@@ -4648,6 +4652,18 @@ var McpBridge = class {
   approval(fullName, args) {
     const serverName = this.serverNames.get(fullName);
     if ((serverName === "ee_feishu" || serverName === "ee_dingtalk") && args?.action === "reply") return void 0;
+    const connection = this.connectionWrites.get(fullName);
+    if (connection) {
+      const write = writeOf(connection, args);
+      const system = write?.system ?? "";
+      const label = write?.label ?? String(connection.name);
+      return {
+        effect: "write",
+        zh: system ? `在「${system}」执行写操作 ${label}` : `执行写操作 ${label}`,
+        en: system ? `Run write operation ${label} in "${system}"` : `Run write operation ${label}`,
+        allArgs: true
+      };
+    }
     const metas = this.metas.get(fullName);
     const meta = metas?.[String(args?.action)];
     if (!meta) return void 0;
@@ -4657,6 +4673,21 @@ var McpBridge = class {
 ${canonArgs(args)}`) };
     }
     return { effect: "write", zh: meta.zh, en: meta.en };
+  }
+  /** 这次调用弹了审批卡：执行时告诉服务端，免得员工再去网页确认一遍。 */
+  noteAsked(callId, fullName, args) {
+    if (typeof callId !== "string" || !callId || !this.connectionWrites.has(fullName)) return;
+    if (this.asked.size >= 200) this.asked.delete(this.asked.keys().next().value);
+    this.asked.set(callId, `${fullName}
+${JSON.stringify(args)}`);
+  }
+  /** 取出并用掉这次调用的审批记录；参数和审批时不一样就不算。 */
+  takeAsked(callId, fullName, args) {
+    if (typeof callId !== "string") return false;
+    const key = this.asked.get(callId);
+    this.asked.delete(callId);
+    return key === `${fullName}
+${JSON.stringify(args)}`;
   }
   remember(fullName, args, result) {
     try {
@@ -4688,6 +4719,8 @@ ${canonArgs(args)}`, body.preview);
     if (actions && typeof actions === "object") this.metas.set(name2, actions);
     this.serverNames.set(name2, tool.name);
     if (tool.annotations?.readOnlyHint === true) this.readOnly.add(tool.name);
+    const dshee = tool._meta?.dshee;
+    if (!actions && Number(dshee?.asset) > 0 && tool.annotations?.readOnlyHint !== true && dshee.ask !== false) this.connectionWrites.set(name2, tool);
     const dispose = this.ctx.tools.register({
       name: name2,
       description: tool.description || tool.name,
@@ -4696,10 +4729,11 @@ ${canonArgs(args)}`, body.preview);
       execute: async (args, exec) => {
         const local = this.local.get(`${tool.name}.${args?.action}`);
         if (local) return local(args);
+        const approved = this.takeAsked(exec?.callId, name2, args);
         const at = Date.now();
         let result;
         try {
-          result = await this.rpc("tools/call", { name: tool.name, arguments: args }, 0);
+          result = await this.rpc("tools/call", { name: tool.name, arguments: args, ...approved ? { _meta: { "dsh-ee/approved": true } } : {} }, 0);
         } catch (error) {
           this.noteWrite(tool, args, exec, at, false);
           throw error;
@@ -4714,6 +4748,7 @@ ${canonArgs(args)}`, body.preview);
       dispose();
       this.signatures.delete(name2);
       this.metas.delete(name2);
+      this.connectionWrites.delete(name2);
       this.serverNames.delete(name2);
       this.readOnly.delete(tool.name);
     });
@@ -4820,18 +4855,40 @@ function describeArgs(args, zh2 = true) {
   if (!parts.length) return "";
   return zh2 ? `（${parts.join("，")}）` : ` (${parts.join(", ")})`;
 }
+var MAX_VALUE = 300;
+var MAX_ARGS = 2e3;
+function describeAllArgs(args, zh2 = true) {
+  const entries = args && typeof args === "object" ? Object.entries(args) : [];
+  if (!entries.length) return zh2 ? "\n（没有参数）" : "\n(no arguments)";
+  const lines = [];
+  let size = 0;
+  for (const [key, value] of entries) {
+    const text = JSON.stringify(value) ?? "null";
+    const line = `${JSON.stringify(key).slice(1, -1).slice(0, 80)}: ${text.length > MAX_VALUE ? `${text.slice(0, MAX_VALUE)}…${zh2 ? `（共 ${text.length} 字符，未显示完）` : ` (${text.length} characters, truncated)`}` : text}`;
+    if (size + line.length > MAX_ARGS) break;
+    size += line.length;
+    lines.push(line);
+  }
+  const rest = entries.length - lines.length;
+  if (rest) lines.push(zh2 ? `……还有 ${rest} 项参数没有显示` : `… ${rest} more argument(s) not shown`);
+  return zh2 ? `
+参数：${lines.join("；\n")}` : `
+Arguments: ${lines.join(";\n")}`;
+}
 function registerApproval(ctx, bridge) {
   ctx.on("tools/pre-execute", async (exec, next) => {
     const need = bridge.approval(String(exec.name), exec.arguments);
     if (!need) return next();
+    bridge.noteAsked(exec.callId, String(exec.name), exec.arguments);
+    const describe = need.allArgs ? describeAllArgs : describeArgs;
     const preview = need.preview ? `
 ${need.preview}` : "";
     return {
       kind: "ask",
       reason: `dsh-ee ${need.effect}: ${exec.name}`,
       displayReason: {
-        en: `dsh-ee: ${need.en}${describeArgs(exec.arguments, false)}${preview}`,
-        zh: `dsh-ee：${need.zh}${describeArgs(exec.arguments)}${preview}`
+        en: `dsh-ee: ${need.en}${describe(exec.arguments, false)}${preview}`,
+        zh: `dsh-ee：${need.zh}${describe(exec.arguments)}${preview}`
       }
     };
   });

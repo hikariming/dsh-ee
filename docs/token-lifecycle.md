@@ -12,7 +12,7 @@
 | 旧 API key | `sk-ee-` | 网页「我的 API key」/ 管理员代发 | 固定 scope（见 §4） | 兼容为 `dsh` |
 | 刷新令牌 `refresh` | `ee_rt_` | 开启 `DSH_EE_REFRESH_TOKENS` 后由设备登录 / 手工 / 管理员签发一并下发 | 只用于 `POST /api/auth/refresh` 换新 access + refresh；一次性轮换，见 §3 | 跟随令牌族（`dsh` / `third_party`） |
 
-`dsh` / `third_party` 影响服务端写确认：`dsh` 令牌沿用「DSH 自己有审批卡」的快捷语义，`third_party` 令牌的写操作始终要员工在网页上人工确认。判定只看令牌属性，不看请求头（`X-DshEE-Client` 不再参与）。
+`dsh` / `third_party` 影响服务端写确认：`dsh` 令牌的写操作在 DSH 审批卡上同意过就直接执行，没经过审批卡的（旧版接入插件、直接调 `/mcp` 的脚本）退回网页确认；`third_party` 令牌的写操作始终要员工在网页上人工确认。判定只看令牌属性，不看请求头（`X-DshEE-Client` 不再参与）。
 
 ## 2. 令牌自省
 

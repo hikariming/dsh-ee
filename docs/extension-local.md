@@ -59,7 +59,7 @@ SDK 包：[`extensions/sdk-local/README.md`](../extensions/sdk-local/README.md)�
 | `POST /api/local/audit` | `{"extension","version","tool","ok","duration_ms","code","harness"}` | 204 |
 
 - `confirm` 的确认和服务端写操作确认是同一张表、同一个确认页。
-- 管理员把写操作确认设成 `non_dsh` 时，`harness` 为 `dsh` 的调用不用再确认（DSH 自己有审批卡）。
+- 写操作确认为 `non_dsh`（默认）或 `always` 时都要网页确认，DSH 里也一样：DSH 直接调本机扩展，没有审批卡。只有 `off` 不用确认。`harness` 只作参考。v0.5.5 及以前默认方式下 DSH 会跳过确认。
 - 两个接口都用员工自己的接入令牌鉴权，不走扩展的 `ee_jwt`。
 
 ## 6. 审计与「弱保证」

@@ -80,6 +80,26 @@ func TestDeviceFlow(t *testing.T) {
 	}](t, body).ClientKind; got != "dsh" {
 		t.Fatalf("设备令牌的 client_kind 应为 dsh：%s", body)
 	}
+	// 回归 #425：接入插件只有设备令牌、没有网页会话，也要能查新版本；拿不到接入指南的其余内容
+	code, body = anonymous.do("GET", "/api/connect", nil, bearer(granted.AccessToken))
+	expect(t, "设备令牌查接入插件版本", code, 200, body)
+	version := decodeAs[map[string]any](t, body)
+	for _, key := range []string{"package", "version", "ready"} {
+		if _, ok := version[key]; !ok {
+			t.Fatalf("缺 %s：%s", key, body)
+		}
+	}
+	for _, key := range []string{"base_url", "token_env", "profile", "server_name", "error"} {
+		if _, ok := version[key]; ok {
+			t.Fatalf("设备令牌不该拿到 %s：%s", key, body)
+		}
+	}
+	code, body = anonymous.do("GET", "/api/connect", nil, nil)
+	expect(t, "没登录不能查", code, 401, body)
+	code, body = anonymous.do("GET", "/api/connect", nil, bearer("ee_at_invalid"))
+	expect(t, "无效令牌不能查", code, 401, body)
+	code, body = anonymous.do("GET", "/api/admin/connect", nil, bearer(granted.AccessToken))
+	expect(t, "设备令牌不能看发布状态", code, 401, body)
 
 	code, body = anonymous.do("POST", "/api/device/code", map[string]any{"client_name": "MacBook"}, nil)
 	expect(t, "同设备再次登录", code, 200, body)

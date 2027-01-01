@@ -220,7 +220,7 @@ func TestDemoImport(t *testing.T) {
 
 	// 演示差旅系统：读汇总、提交一张、列表里能看到
 	call := func(tool string, args map[string]any) (string, bool) {
-		r := dsh.rpc("tools/call", map[string]any{"name": "demo-travel__" + tool, "arguments": args})
+		r := dsh.rpc("tools/call", map[string]any{"name": "demo-travel__" + tool, "arguments": args, "_meta": map[string]any{"dsh-ee/approved": true}})
 		if r["error"] != nil {
 			t.Fatalf("%s：%v", tool, r["error"])
 		}
@@ -264,7 +264,7 @@ func TestDemoImport(t *testing.T) {
 		if conn == "demo-crm" {
 			d = zhou
 		}
-		r := d.rpc("tools/call", map[string]any{"name": conn + "__" + tool, "arguments": args})
+		r := d.rpc("tools/call", map[string]any{"name": conn + "__" + tool, "arguments": args, "_meta": map[string]any{"dsh-ee/approved": true}})
 		out, _ := r["result"].(map[string]any)
 		if r["error"] != nil || out == nil || out["isError"] == true {
 			t.Fatalf("%s__%s：%v", conn, tool, r)
@@ -350,7 +350,9 @@ func TestDemoImport(t *testing.T) {
 	}
 
 	// 30 天模拟使用数据：月度报告与运营数据一打开就有内容
-	code, body = admin.do("GET", "/api/admin/report/monthly?month="+time.Now().UTC().Add(8*time.Hour).Format("2006-01")+"&tz=480", nil, nil)
+	// 查 15 天前所在的月份：月初几天「本月」还没有多少模拟数据
+	month := time.Now().UTC().Add(8*time.Hour).AddDate(0, 0, -15).Format("2006-01")
+	code, body = admin.do("GET", "/api/admin/report/monthly?month="+month+"&tz=480", nil, nil)
 	expect(t, "月度报告", code, 200, body)
 	var rep struct {
 		Report struct {
@@ -440,7 +442,7 @@ func TestDemoImport(t *testing.T) {
 			}
 		}
 	}
-	code, body = admin.do("GET", "/api/admin/report/monthly?month="+time.Now().UTC().Add(8*time.Hour).Format("2006-01")+"&tz=480", nil, nil)
+	code, body = admin.do("GET", "/api/admin/report/monthly?month="+month+"&tz=480", nil, nil)
 	_ = json.Unmarshal(body, &rep)
 	if rep.Report.AppRuns != 0 {
 		t.Fatalf("清除后模拟数据应一起删掉：%s", body)

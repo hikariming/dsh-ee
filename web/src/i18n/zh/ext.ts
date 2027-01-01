@@ -36,7 +36,7 @@ export default {
     nonDsh: "非 DSH 时确认",
     always: "一律确认",
     offDesc: "dsh-ee 不拦，写操作是否确认全看 Agent 自己。",
-    nonDshDesc: "调用方不是 DSH 时，写操作先返回一个确认链接，员工在网页上同意后才执行（默认）。",
+    nonDshDesc: "DSH 里经企业连接写数据先弹审批卡；其他 Agent 和本机扩展的写操作先返回一个确认链接，员工在网页上同意后才执行（默认）。",
     alwaysDesc: "不管是哪个 Agent，写操作都要员工先在网页上同意。",
     saved: "已保存",
     offConfirm: "关掉之后，被设成自动同意的 Agent 可以不经员工确认直接改企业系统里的数据。确定关掉？",

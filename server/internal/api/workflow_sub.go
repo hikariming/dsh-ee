@@ -393,7 +393,8 @@ func (s *Server) flowCall(r *http.Request, v viewer, name string, raw json.RawMe
 		if err != nil {
 			return fail(err)
 		}
-		if mode := s.writeConfirmMode(ctx); mode != confirmOff && (mode == confirmAlways || !v.isDSHToken()) && s.workflowWrites(ctx, v, spec, 0) {
+		// 哪个流程会写数据只有服务端知道，接入插件不弹卡，所以 DSH 里也走网页确认
+		if s.writeConfirmMode(ctx) != confirmOff && s.workflowWrites(ctx, v, spec, 0) {
 			if ask := s.askConfirmation(r, v, 0, 0, name+":"+strconv.FormatInt(wf.ID, 10), "工作流「"+wf.Name+"」会修改外部系统的数据，要先由你本人在网页上确认，现在还没有执行。", raw); ask != nil {
 				return ask
 			}

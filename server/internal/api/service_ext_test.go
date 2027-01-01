@@ -448,7 +448,24 @@ func TestServiceExtension(t *testing.T) {
 	if strings.Contains(string(schema), `"space"`) {
 		t.Fatalf("管理员固定的参数不该出现在工具定义里")
 	}
-	if text, isErr = toolCall(t, aliceDSH, asDSH, "wiki__create_page", map[string]any{"title": "周报", "space": "机密"}); isErr {
+	// wiki__create_page 的 _meta.dshee.ask：接入插件据此决定弹不弹审批卡
+	createAsk := func(d dshClient) any {
+		t.Helper()
+		for _, x := range d.rpc("tools/list", nil)["result"].(map[string]any)["tools"].([]any) {
+			if m := x.(map[string]any); m["name"] == "wiki__create_page" {
+				return m["_meta"].(map[string]any)["dshee"].(map[string]any)["ask"]
+			}
+		}
+		t.Fatal("清单里没有 wiki__create_page")
+		return nil
+	}
+	// approved 演接入插件：员工在 DSH 审批卡上点了同意之后的调用
+	approved := func(d dshClient, args map[string]any) (string, bool) {
+		t.Helper()
+		r := d.rpc("tools/call", map[string]any{"name": "wiki__create_page", "arguments": args, "_meta": map[string]any{"dsh-ee/approved": true}})["result"].(map[string]any)
+		return resultText(r), resultIsError(r)
+	}
+	if text, isErr = approved(aliceDSH, map[string]any{"title": "周报", "space": "机密"}); isErr {
 		t.Fatalf("create_page：%s", text)
 	}
 	ext.mu.Lock()
@@ -480,9 +497,9 @@ func TestServiceExtension(t *testing.T) {
 	fmt.Sscanf(other.Info.ID, "at:%d", &thirdPartyID)
 	thirdParty := dshClient{t: t, base: f.ts.URL, token: other.Token}
 
-	// dsh 令牌即使请求头不是 dsh-connect，也按 DSH 快捷语义走
-	if text, isErr = toolCall(t, aliceDSH, nil, "wiki__create_page", map[string]any{"title": "令牌是 DSH 的"}); isErr {
-		t.Fatalf("dsh 令牌不该要确认：%s", text)
+	// 默认方式：DSH 令牌的写工具要插件弹卡；第三方令牌走网页确认，自称批准过也不算
+	if createAsk(aliceDSH) != true || createAsk(thirdParty) != false {
+		t.Fatalf("默认方式的 ask 不对：dsh=%v third_party=%v", createAsk(aliceDSH), createAsk(thirdParty))
 	}
 
 	// third_party 令牌：写操作先停下，员工在网页上同意后，同样的参数再调一次才执行，且只执行一次。
@@ -588,11 +605,36 @@ func TestServiceExtension(t *testing.T) {
 	if text, isErr = toolCall(t, thirdParty, nil, "wiki__whoami", nil); isErr {
 		t.Fatalf("只读工具不该要确认：%s", text)
 	}
+	before = ext.hits
+	if text, isErr = approved(thirdParty, map[string]any{"title": "冒充批准"}); !isErr || !strings.Contains(text, "/confirm/") || ext.hits != before {
+		t.Fatalf("third_party 令牌自称批准过也应要求确认：%v %s", isErr, text)
+	}
+	// 旧版接入插件不弹卡、也不带批准标记：退回网页确认，不能悄悄执行
+	if text, isErr = toolCall(t, aliceDSH, asDSH, "wiki__create_page", map[string]any{"title": "旧插件"}); !isErr || !strings.Contains(text, "/confirm/") || ext.hits != before {
+		t.Fatalf("没批准过的 DSH 写操作应要求确认且不执行：%v %s", isErr, text)
+	}
+	// 一律确认：不弹卡，只走网页，批准标记不算
+	code, body = admin.do("PUT", "/api/admin/write-confirm", map[string]string{"mode": "always"}, nil)
+	expect(t, "改成一律确认", code, 200, body)
+	if createAsk(aliceDSH) != false {
+		t.Fatal("一律走网页确认时不该再弹审批卡")
+	}
+	if text, isErr = approved(aliceDSH, map[string]any{"title": "一律确认"}); !isErr || !strings.Contains(text, "/confirm/") || ext.hits != before {
+		t.Fatalf("always 时批准标记不能跳过网页确认：%v %s", isErr, text)
+	}
+	code, body = admin.do("PUT", "/api/admin/write-confirm", map[string]string{"mode": "non_dsh"}, nil)
+	expect(t, "改回默认", code, 200, body)
 	// 管理员可以关掉
 	code, body = admin.do("PUT", "/api/admin/write-confirm", map[string]string{"mode": "off"}, nil)
 	expect(t, "关掉服务端确认", code, 200, body)
 	if text, isErr = toolCall(t, thirdParty, nil, "wiki__create_page", map[string]any{"title": "关掉之后"}); isErr {
 		t.Fatalf("关掉后不该要确认：%s", text)
+	}
+	if createAsk(aliceDSH) != false {
+		t.Fatal("关掉确认后不该再弹审批卡")
+	}
+	if text, isErr = toolCall(t, aliceDSH, asDSH, "wiki__create_page", map[string]any{"title": "DSH 关掉之后"}); isErr {
+		t.Fatalf("关掉后 DSH 也不该要确认：%s", text)
 	}
 	_ = bobDSH
 

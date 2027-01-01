@@ -6,7 +6,7 @@ import net from 'node:net'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createDsh, waitFor } from '../lib.mjs'
-import { startFakeLlm } from '../spikes/fake-llm.mjs'
+import { startFakeLlm, userSays } from '../spikes/fake-llm.mjs'
 
 export const scenarioDir = path.dirname(fileURLToPath(import.meta.url))
 export const repo = path.resolve(scenarioDir, '../../..')
@@ -229,7 +229,7 @@ export async function prepare(base, fake) {
 
 // ---- 阶段 B / C 场景共用：按任务文本取模型请求、取工具结果、跑一轮对话并处理审批 ----
 
-export const forTask = (fake, task) => fake.requests.filter((request) => request.body.messages?.some((message) => message.role === 'user' && String(message.content) === task))
+export const forTask = (fake, task) => fake.requests.filter((request) => request.body.messages?.some((message) => userSays(message, task)))
 export const text = (content) => (typeof content === 'string' ? content : (content ?? []).map((part) => part.text ?? '').join(''))
 export const toolResults = (request) => request.body.messages.filter((message) => message.role === 'tool').map((message) => text(message.content))
 
