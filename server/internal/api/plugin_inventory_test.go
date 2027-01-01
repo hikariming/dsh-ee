@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"net/url"
+	"strings"
 	"testing"
 
 	"github.com/hikariming/dsh-ee/server/internal/rbac"
@@ -65,16 +66,18 @@ func TestDshPluginInventoryReportAndAdminStats(t *testing.T) {
 		{"name": "@company/tool", "version": "1.0.0", "enabled": true, "source_kind": "registry"},
 		{"name": "community-x", "version": "2.0.0", "enabled": true, "source_kind": "path"},
 		{"name": "@deepseek-ai/shipped", "version": "0.9.0", "enabled": false, "official": true, "source_kind": "registry"},
+		{"name": "@deepseek-ai/dsh-base", "version": "0.4.0", "enabled": true, "source_kind": "registry"},
+		{"name": "@deepseek-ai/fake", "version": "1.0.0", "enabled": true, "source_kind": "path"},
 		{"name": "../bad", "version": "1.0.0"},
 		{"name": "community-x", "version": "9.9.9"},
 	})
 	expect(t, "员工 A 上报", code, 200, body)
-	if got := decode[map[string]any](t, body)["accepted"]; got != float64(3) {
-		t.Fatalf("应收下 3 个插件（丢掉非法名与重复名），得到 %v", got)
+	if got := decode[map[string]any](t, body)["accepted"]; got != float64(5) {
+		t.Fatalf("应收下 5 个插件（丢掉非法名与重复名），得到 %v", got)
 	}
-	// 只把私装的告诉员工：企业源里上架的、DSH 官方自带的不算
-	if got := decode[struct{ Unmanaged []string }](t, body).Unmanaged; len(got) != 1 || got[0] != "community-x" {
-		t.Fatalf("私装名单应只有 community-x：%s", body)
+	// 只把私装的告诉员工：企业源里上架的、DSH 官方自带的（包括没带官方标记的基础包）不算；本机目录里冒名的算
+	if got := decode[struct{ Unmanaged []string }](t, body).Unmanaged; strings.Join(got, ",") != "community-x,@deepseek-ai/fake" {
+		t.Fatalf("私装名单不对：%s", body)
 	}
 	code, body = report("ee_at_inv_b", []map[string]any{
 		{"name": "@company/tool", "version": "1.2.0", "enabled": true, "source_kind": "weird"},

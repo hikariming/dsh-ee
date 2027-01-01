@@ -107,6 +107,10 @@ func normalizeInventory(in []store.DshPluginEntry) []store.DshPluginEntry {
 		if len(p.Version) > 64 {
 			p.Version = p.Version[:64]
 		}
+		// DSH 自己的基础包（@deepseek-ai/dsh-base 等）不带官方标记。只认从 npm 源来的：本机目录里的包可以随便起这个名字
+		if strings.HasPrefix(p.Name, "@deepseek-ai/") && p.SourceKind == "registry" {
+			p.Official = true
+		}
 		if p.Official {
 			p.SourceKind = "official"
 		} else if !inventorySourceKinds[p.SourceKind] || p.SourceKind == "official" {

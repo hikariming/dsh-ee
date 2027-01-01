@@ -112,7 +112,7 @@ try {
   await waitFor(async () => /未审核|unreviewed/.test(await header.innerText()), '头部的未审核插件提醒', 60_000)
   await header.click()
   await waitFor(async () => (await page.locator('[data-dsh-ee-ui="unmanaged-plugins"]').innerText()).includes('sideload-demo'), '企业面板列出未审核插件')
-  assert.ok(!(await page.locator('[data-dsh-ee-ui="unmanaged-plugins"]').innerText()).includes('dsh-connect'), '接入插件自己不算私装')
+  assert.match(await header.innerText(), /(1 个插件未审核|unreviewed plugins: 1$)/, 'DSH 自带的包和接入插件自己不算私装')
   await page.screenshot({ path: path.join(shots, 'unmanaged.png') })
 
   // #425：在 DSH 设置页点「更新到最新版」，已是最新时要直说，不能报 401
