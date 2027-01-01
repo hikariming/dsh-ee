@@ -45,6 +45,16 @@ try {
   fs.writeFileSync(script, setup, { mode: 0o700 })
   const env = { ...scenarioEnv('write-confirm'), LC_ALL: 'zh_CN.UTF-8' }
   await setupDevice(script, env, employee)
+  // #378：从本机目录装一个没上架的插件，DSH 头部和企业面板要提醒
+  const sideload = path.join(work, 'sideload-demo')
+  fs.mkdirSync(sideload, { recursive: true })
+  fs.writeFileSync(path.join(sideload, 'package.json'), JSON.stringify({
+    name: 'sideload-demo', version: '1.0.0', type: 'module', main: 'index.js', keywords: ['dsh-plugin'],
+    exports: { '.': { default: './index.js' } }, dsh: { bundle: { patch: './cordis.patch.yml' } },
+  }))
+  fs.writeFileSync(path.join(sideload, 'index.js'), "export const name = 'sideload-demo'\nexport function apply() {}\n")
+  fs.writeFileSync(path.join(sideload, 'cordis.patch.yml'), "- id: sideload-demo\n  name: 'sideload-demo'\n")
+  await command(['plugin', '--profile', 'web', 'add', sideload], { ...env, DSHEE_TOKEN: npmrcToken(env) }, { echo: true })
   web = await startWeb(env, path.join(work, 'write-confirm-web.log'))
   const opened = await openPage(web.url)
   browser = opened.browser
@@ -96,6 +106,14 @@ try {
   const headless = forTask(fake, 'W5 headless')
   assert.ok(headless.length >= 2, '无头模式应把没执行的结果交给模型')
   assert.equal(hits.write, 2, '无头模式不该执行写操作')
+
+  // #378：不用手动刷新，头部自己会出现提醒；点开面板能看到是哪个插件
+  const header = page.locator('[data-dsh-ee-ui="header"]').first()
+  await waitFor(async () => /未审核|unreviewed/.test(await header.innerText()), '头部的未审核插件提醒', 60_000)
+  await header.click()
+  await waitFor(async () => (await page.locator('[data-dsh-ee-ui="unmanaged-plugins"]').innerText()).includes('sideload-demo'), '企业面板列出未审核插件')
+  assert.ok(!(await page.locator('[data-dsh-ee-ui="unmanaged-plugins"]').innerText()).includes('dsh-connect'), '接入插件自己不算私装')
+  await page.screenshot({ path: path.join(shots, 'unmanaged.png') })
 
   // #425：在 DSH 设置页点「更新到最新版」，已是最新时要直说，不能报 401
   await page.getByText('More', { exact: true }).last().click()

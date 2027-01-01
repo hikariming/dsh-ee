@@ -27430,9 +27430,12 @@ function unwrapRemote(result) {
 }
 var OVERVIEW_TIMEOUT_MS = 2e4;
 var LOGIN_POLL_MS = 5e3;
+var OVERVIEW_FIRST_REFRESH_MS = 2e4;
+var OVERVIEW_REFRESH_MS = 5 * 6e4;
 function createOverviewStore(remote) {
   let snapshot = { failed: false, busy: false };
   let inflight = false;
+  let nextRefreshAt = 0;
   const listeners3 = /* @__PURE__ */ new Set();
   const loginListeners = /* @__PURE__ */ new Set();
   const update = (patch) => {
@@ -27459,8 +27462,13 @@ function createOverviewStore(remote) {
     }
   };
   const pollLogin = () => {
-    if (snapshot.data?.me || !listeners3.size) return;
+    if (!listeners3.size) return;
+    if (snapshot.data?.me) {
+      if (!nextRefreshAt) nextRefreshAt = Date.now() + OVERVIEW_FIRST_REFRESH_MS;
+      if (Date.now() < nextRefreshAt) return;
+    }
     if (typeof document !== "undefined" && document.hidden) return;
+    if (snapshot.data?.me) nextRefreshAt = Date.now() + OVERVIEW_REFRESH_MS;
     void refresh(true);
   };
   const use = () => {

@@ -77,10 +77,14 @@ interface OverviewSnapshot {
 const OVERVIEW_TIMEOUT_MS = 20_000;
 /** 没登录时每隔几秒看一次登录状态：在浏览器里确认授权后，不用重开 DSH 就能看到已登录。 */
 export const LOGIN_POLL_MS = 5_000;
+/** 登录后隔多久静默重读企业概况：第一次等装机上报回来，之后让新装的未审核插件、额度自己更新。 */
+const OVERVIEW_FIRST_REFRESH_MS = 20_000;
+const OVERVIEW_REFRESH_MS = 5 * 60_000;
 
 function createOverviewStore(remote: any) {
   let snapshot: OverviewSnapshot = { failed: false, busy: false };
   let inflight = false;
+  let nextRefreshAt = 0;
   const listeners = new Set<() => void>();
   const loginListeners = new Set<() => void>();
   const update = (patch: Partial<OverviewSnapshot>) => {
@@ -107,10 +111,15 @@ function createOverviewStore(remote: any) {
       if (!quiet) update({ busy: false });
     }
   };
-  /** 没登录、并且有界面在看时，静默再查一次；页面在后台时不查。 */
+  /** 有界面在看时静默再查一次：没登录时每次都查，登录后按上面的间隔；页面在后台时不查。 */
   const pollLogin = () => {
-    if (snapshot.data?.me || !listeners.size) return;
+    if (!listeners.size) return;
+    if (snapshot.data?.me) {
+      if (!nextRefreshAt) nextRefreshAt = Date.now() + OVERVIEW_FIRST_REFRESH_MS;
+      if (Date.now() < nextRefreshAt) return;
+    }
     if (typeof document !== "undefined" && document.hidden) return;
+    if (snapshot.data?.me) nextRefreshAt = Date.now() + OVERVIEW_REFRESH_MS;
     void refresh(true);
   };
   const use = () => {
