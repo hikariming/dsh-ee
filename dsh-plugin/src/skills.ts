@@ -212,10 +212,12 @@ export async function registerSkills(ctx: DshContext, config: PluginConfig, http
       return (catalog.available_apps ?? []).map((app: CatalogApp) => ({ ...app, web_url: appWebUrl(config.base, app), detail_url: app.asset_id ? `${config.base}/assets/${app.asset_id}` : undefined }));
     },
     refreshNow: async () => {
+      inventory.reset();
       if (await refresh()) {
         invalidate();
         await install();
       }
+      await inventory.tick(true);
     },
     readCenter: async () => {
       await refresh();

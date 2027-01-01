@@ -282,7 +282,8 @@ export async function apply(ctx: any): Promise<void> {
       const state = useOverview(remote);
       const onClick = () => {
         ctx.sidebarRight.openTab("dsh-ee-enterprise");
-        if (state.failed) void remote.login().catch(() => undefined);
+        // 已登录时后台刷新偶尔失败不算掉线，只有没登录或登录失效才去登录
+        if (state.failed && (!state.data?.me || state.failure?.reason === "auth")) void remote.login().catch(() => undefined);
       };
       return enterpriseHeader(createElement, state.data, state.failed, onClick);
     };

@@ -84,6 +84,24 @@ func TestDshPluginInventoryReportAndAdminStats(t *testing.T) {
 	})
 	expect(t, "员工 B 上报", code, 200, body)
 
+	// 同名的包一台是官方自带、一台来自本机目录：管理端仍要算私装
+	code, body = report("ee_at_inv_b", []map[string]any{
+		{"name": "@company/tool", "version": "1.2.0", "enabled": true, "source_kind": "weird"},
+		{"name": "@deepseek-ai/dsh-base", "version": "0.4.0", "enabled": true, "source_kind": "path"},
+	})
+	expect(t, "员工 B 装了冒名的包", code, 200, body)
+	code, body = f.admin.do("GET", "/api/admin/plugin-installs", nil, nil)
+	expect(t, "装机统计", code, 200, body)
+	for _, p := range decode[inventoryView](t, body).Plugins {
+		if p.Name == "@deepseek-ai/dsh-base" && p.Official {
+			t.Fatalf("有一台是本机目录装的，不能算官方：%s", body)
+		}
+	}
+	code, body = report("ee_at_inv_b", []map[string]any{
+		{"name": "@company/tool", "version": "1.2.0", "enabled": true, "source_kind": "weird"},
+	})
+	expect(t, "员工 B 卸掉", code, 200, body)
+
 	// 再报一次整体替换：A 卸掉了官方插件。
 	code, body = report("ee_at_inv_a", []map[string]any{
 		{"name": "@company/tool", "version": "1.0.0", "enabled": true, "source_kind": "registry"},

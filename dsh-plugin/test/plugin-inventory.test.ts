@@ -100,9 +100,19 @@ test("记下服务端认出的私装插件；有私装时更快重报，上架�
   assert.deepEqual(reporter.unmanaged(), []);
   await reporter.tick();
   assert.deepEqual(reporter.unmanaged(), ["a"]);
-  unmanaged = undefined; // 旧服务端不返回这一项
+  unmanaged = undefined; // 服务端这次没查出来
   h.advance(1000);
   await reporter.tick();
+  assert.deepEqual(reporter.unmanaged(), ["a"], "没有结果时保留上次的");
+  unmanaged = [];
+  h.advance(1000);
+  await reporter.tick();
+  assert.deepEqual(reporter.unmanaged(), []);
+  unmanaged = ["a"];
+  reporter.reset();
+  assert.equal(await reporter.tick(true), "sent", "换了服务端后清单没变也要重报");
+  assert.deepEqual(reporter.unmanaged(), ["a"]);
+  reporter.reset();
   assert.deepEqual(reporter.unmanaged(), []);
 
   let clock = 0;

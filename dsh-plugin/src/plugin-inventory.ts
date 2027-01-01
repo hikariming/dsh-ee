@@ -93,9 +93,9 @@ export function createInventoryReporter(ctx: DshContext, http: HttpClient, opts:
       if (!response.ok) return "failed";
       lastSent = body;
       lastSentAt = t;
-      // 旧服务端不返回这一项
+      // 没有这一项（旧服务端，或服务端这次没查出来）时保留上次的结果
       const reply = await response.json().catch(() => undefined) as { unmanaged?: unknown } | undefined;
-      unmanaged = Array.isArray(reply?.unmanaged) ? reply.unmanaged.filter((name): name is string => typeof name === "string") : [];
+      if (Array.isArray(reply?.unmanaged)) unmanaged = reply.unmanaged.filter((name): name is string => typeof name === "string");
       return "sent";
     } catch {
       return "failed";
@@ -107,5 +107,11 @@ export function createInventoryReporter(ctx: DshContext, http: HttpClient, opts:
     tick,
     /** 最近一次上报时服务端认出的私装插件（不在企业插件源，也不是 DSH 官方自带） */
     unmanaged: () => unmanaged,
+    /** 换了 dsh-ee 地址或账号：上次的结果作废，下次 tick 重新上报 */
+    reset: () => {
+      lastSent = "";
+      pausedUntil = 0;
+      unmanaged = [];
+    },
   };
 }

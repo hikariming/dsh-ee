@@ -27625,7 +27625,7 @@ async function apply(ctx) {
       const state = useOverview(remote);
       const onClick = () => {
         ctx.sidebarRight.openTab("dsh-ee-enterprise");
-        if (state.failed) void remote.login().catch(() => void 0);
+        if (state.failed && (!state.data?.me || state.failure?.reason === "auth")) void remote.login().catch(() => void 0);
       };
       return enterpriseHeader(import_react6.createElement, state.data, state.failed, onClick);
     };

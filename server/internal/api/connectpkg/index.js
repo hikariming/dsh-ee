@@ -4350,7 +4350,7 @@ function createInventoryReporter(ctx, http, opts = {}) {
       lastSent = body;
       lastSentAt = t2;
       const reply = await response.json().catch(() => void 0);
-      unmanaged = Array.isArray(reply?.unmanaged) ? reply.unmanaged.filter((name2) => typeof name2 === "string") : [];
+      if (Array.isArray(reply?.unmanaged)) unmanaged = reply.unmanaged.filter((name2) => typeof name2 === "string");
       return "sent";
     } catch {
       return "failed";
@@ -4361,7 +4361,13 @@ function createInventoryReporter(ctx, http, opts = {}) {
   return {
     tick,
     /** 最近一次上报时服务端认出的私装插件（不在企业插件源，也不是 DSH 官方自带） */
-    unmanaged: () => unmanaged
+    unmanaged: () => unmanaged,
+    /** 换了 dsh-ee 地址或账号：上次的结果作废，下次 tick 重新上报 */
+    reset: () => {
+      lastSent = "";
+      pausedUntil = 0;
+      unmanaged = [];
+    }
   };
 }
 
@@ -4484,10 +4490,12 @@ async function registerSkills(ctx, config, http, mirrors, desktopUpdate) {
       return (catalog.available_apps ?? []).map((app) => ({ ...app, web_url: appWebUrl(config.base, app), detail_url: app.asset_id ? `${config.base}/assets/${app.asset_id}` : void 0 }));
     },
     refreshNow: async () => {
+      inventory.reset();
       if (await refresh()) {
         invalidate();
         await install();
       }
+      await inventory.tick(true);
     },
     readCenter: async () => {
       await refresh();
