@@ -233,6 +233,10 @@ var zh = {
     headerDepartment: "（{{department}}）",
     headerTitle: "重新登录企业账号",
     headerUpdateSuffix: " · 有新版 DSH",
+    headerUnmanagedSuffix: " · {{count}} 个插件未审核",
+    unmanagedTitle: "未经企业审核的插件",
+    unmanagedMore: " 等 {{count}} 个",
+    unmanagedHint: "这些插件不在企业插件源里，没有经过审核。插件能读写你电脑上的文件、以你的身份访问企业数据，请确认来源可信；不用的请卸载，需要长期使用的请联系管理员审核上架。",
     desktopUpdateTitle: "DSH 版本更新",
     desktopUpdateVersion: "企业推荐新版 DSH {{version}}",
     desktopUpdateCurrent: "（当前 {{version}}）",
@@ -829,6 +833,10 @@ var en = {
     headerDepartment: " ({{department}})",
     headerTitle: "Sign in to the enterprise account again",
     headerUpdateSuffix: " · DSH update",
+    headerUnmanagedSuffix: " · unreviewed plugins: {{count}}",
+    unmanagedTitle: "Plugins not reviewed by your company",
+    unmanagedMore: " and others ({{count}} in total)",
+    unmanagedHint: "These plugins are not in the company plugin registry and have not been reviewed. Plugins can read and write files on your computer and access company data as you. Make sure you trust the source, uninstall what you don't need, and ask your administrator to review any you want to keep.",
     desktopUpdateTitle: "DSH Update",
     desktopUpdateVersion: "Enterprise recommends DSH {{version}}",
     desktopUpdateCurrent: " (current {{version}})",
@@ -1425,6 +1433,10 @@ var es = {
     headerDepartment: " ({{department}})",
     headerTitle: "Volver a iniciar sesión en la cuenta de empresa",
     headerUpdateSuffix: " · Nuevo DSH",
+    headerUnmanagedSuffix: " · plugins sin revisar: {{count}}",
+    unmanagedTitle: "Plugins no revisados por la empresa",
+    unmanagedMore: " y otros ({{count}} en total)",
+    unmanagedHint: "Estos plugins no están en el registro de la empresa y no se han revisado. Un plugin puede leer y escribir archivos de tu equipo y acceder a los datos de la empresa en tu nombre. Comprueba que el origen es fiable, desinstala los que no uses y pide al administrador que revise los que quieras conservar.",
     desktopUpdateTitle: "Actualización de DSH",
     desktopUpdateVersion: "La empresa recomienda DSH {{version}}",
     desktopUpdateCurrent: " (actual {{version}})",
@@ -2021,6 +2033,10 @@ var pt = {
     headerDepartment: " ({{department}})",
     headerTitle: "Entrar novamente na conta da empresa",
     headerUpdateSuffix: " · Novo DSH",
+    headerUnmanagedSuffix: " · plugins não revisados: {{count}}",
+    unmanagedTitle: "Plugins não revisados pela empresa",
+    unmanagedMore: " e outros ({{count}} no total)",
+    unmanagedHint: "Estes plugins não estão no registro da empresa e não foram revisados. Um plugin pode ler e gravar arquivos no seu computador e acessar os dados da empresa em seu nome. Confirme que a origem é confiável, desinstale os que não usa e peça ao administrador para revisar os que quiser manter.",
     desktopUpdateTitle: "Atualização do DSH",
     desktopUpdateVersion: "A empresa recomenda DSH {{version}}",
     desktopUpdateCurrent: " (atual {{version}})",
@@ -2617,6 +2633,10 @@ var hi = {
     headerDepartment: " ({{department}})",
     headerTitle: "एंटरप्राइज़ खाते में फिर से साइन इन करें",
     headerUpdateSuffix: " · नया DSH",
+    headerUnmanagedSuffix: " · बिना समीक्षा के प्लगइन: {{count}}",
+    unmanagedTitle: "कंपनी द्वारा समीक्षा न किए गए प्लगइन",
+    unmanagedMore: " और अन्य (कुल {{count}})",
+    unmanagedHint: "ये प्लगइन कंपनी की प्लगइन रजिस्ट्री में नहीं हैं और इनकी समीक्षा नहीं हुई है। प्लगइन आपके कंप्यूटर की फ़ाइलें पढ़ और लिख सकते हैं और आपकी पहचान से कंपनी का डेटा देख सकते हैं। स्रोत भरोसेमंद है यह जाँचें, जिनकी ज़रूरत नहीं उन्हें हटाएँ, और जिन्हें रखना है उनकी समीक्षा के लिए व्यवस्थापक से कहें।",
     desktopUpdateTitle: "DSH अपडेट",
     desktopUpdateVersion: "एंटरप्राइज़ DSH {{version}} की अनुशंसा करता है",
     desktopUpdateCurrent: " (वर्तमान {{version}})",
@@ -4298,6 +4318,7 @@ function inventoryFromBundles(bundles) {
 }
 function createInventoryReporter(ctx, http, opts = {}) {
   const refreshMs = opts.refreshMs ?? 6 * 60 * 60 * 1e3;
+  const unmanagedRefreshMs = opts.unmanagedRefreshMs ?? 30 * 60 * 1e3;
   const checkMs = opts.checkMs ?? 5 * 60 * 1e3;
   const backoffMs = opts.unsupportedBackoffMs ?? 24 * 60 * 60 * 1e3;
   const now = opts.now ?? Date.now;
@@ -4306,6 +4327,7 @@ function createInventoryReporter(ctx, http, opts = {}) {
   let lastCheckAt = -Infinity;
   let pausedUntil = 0;
   let running = false;
+  let unmanaged = [];
   const tick = async (force = false) => {
     if (running) return "skipped";
     const t2 = now();
@@ -4318,7 +4340,7 @@ function createInventoryReporter(ctx, http, opts = {}) {
     try {
       const plugins = inventoryFromBundles(await manager.listBundles());
       const body = JSON.stringify({ plugins });
-      if (body === lastSent && t2 - lastSentAt < refreshMs) return "skipped";
+      if (body === lastSent && t2 - lastSentAt < (unmanaged.length ? Math.min(refreshMs, unmanagedRefreshMs) : refreshMs)) return "skipped";
       const response = await http.fetch("/api/dsh/plugin-inventory", { method: "POST", headers: { "Content-Type": "application/json" }, body }, 15e3);
       if (response.status === 404 || response.status === 405) {
         pausedUntil = t2 + backoffMs;
@@ -4327,6 +4349,8 @@ function createInventoryReporter(ctx, http, opts = {}) {
       if (!response.ok) return "failed";
       lastSent = body;
       lastSentAt = t2;
+      const reply = await response.json().catch(() => void 0);
+      unmanaged = Array.isArray(reply?.unmanaged) ? reply.unmanaged.filter((name2) => typeof name2 === "string") : [];
       return "sent";
     } catch {
       return "failed";
@@ -4334,7 +4358,11 @@ function createInventoryReporter(ctx, http, opts = {}) {
       running = false;
     }
   };
-  return { tick };
+  return {
+    tick,
+    /** 最近一次上报时服务端认出的私装插件（不在企业插件源，也不是 DSH 官方自带） */
+    unmanaged: () => unmanaged
+  };
 }
 
 // src/skills.ts
@@ -4464,7 +4492,8 @@ async function registerSkills(ctx, config, http, mirrors, desktopUpdate) {
     readCenter: async () => {
       await refresh();
       return centerData(catalog, config.base);
-    }
+    },
+    unmanagedPlugins: () => inventory.unmanaged()
   };
 }
 function appWebUrl(base, app) {
@@ -7056,7 +7085,7 @@ async function bridgeJson(bridge, name2, args) {
   if (typeof text !== "string") throw new Error(t("overview.toolNoJson"));
   return JSON.parse(text);
 }
-async function readEnterpriseOverview(config, http, bridge, desktopUpdate) {
+async function readEnterpriseOverview(config, http, bridge, desktopUpdate, unmanaged = []) {
   const me = await http.json("/api/dsh/whoami");
   const [usage, modelList, doctor] = await Promise.all([
     bridgeJson(bridge, "ee_me", { action: "usage" }).catch(() => void 0),
@@ -7070,7 +7099,8 @@ async function readEnterpriseOverview(config, http, bridge, desktopUpdate) {
     default_model: doctor?.default_model,
     version: config.version,
     latest_version: doctor?.connect_version,
-    desktop_update: desktopUpdate?.status()
+    desktop_update: desktopUpdate?.status(),
+    unmanaged_plugins: unmanaged
   };
 }
 
@@ -8288,7 +8318,7 @@ function apply(ctx, input) {
         base: config.base,
         writes: writes.between(String(request?.sessionId ?? ""), Number(request?.from), request?.to == null ? void 0 : Number(request.to))
       }),
-      readOverview: () => readEnterpriseOverview(config, http, bridge, desktopUpdate).catch((error) => ({ failure: overviewFailure(config, error) })),
+      readOverview: () => readEnterpriseOverview(config, http, bridge, desktopUpdate, skills?.unmanagedPlugins()).catch((error) => ({ failure: overviewFailure(config, error) })),
       login: () => commands.login(),
       doctor: () => runLocalDoctor(ctx, config, tokens, http, bridge, appBindings, mirrors, desktopUpdate),
       serverSettings: async () => server.read(),

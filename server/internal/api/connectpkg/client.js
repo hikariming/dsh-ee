@@ -210,6 +210,10 @@ var zh = {
     headerDepartment: "（{{department}}）",
     headerTitle: "重新登录企业账号",
     headerUpdateSuffix: " · 有新版 DSH",
+    headerUnmanagedSuffix: " · {{count}} 个插件未审核",
+    unmanagedTitle: "未经企业审核的插件",
+    unmanagedMore: " 等 {{count}} 个",
+    unmanagedHint: "这些插件不在企业插件源里，没有经过审核。插件能读写你电脑上的文件、以你的身份访问企业数据，请确认来源可信；不用的请卸载，需要长期使用的请联系管理员审核上架。",
     desktopUpdateTitle: "DSH 版本更新",
     desktopUpdateVersion: "企业推荐新版 DSH {{version}}",
     desktopUpdateCurrent: "（当前 {{version}}）",
@@ -806,6 +810,10 @@ var en = {
     headerDepartment: " ({{department}})",
     headerTitle: "Sign in to the enterprise account again",
     headerUpdateSuffix: " · DSH update",
+    headerUnmanagedSuffix: " · unreviewed plugins: {{count}}",
+    unmanagedTitle: "Plugins not reviewed by your company",
+    unmanagedMore: " and others ({{count}} in total)",
+    unmanagedHint: "These plugins are not in the company plugin registry and have not been reviewed. Plugins can read and write files on your computer and access company data as you. Make sure you trust the source, uninstall what you don't need, and ask your administrator to review any you want to keep.",
     desktopUpdateTitle: "DSH Update",
     desktopUpdateVersion: "Enterprise recommends DSH {{version}}",
     desktopUpdateCurrent: " (current {{version}})",
@@ -1402,6 +1410,10 @@ var es = {
     headerDepartment: " ({{department}})",
     headerTitle: "Volver a iniciar sesión en la cuenta de empresa",
     headerUpdateSuffix: " · Nuevo DSH",
+    headerUnmanagedSuffix: " · plugins sin revisar: {{count}}",
+    unmanagedTitle: "Plugins no revisados por la empresa",
+    unmanagedMore: " y otros ({{count}} en total)",
+    unmanagedHint: "Estos plugins no están en el registro de la empresa y no se han revisado. Un plugin puede leer y escribir archivos de tu equipo y acceder a los datos de la empresa en tu nombre. Comprueba que el origen es fiable, desinstala los que no uses y pide al administrador que revise los que quieras conservar.",
     desktopUpdateTitle: "Actualización de DSH",
     desktopUpdateVersion: "La empresa recomienda DSH {{version}}",
     desktopUpdateCurrent: " (actual {{version}})",
@@ -1998,6 +2010,10 @@ var pt = {
     headerDepartment: " ({{department}})",
     headerTitle: "Entrar novamente na conta da empresa",
     headerUpdateSuffix: " · Novo DSH",
+    headerUnmanagedSuffix: " · plugins não revisados: {{count}}",
+    unmanagedTitle: "Plugins não revisados pela empresa",
+    unmanagedMore: " e outros ({{count}} no total)",
+    unmanagedHint: "Estes plugins não estão no registro da empresa e não foram revisados. Um plugin pode ler e gravar arquivos no seu computador e acessar os dados da empresa em seu nome. Confirme que a origem é confiável, desinstale os que não usa e peça ao administrador para revisar os que quiser manter.",
     desktopUpdateTitle: "Atualização do DSH",
     desktopUpdateVersion: "A empresa recomenda DSH {{version}}",
     desktopUpdateCurrent: " (atual {{version}})",
@@ -2594,6 +2610,10 @@ var hi = {
     headerDepartment: " ({{department}})",
     headerTitle: "एंटरप्राइज़ खाते में फिर से साइन इन करें",
     headerUpdateSuffix: " · नया DSH",
+    headerUnmanagedSuffix: " · बिना समीक्षा के प्लगइन: {{count}}",
+    unmanagedTitle: "कंपनी द्वारा समीक्षा न किए गए प्लगइन",
+    unmanagedMore: " और अन्य (कुल {{count}})",
+    unmanagedHint: "ये प्लगइन कंपनी की प्लगइन रजिस्ट्री में नहीं हैं और इनकी समीक्षा नहीं हुई है। प्लगइन आपके कंप्यूटर की फ़ाइलें पढ़ और लिख सकते हैं और आपकी पहचान से कंपनी का डेटा देख सकते हैं। स्रोत भरोसेमंद है यह जाँचें, जिनकी ज़रूरत नहीं उन्हें हटाएँ, और जिन्हें रखना है उनकी समीक्षा के लिए व्यवस्थापक से कहें।",
     desktopUpdateTitle: "DSH अपडेट",
     desktopUpdateVersion: "एंटरप्राइज़ DSH {{version}} की अनुशंसा करता है",
     desktopUpdateCurrent: " (वर्तमान {{version}})",
@@ -23478,6 +23498,17 @@ function enterprisePanel(createElement7, org, state, actions, AppsPanel) {
         createElement7("dd", { key: `${label}-value`, style: { margin: 0 } }, value)
       ])
     ));
+    const unmanaged = data.unmanaged_plugins ?? [];
+    if (unmanaged.length) children.push(section(
+      createElement7,
+      t("statusView.unmanagedTitle"),
+      createElement7(
+        "div",
+        { role: "note", "data-dsh-ee-ui": "unmanaged-plugins", style: { lineHeight: 1.6 } },
+        createElement7("div", { style: { color: "#d97706", overflowWrap: "anywhere" } }, unmanaged.slice(0, 10).join(t("common.listSeparator")) + (unmanaged.length > 10 ? t("statusView.unmanagedMore", { count: unmanaged.length }) : "")),
+        createElement7("div", { style: { marginTop: 4, opacity: 0.75 } }, t("statusView.unmanagedHint"))
+      )
+    ));
     const du = data.desktop_update;
     const avail = du?.available;
     if (du?.updateAvailable && avail) {
@@ -23569,7 +23600,8 @@ function enterpriseHeader(createElement7, data, failed, onClick) {
   const me = data?.me;
   const quota = effectiveQuota(data?.usage);
   const baseLabel = !me ? failed ? t("statusView.headerDisconnected") : t("statusView.headerChecking") : me.admin_live ? t("statusView.headerAdmin", { remaining: adminRemaining(me) }) : quota ? t("statusView.headerQuota", { percent: quota.remainingPercent }) : t("statusView.headerUser", { username: me.username });
-  const label = me && data?.desktop_update?.updateAvailable ? baseLabel + t("statusView.headerUpdateSuffix") : baseLabel;
+  const unmanaged = me ? data?.unmanaged_plugins?.length ?? 0 : 0;
+  const label = baseLabel + (me && data?.desktop_update?.updateAvailable ? t("statusView.headerUpdateSuffix") : "") + (unmanaged ? t("statusView.headerUnmanagedSuffix", { count: unmanaged }) : "");
   return createElement7("button", {
     type: "button",
     onClick,

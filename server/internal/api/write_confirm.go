@@ -148,7 +148,7 @@ func (s *Server) askConfirmation(r *http.Request, v viewer, assetID, runtimeTask
 		})
 	}
 	if rejected, err := s.store.FindWriteConfirmation(ctx, v.user.ID, assetID, tool, hash, store.ConfirmRejected); err == nil && rejected != nil {
-		return mcp.TextResult("你刚才在网页上拒绝了这个操作，所以没有执行。如果还是要做，请先告诉我，我会重新发起确认；不要自动重试。", true)
+		return mcp.TextResult("你刚才在网页上拒绝了这个操作，所以没有执行。如果还是要做，10 分钟后再让我发起同样的操作，或者改了参数再来；不要自动重试。", true)
 	}
 	if pending, err := s.store.FindWriteConfirmation(ctx, v.user.ID, assetID, tool, hash, store.ConfirmPending); err == nil {
 		return ask(pending.ID, pending.ExpiresAt)

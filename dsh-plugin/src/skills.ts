@@ -120,6 +120,8 @@ export interface SkillsHandle {
   refreshNow: () => Promise<void>;
   /** 「专家 · 技能 · 连接器」面板的数据 */
   readCenter: () => Promise<CenterData>;
+  /** 这台电脑上私装的插件 */
+  unmanagedPlugins: () => string[];
 }
 
 export async function registerSkills(ctx: DshContext, config: PluginConfig, http: HttpClient, mirrors?: DependencyMirrors, desktopUpdate?: DesktopUpdateManager): Promise<SkillsHandle> {
@@ -219,6 +221,7 @@ export async function registerSkills(ctx: DshContext, config: PluginConfig, http
       await refresh();
       return centerData(catalog, config.base);
     },
+    unmanagedPlugins: () => inventory.unmanaged(),
   };
 }
 

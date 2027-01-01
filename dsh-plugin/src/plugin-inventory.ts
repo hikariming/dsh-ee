@@ -48,6 +48,8 @@ export interface InventoryReporterOptions {
   refreshMs?: number;
   /** 两次读取本机清单的最短间隔，默认 5 分钟 */
   checkMs?: number;
+  /** 有私装插件时多久重报一次（管理员可能刚把它上架），默认 30 分钟 */
+  unmanagedRefreshMs?: number;
   /** 服务端不支持（旧版本 404/405）时，多久后再试，默认 24 小时 */
   unsupportedBackoffMs?: number;
   now?: () => number;
@@ -59,6 +61,7 @@ export interface InventoryReporterOptions {
  */
 export function createInventoryReporter(ctx: DshContext, http: HttpClient, opts: InventoryReporterOptions = {}) {
   const refreshMs = opts.refreshMs ?? 6 * 60 * 60 * 1000;
+  const unmanagedRefreshMs = opts.unmanagedRefreshMs ?? 30 * 60 * 1000;
   const checkMs = opts.checkMs ?? 5 * 60 * 1000;
   const backoffMs = opts.unsupportedBackoffMs ?? 24 * 60 * 60 * 1000;
   const now = opts.now ?? Date.now;
@@ -67,6 +70,7 @@ export function createInventoryReporter(ctx: DshContext, http: HttpClient, opts:
   let lastCheckAt = -Infinity;
   let pausedUntil = 0;
   let running = false;
+  let unmanaged: string[] = [];
 
   const tick = async (force = false): Promise<"sent" | "skipped" | "failed"> => {
     if (running) return "skipped";
@@ -80,7 +84,7 @@ export function createInventoryReporter(ctx: DshContext, http: HttpClient, opts:
     try {
       const plugins = inventoryFromBundles(await manager.listBundles());
       const body = JSON.stringify({ plugins });
-      if (body === lastSent && t - lastSentAt < refreshMs) return "skipped";
+      if (body === lastSent && t - lastSentAt < (unmanaged.length ? Math.min(refreshMs, unmanagedRefreshMs) : refreshMs)) return "skipped";
       const response = await http.fetch("/api/dsh/plugin-inventory", { method: "POST", headers: { "Content-Type": "application/json" }, body }, 15_000);
       if (response.status === 404 || response.status === 405) {
         pausedUntil = t + backoffMs;
@@ -89,6 +93,9 @@ export function createInventoryReporter(ctx: DshContext, http: HttpClient, opts:
       if (!response.ok) return "failed";
       lastSent = body;
       lastSentAt = t;
+      // 旧服务端不返回这一项
+      const reply = await response.json().catch(() => undefined) as { unmanaged?: unknown } | undefined;
+      unmanaged = Array.isArray(reply?.unmanaged) ? reply.unmanaged.filter((name): name is string => typeof name === "string") : [];
       return "sent";
     } catch {
       return "failed";
@@ -96,5 +103,9 @@ export function createInventoryReporter(ctx: DshContext, http: HttpClient, opts:
       running = false;
     }
   };
-  return { tick };
+  return {
+    tick,
+    /** 最近一次上报时服务端认出的私装插件（不在企业插件源，也不是 DSH 官方自带） */
+    unmanaged: () => unmanaged,
+  };
 }

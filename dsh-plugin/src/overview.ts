@@ -33,6 +33,8 @@ export interface EnterpriseOverview {
   version: string;
   latest_version?: string;
   desktop_update?: DesktopUpdateStatus;
+  /** 私装的插件：不在企业插件源，也不是 DSH 官方自带 */
+  unmanaged_plugins?: string[];
 }
 
 /** 读不到企业账号的原因，面板据此提示是该登录还是该查网络或访问地址。 */
@@ -60,7 +62,7 @@ async function bridgeJson(bridge: McpBridge, name: string, args: unknown): Promi
   return JSON.parse(text);
 }
 
-export async function readEnterpriseOverview(config: PluginConfig, http: HttpClient, bridge: McpBridge, desktopUpdate?: DesktopUpdateManager): Promise<EnterpriseOverview> {
+export async function readEnterpriseOverview(config: PluginConfig, http: HttpClient, bridge: McpBridge, desktopUpdate?: DesktopUpdateManager, unmanaged: string[] = []): Promise<EnterpriseOverview> {
   const me = await http.json<WhoamiViewData>("/api/dsh/whoami");
   const [usage, modelList, doctor] = await Promise.all([
     bridgeJson(bridge, "ee_me", { action: "usage" }).catch(() => undefined),
@@ -75,5 +77,6 @@ export async function readEnterpriseOverview(config: PluginConfig, http: HttpCli
     version: config.version,
     latest_version: doctor?.connect_version,
     desktop_update: desktopUpdate?.status(),
+    unmanaged_plugins: unmanaged,
   };
 }

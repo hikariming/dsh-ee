@@ -72,6 +72,10 @@ func TestDshPluginInventoryReportAndAdminStats(t *testing.T) {
 	if got := decode[map[string]any](t, body)["accepted"]; got != float64(3) {
 		t.Fatalf("应收下 3 个插件（丢掉非法名与重复名），得到 %v", got)
 	}
+	// 只把私装的告诉员工：企业源里上架的、DSH 官方自带的不算
+	if got := decode[struct{ Unmanaged []string }](t, body).Unmanaged; len(got) != 1 || got[0] != "community-x" {
+		t.Fatalf("私装名单应只有 community-x：%s", body)
+	}
 	code, body = report("ee_at_inv_b", []map[string]any{
 		{"name": "@company/tool", "version": "1.2.0", "enabled": true, "source_kind": "weird"},
 	})

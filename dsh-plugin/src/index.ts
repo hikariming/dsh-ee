@@ -140,7 +140,7 @@ export function apply(ctx: DshContext, input: Partial<PluginConfig>): void {
         base: config.base,
         writes: writes.between(String(request?.sessionId ?? ""), Number(request?.from), request?.to == null ? undefined : Number(request.to)),
       }),
-      readOverview: () => readEnterpriseOverview(config, http, bridge, desktopUpdate).catch((error) => ({ failure: overviewFailure(config, error) })),
+      readOverview: () => readEnterpriseOverview(config, http, bridge, desktopUpdate, skills?.unmanagedPlugins()).catch((error) => ({ failure: overviewFailure(config, error) })),
       login: () => commands.login(),
       doctor: () => runLocalDoctor(ctx, config, tokens, http, bridge, appBindings, mirrors, desktopUpdate),
       serverSettings: async () => server.read(),

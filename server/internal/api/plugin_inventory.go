@@ -61,7 +61,36 @@ func (s *Server) handleDshPluginInventory(w http.ResponseWriter, r *http.Request
 		s.internalErr(w, r, err)
 		return
 	}
-	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "accepted": len(items)})
+	resp := map[string]any{"ok": true, "accepted": len(items)}
+	// 私装名单只用来提醒员工（#378），查不到不影响上报
+	if unmanaged, err := s.unmanagedPlugins(r.Context(), items); err != nil {
+		s.log.Warn("查私装插件失败", "err", err)
+	} else {
+		resp["unmanaged"] = unmanaged
+	}
+	writeJSON(w, http.StatusOK, resp)
+}
+
+// unmanagedPlugins 挑出既不在企业插件源上架、也不是 DSH 官方自带的插件，口径和管理端的「私装」相同。
+func (s *Server) unmanagedPlugins(ctx context.Context, items []store.DshPluginEntry) ([]string, error) {
+	out := []string{}
+	if !slices.ContainsFunc(items, func(p store.DshPluginEntry) bool { return !p.Official }) {
+		return out, nil
+	}
+	published, err := s.store.PublishedPluginVersions(ctx)
+	if err != nil {
+		return nil, err
+	}
+	managed := map[string]bool{}
+	for _, v := range published {
+		managed[v.Name] = true
+	}
+	for _, p := range items {
+		if !p.Official && !managed[p.Name] {
+			out = append(out, p.Name)
+		}
+	}
+	return out, nil
 }
 
 // normalizeInventory 丢掉非法包名、按名字去重，截短版本号，未知来源类别记为 other。
