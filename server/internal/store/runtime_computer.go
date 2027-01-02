@@ -68,11 +68,13 @@ type RuntimeComputer struct {
 	// OwnerName 是员工的用户名（团队电脑为空）。
 	OwnerName string `json:"owner_name,omitempty"`
 	// BotID / BotName 是正在用（或最近一次用）这台电脑的机器人。
-	BotID        int64      `json:"bot_id,omitempty"`
-	BotName      string     `json:"bot_name,omitempty"`
-	SandboxID    string     `json:"-"`
-	CreationKey  string     `json:"-"`
-	GatewayHost  string     `json:"-"`
+	BotID       int64  `json:"bot_id,omitempty"`
+	BotName     string `json:"bot_name,omitempty"`
+	SandboxID   string `json:"-"`
+	CreationKey string `json:"-"`
+	GatewayHost string `json:"-"`
+	// VolumeKey 是这台电脑持久卷的随机名字；沙箱没了也保留，直到重置或回收时清空卷。
+	VolumeKey    string     `json:"-"`
 	State        string     `json:"state"`
 	Busy         bool       `json:"busy"`
 	DiskBytes    int64      `json:"disk_bytes"`
@@ -87,7 +89,7 @@ func (c *RuntimeComputer) Owner() RuntimeComputerOwner {
 }
 
 const runtimeComputerColumns = `c.id, c.owner_kind, c.owner_user_id, c.owner_department, COALESCE(u.username,''), c.holder_bot_id, COALESCE(b.name,''),
-	c.sandbox_id, c.creation_key, c.gateway_host, c.state, (c.lease_until IS NOT NULL AND c.lease_until>?), c.disk_bytes,
+	c.sandbox_id, c.creation_key, c.gateway_host, c.volume_key, c.state, (c.lease_until IS NOT NULL AND c.lease_until>?), c.disk_bytes,
 	c.last_used_at, c.hibernated_at, c.created_at, c.updated_at`
 
 const runtimeComputerFrom = ` FROM runtime_computers c LEFT JOIN users u ON u.id=c.owner_user_id AND c.owner_kind='user'
@@ -96,7 +98,7 @@ const runtimeComputerFrom = ` FROM runtime_computers c LEFT JOIN users u ON u.id
 func scanRuntimeComputer(row interface{ Scan(...any) error }) (*RuntimeComputer, error) {
 	var c RuntimeComputer
 	err := row.Scan(&c.ID, &c.OwnerKind, &c.OwnerID, &c.Department, &c.OwnerName, &c.BotID, &c.BotName,
-		&c.SandboxID, &c.CreationKey, &c.GatewayHost, &c.State, &c.Busy, &c.DiskBytes, &c.LastUsedAt, &c.HibernatedAt, &c.CreatedAt, &c.UpdatedAt)
+		&c.SandboxID, &c.CreationKey, &c.GatewayHost, &c.VolumeKey, &c.State, &c.Busy, &c.DiskBytes, &c.LastUsedAt, &c.HibernatedAt, &c.CreatedAt, &c.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -132,15 +134,18 @@ func (s *Store) RuntimeComputers(ctx context.Context, before int64) ([]RuntimeCo
 }
 
 // IdleRuntimeComputers 返回该休眠或该回收的电脑：没有租约、开着且最后使用早于 idleBefore 的，
-// 以及没有租约、已休眠且休眠早于 retainBefore 的（retainBefore 为零值时不回收）。
+// 没有租约、已休眠且休眠早于 retainBefore 的（retainBefore 为零值时不回收），
+// 以及沙箱已经没了、只剩持久卷且最后使用早于 retainBefore 的。
 func (s *Store) IdleRuntimeComputers(ctx context.Context, idleBefore, retainBefore time.Time) ([]RuntimeComputer, error) {
 	t := now()
 	retain := sql.NullTime{Time: retainBefore, Valid: !retainBefore.IsZero()}
 	return s.queryRuntimeComputers(ctx, `SELECT `+runtimeComputerColumns+runtimeComputerFrom+`
-		WHERE (c.lease_until IS NULL OR c.lease_until<=?) AND (c.sandbox_id<>'' OR c.creation_key<>'') AND
-		 ((c.state IN (?,?,?) AND c.last_used_at<?) OR (c.state=? AND ? IS NOT NULL AND c.hibernated_at<?))
+		WHERE (c.lease_until IS NULL OR c.lease_until<=?) AND
+		 (((c.sandbox_id<>'' OR c.creation_key<>'') AND
+		   ((c.state IN (?,?,?) AND c.last_used_at<?) OR (c.state=? AND ? IS NOT NULL AND c.hibernated_at<?)))
+		  OR (c.sandbox_id='' AND c.creation_key='' AND c.volume_key<>'' AND ? IS NOT NULL AND c.last_used_at<?))
 		ORDER BY c.id LIMIT 100`,
-		t, t, RuntimeComputerRunning, RuntimeComputerWaking, RuntimeComputerHibernating, idleBefore, RuntimeComputerHibernated, retain, retain)
+		t, t, RuntimeComputerRunning, RuntimeComputerWaking, RuntimeComputerHibernating, idleBefore, RuntimeComputerHibernated, retain, retain, retain, retain)
 }
 
 func (s *Store) queryRuntimeComputers(ctx context.Context, q string, args ...any) ([]RuntimeComputer, error) {
@@ -213,12 +218,12 @@ func (s *Store) UpdateRuntimeComputer(ctx context.Context, c *RuntimeComputer, h
 		c.State, c.DiskBytes = RuntimeComputerNone, 0
 		c.GatewayHost = ""
 	}
-	q := `UPDATE runtime_computers SET sandbox_id=?, creation_key=?, gateway_host=?, state=?, disk_bytes=?, last_used_at=?, hibernated_at=?, updated_at=?`
+	q := `UPDATE runtime_computers SET sandbox_id=?, creation_key=?, gateway_host=?, volume_key=?, state=?, disk_bytes=?, last_used_at=?, hibernated_at=?, updated_at=?`
 	if release {
 		q += `, holder='', lease_until=NULL`
 	}
 	err := runtimeAffected(s.db.ExecContext(ctx, q+` WHERE id=? AND holder=? AND lease_until>?`,
-		c.SandboxID, c.CreationKey, c.GatewayHost, c.State, c.DiskBytes, c.LastUsedAt, c.HibernatedAt, t, c.ID, holder, t))
+		c.SandboxID, c.CreationKey, c.GatewayHost, c.VolumeKey, c.State, c.DiskBytes, c.LastUsedAt, c.HibernatedAt, t, c.ID, holder, t))
 	if err == nil {
 		c.UpdatedAt = t
 	}

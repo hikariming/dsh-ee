@@ -22,8 +22,13 @@ import (
 const (
 	openSandboxKey           = "OPEN-SANDBOX-API-KEY"
 	computerCreationMetadata = "dsh-ee-computer-creation"
-	maxMetadata              = 1 << 20
-	maxOutput                = 1 << 20
+	// execd 的访问令牌：创建时随机生成，通过环境变量交给 execd，自己记在沙箱元数据里（读元数据要 API key）。
+	// 没有它，任何能连到 execd 端口的程序（包括别的员工的沙箱）都能在这台沙箱里执行命令。
+	execdTokenEnv      = "EXECD_ACCESS_TOKEN"
+	execdTokenHeader   = "X-EXECD-ACCESS-TOKEN"
+	execdTokenMetadata = "dsh-ee-execd-access"
+	maxMetadata        = 1 << 20
+	maxOutput          = 1 << 20
 )
 
 // openSandboxResponseHeaderTimeout 是等 provider 响应头的上限：控制面 TCP 连上却不回 header 时，
@@ -100,6 +105,7 @@ type openSandboxInstance struct {
 	provider       *OpenSandbox
 	id             string
 	path, execBase string
+	execdToken     string
 	headers        http.Header
 }
 
@@ -132,13 +138,27 @@ func (p *OpenSandbox) create(ctx context.Context, spec SandboxSpec, persistent b
 		"entrypoint":     []string{"tail", "-f", "/dev/null"},
 		"resourceLimits": limits,
 	}
+	token := NewPersistentCreationKey()
+	metadata := map[string]string{execdTokenMetadata: token}
+	input["metadata"] = metadata
 	if !persistent {
 		input["timeout"] = max(60, int64((spec.Timeout-1)/time.Second)+1)
 	} else if spec.CreationKey != "" {
-		input["metadata"] = map[string]string{computerCreationMetadata: spec.CreationKey}
+		metadata[computerCreationMetadata] = spec.CreationKey
 	}
-	if len(spec.Env) > 0 {
-		input["env"] = spec.Env
+	env := map[string]string{execdTokenEnv: token}
+	for k, v := range spec.Env {
+		if k != execdTokenEnv {
+			env[k] = v
+		}
+	}
+	input["env"] = env
+	if len(spec.Volumes) > 0 {
+		volumes := make([]map[string]any, len(spec.Volumes))
+		for i, v := range spec.Volumes {
+			volumes[i] = map[string]any{"name": "v" + strconv.Itoa(i), "mountPath": v.MountPath, "pvc": map[string]any{"claimName": v.Name}}
+		}
+		input["volumes"] = volumes
 	}
 	if spec.AllowedHosts != nil {
 		input["networkPolicy"] = openSandboxNetworkPolicy(spec.AllowedHosts)
@@ -158,6 +178,7 @@ func (p *OpenSandbox) create(ctx context.Context, spec SandboxSpec, persistent b
 	if err != nil {
 		return nil, err
 	}
+	s.execdToken = token
 	ready := false
 	defer func() {
 		if !ready {
@@ -189,7 +210,59 @@ func (p *OpenSandbox) ReplaceAllowedHosts(ctx context.Context, id string, hosts 
 	if err != nil {
 		return err
 	}
-	return p.lifecycle(ctx, http.MethodPut, s.path+"/networkpolicy", openSandboxNetworkPolicy(hosts), nil)
+	// OpenSandbox 只有增量接口：先删掉不该有的（中途失败只会少放行），再加新的，最后读回来核对。
+	if _, err := s.state(ctx); err != nil { // 顺便从元数据取回 execd 令牌
+		return err
+	}
+	route := s.path + "/networkpolicy"
+	current, err := p.egressPolicy(ctx, s.execdToken, route)
+	if err != nil {
+		return err
+	}
+	var stale []string
+	for _, rule := range current.Egress {
+		if rule.Action != "allow" || !slices.Contains(hosts, rule.Target) {
+			stale = append(stale, rule.Target)
+		}
+	}
+	if len(stale) > 0 {
+		if err := p.lifecycleAs(ctx, s.execdToken, http.MethodDelete, route, stale, nil); err != nil {
+			return err
+		}
+	}
+	if err := p.lifecycleAs(ctx, s.execdToken, http.MethodPatch, route, openSandboxNetworkPolicy(hosts)["egress"], nil); err != nil {
+		return err
+	}
+	if current, err = p.egressPolicy(ctx, s.execdToken, route); err != nil {
+		return err
+	}
+	allowed := map[string]bool{}
+	for _, rule := range current.Egress {
+		if rule.Action != "allow" || !slices.Contains(hosts, rule.Target) {
+			return errors.New("OpenSandbox kept an unexpected egress rule")
+		}
+		allowed[rule.Target] = true
+	}
+	if current.DefaultAction != "deny" || slices.ContainsFunc(hosts, func(h string) bool { return !allowed[h] }) {
+		return errors.New("OpenSandbox did not apply the egress policy")
+	}
+	return nil
+}
+
+type egressPolicy struct {
+	DefaultAction string `json:"defaultAction"`
+	Egress        []struct {
+		Action string `json:"action"`
+		Target string `json:"target"`
+	} `json:"egress"`
+}
+
+func (p *OpenSandbox) egressPolicy(ctx context.Context, execdToken, route string) (egressPolicy, error) {
+	var out struct {
+		Policy egressPolicy `json:"policy"`
+	}
+	err := p.lifecycleAs(ctx, execdToken, http.MethodGet, route, nil, &out)
+	return out.Policy, err
 }
 
 // openSandboxMaxPages 是 FindPersistent 最多翻的页数。分页 API 异常（永远返回 hasNextPage）
@@ -320,6 +393,34 @@ func (p *OpenSandbox) Remove(ctx context.Context, id string) error {
 	return s.Destroy(ctx)
 }
 
+// EraseVolumes 清空持久卷：OpenSandbox 没有删除卷的接口，所以挂到一台断网的临时沙箱里删掉内容。留下的是空卷。
+func (p *OpenSandbox) EraseVolumes(ctx context.Context, image string, volumes []Volume) error {
+	if len(volumes) == 0 {
+		return nil
+	}
+	box, err := p.create(ctx, SandboxSpec{Image: image, Timeout: 2 * time.Minute, AllowedHosts: []string{}, Volumes: volumes}, false)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		cleanup, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
+		defer cancel()
+		_ = box.Destroy(cleanup)
+	}()
+	args := []string{"find"}
+	for _, v := range volumes {
+		args = append(args, v.MountPath)
+	}
+	out, err := box.Exec(ctx, Command{Args: append(args, "-mindepth", "1", "-delete"), Timeout: time.Minute})
+	if err != nil {
+		return err
+	}
+	if out.ExitCode != 0 {
+		return fmt.Errorf("erasing volumes exited with %d", out.ExitCode)
+	}
+	return nil
+}
+
 func goneState(state string) bool {
 	return state == "Stopping" || state == "Terminated" || state == "Failed"
 }
@@ -334,6 +435,9 @@ func (s *openSandboxInstance) state(ctx context.Context) (string, error) {
 	}
 	if err != nil {
 		return "", err
+	}
+	if token := status.Metadata[execdTokenMetadata]; token != "" {
+		s.execdToken = token
 	}
 	if goneState(status.Status.State) {
 		return status.Status.State, ErrSandboxGone
@@ -413,6 +517,9 @@ func (s *openSandboxInstance) connect(ctx context.Context, state string) error {
 	for name, value := range endpoint.Headers {
 		s.headers.Set(name, value)
 	}
+	if s.execdToken != "" && s.headers.Get(execdTokenHeader) == "" {
+		s.headers.Set(execdTokenHeader, s.execdToken)
+	}
 	for {
 		response, err := p.request(ctx, http.MethodGet, s.execBase+"/ping", "", s.headers, nil)
 		if err == nil {
@@ -464,6 +571,11 @@ func (p *OpenSandbox) request(ctx context.Context, method, target, contentType s
 }
 
 func (p *OpenSandbox) lifecycle(ctx context.Context, method, route string, input any, output any) error {
+	return p.lifecycleAs(ctx, "", method, route, input, output)
+}
+
+// lifecycleAs 额外带上沙箱的 execd 令牌：OpenSandbox 把网络策略请求经 execd 转给出站代理，没有令牌会被 401。
+func (p *OpenSandbox) lifecycleAs(ctx context.Context, execdToken, method, route string, input any, output any) error {
 	var body io.Reader
 	var contentType string
 	if input != nil {
@@ -473,7 +585,11 @@ func (p *OpenSandbox) lifecycle(ctx context.Context, method, route string, input
 		}
 		body, contentType = bytes.NewReader(data), "application/json"
 	}
-	response, err := p.request(ctx, method, p.base+route, contentType, http.Header{openSandboxKey: {p.key}}, body)
+	headers := http.Header{openSandboxKey: {p.key}}
+	if execdToken != "" {
+		headers.Set(execdTokenHeader, execdToken)
+	}
+	response, err := p.request(ctx, method, p.base+route, contentType, headers, body)
 	if err != nil {
 		return err
 	}

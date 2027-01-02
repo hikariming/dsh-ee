@@ -20,7 +20,6 @@ import (
 
 const (
 	runtimeTokenPrefix = accessTokenPrefix + "rt_"
-	runtimeTimeout     = 5 * time.Minute
 	runtimeFeishuOwner = "feishu_owner"
 )
 
@@ -102,9 +101,9 @@ func (s *Server) handleRuntimeSubmit(w http.ResponseWriter, r *http.Request) {
 	}
 	in.Prompt = strings.TrimSpace(in.Prompt)
 	if in.TimeoutSeconds == 0 {
-		in.TimeoutSeconds = int(runtimeTimeout.Seconds())
+		in.TimeoutSeconds = int(s.runtimeTaskTimeout().Seconds())
 	}
-	if len(in.Prompt) == 0 || len(in.Prompt) > 8000 || strings.ContainsRune(in.Prompt, 0) || len(in.IdempotencyKey) > 100 || in.TimeoutSeconds < 15 || in.TimeoutSeconds > int(runtimeTimeout.Seconds()) {
+	if len(in.Prompt) == 0 || len(in.Prompt) > 8000 || strings.ContainsRune(in.Prompt, 0) || len(in.IdempotencyKey) > 100 || in.TimeoutSeconds < 15 || in.TimeoutSeconds > int(s.runtimeTaskTimeout().Seconds()) {
 		writeErr(w, http.StatusBadRequest, "任务参数无效")
 		return
 	}
@@ -418,7 +417,7 @@ func (s *Server) enqueueCloudBot(ctx context.Context, b *store.RuntimeBot, slot 
 		key = fmt.Sprintf("bot:%d:%s", b.ID, slot)
 	}
 	task := store.RuntimeTask{OwnerID: b.OwnerID, RunAsID: b.RunAsID, BotID: &b.ID, Prompt: b.Prompt,
-		IdempotencyKey: key, TimeoutSeconds: int(runtimeTimeout.Seconds())}
+		IdempotencyKey: key, TimeoutSeconds: int(s.runtimeTaskTimeout().Seconds())}
 	if slot != "" {
 		return s.store.EnqueueScheduledRuntimeTask(ctx, task)
 	}

@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"strings"
 	"time"
 )
 
@@ -397,31 +398,126 @@ func (s *Store) RuntimeTasks(ctx context.Context, ownerID int64) ([]RuntimeTask,
 	return out, rows.Err()
 }
 
+// runtimeClaimScan 是每次领取最多看多少条候选。每位员工最多 RuntimeTaskQueueLimit 条，足够覆盖几百人同时排队。
+const runtimeClaimScan = 2000
+
+// runtimeComputerKey 标出任务用哪台常驻电脑（表别名 t 是任务、c 是它的对话）：团队对话用部门的，机器人任务和
+// 个人对话用运行身份的；不属于机器人的临时任务为空串，互不影响。规则与 api 包的 cloudTaskComputer 一致。
+const runtimeComputerKey = `CASE WHEN c.owner_id=0 THEN CONCAT('team:', c.shared_department)
+	WHEN t.bot_id IS NOT NULL OR c.id IS NOT NULL THEN CONCAT('user:', t.run_as_id) ELSE '' END`
+
+type runtimeClaim struct {
+	id, ownerID, runAsID int64
+	computer             string
+}
+
+// pickRuntimeClaim 从候选（按 ID 升序）里选下一条：跳过电脑正被占用的，其余优先给此刻在跑任务最少的员工，
+// 一样多时先到先得。这样一个人排很多任务时不会占满所有名额。
+func pickRuntimeClaim(queued, running []runtimeClaim) (runtimeClaim, bool) {
+	busy, active := map[string]bool{}, map[int64]int{}
+	for _, r := range running {
+		if r.computer != "" {
+			busy[r.computer] = true
+		}
+		active[r.ownerID]++
+	}
+	var best runtimeClaim
+	found := false
+	for _, q := range queued {
+		if q.computer != "" && busy[q.computer] {
+			continue
+		}
+		if !found || active[q.ownerID] < active[best.ownerID] {
+			best, found = q, true
+		}
+	}
+	return best, found
+}
+
+func (s *Store) runtimeClaims(ctx context.Context, where string, args ...any) ([]runtimeClaim, error) {
+	rows, err := s.db.QueryContext(ctx, `SELECT t.id, t.owner_id, t.run_as_id, `+runtimeComputerKey+` FROM runtime_tasks t
+		LEFT JOIN runtime_chat_conversations c ON c.id=t.chat_conversation_id WHERE `+where, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []runtimeClaim
+	for rows.Next() {
+		var c runtimeClaim
+		if err := rows.Scan(&c.id, &c.ownerID, &c.runAsID, &c.computer); err != nil {
+			return nil, err
+		}
+		out = append(out, c)
+	}
+	return out, rows.Err()
+}
+
+// ClaimRuntimeTask 领取下一条可以跑的任务。同一台常驻电脑一次只跑一条：电脑正忙的任务留在队列里，
+// 不占执行名额。没有可领的返回 ErrNotFound。
 func (s *Store) ClaimRuntimeTask(ctx context.Context, attemptLimit int, grace time.Duration) (*RuntimeTask, error) {
 	t := now()
 	if err := s.expireRuntimeTasks(ctx, t, attemptLimit); err != nil {
 		return nil, err
 	}
 	for {
-		task, err := scanRuntimeTask(s.db.QueryRowContext(ctx, `SELECT `+runtimeTaskColumns+` FROM runtime_tasks
-			WHERE (status=? AND (lease_until IS NULL OR lease_until<=?)) OR (status=? AND lease_until<=? AND attempts<?)
-			ORDER BY id LIMIT 1`, RuntimeQueued, t, RuntimeRunning, t, attemptLimit))
+		running, err := s.runtimeClaims(ctx, `t.status=? AND t.lease_until>?`, RuntimeRunning, t)
 		if err != nil {
 			return nil, err
 		}
-		lease := t.Add(time.Duration(task.TimeoutSeconds)*time.Second + grace)
-		err = s.recordRuntimeTransition(ctx, task.ID, RuntimeRunning, t, `UPDATE runtime_tasks SET status=?, attempts=attempts+1, started_at=?, updated_at=?, lease_until=?
-			WHERE id=? AND attempts=? AND ((status=? AND (lease_until IS NULL OR lease_until<=?)) OR (status=? AND lease_until<=?))`,
-			RuntimeRunning, t, t, lease, task.ID, task.Attempts, RuntimeQueued, t, RuntimeRunning, t)
-		switch {
-		case errors.Is(err, ErrConflict):
-			continue
-		case err != nil:
+		queued, err := s.runtimeClaims(ctx, `(t.status=? AND (t.lease_until IS NULL OR t.lease_until<=?)) OR (t.status=? AND t.lease_until<=? AND t.attempts<?)
+			ORDER BY t.id LIMIT ?`, RuntimeQueued, t, RuntimeRunning, t, attemptLimit, runtimeClaimScan)
+		if err != nil {
 			return nil, err
 		}
-		task.Status, task.Attempts, task.StartedAt, task.UpdatedAt = RuntimeRunning, task.Attempts+1, &t, t
-		return task, nil
+		next, ok := pickRuntimeClaim(queued, running)
+		if !ok {
+			return nil, ErrNotFound
+		}
+		task, err := s.claimRuntimeTask(ctx, next, t, grace)
+		if errors.Is(err, ErrConflict) || errors.Is(err, ErrNotFound) {
+			continue // 被别的实例抢先，重新看一遍
+		}
+		return task, err
 	}
+}
+
+func (s *Store) claimRuntimeTask(ctx context.Context, c runtimeClaim, t time.Time, grace time.Duration) (*RuntimeTask, error) {
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return nil, err
+	}
+	defer tx.Rollback()
+	if strings.HasPrefix(c.computer, "user:") {
+		// 两个实例可能同时看到同一位员工的两条任务：锁住员工再复核一次。团队电脑没有对应的行可锁，
+		// 极少数撞车由电脑自己的租约兜底（后到的等一会儿）。
+		var id int64
+		if err := tx.QueryRowContext(ctx, `SELECT id FROM users WHERE id=? FOR UPDATE`, c.runAsID).Scan(&id); err != nil && !errors.Is(err, sql.ErrNoRows) {
+			return nil, err
+		}
+		var active int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM runtime_tasks t LEFT JOIN runtime_chat_conversations c ON c.id=t.chat_conversation_id
+			WHERE t.run_as_id=? AND t.status=? AND t.lease_until>? AND `+runtimeComputerKey+`=?`, c.runAsID, RuntimeRunning, t, c.computer).Scan(&active); err != nil {
+			return nil, err
+		}
+		if active > 0 {
+			return nil, ErrConflict
+		}
+	}
+	task, err := scanRuntimeTask(tx.QueryRowContext(ctx, `SELECT `+runtimeTaskColumns+` FROM runtime_tasks WHERE id=? FOR UPDATE`, c.id))
+	if err != nil {
+		return nil, err
+	}
+	lease := t.Add(time.Duration(task.TimeoutSeconds)*time.Second + grace)
+	if err := runtimeAffected(tx.ExecContext(ctx, `UPDATE runtime_tasks SET status=?, attempts=attempts+1, started_at=?, updated_at=?, lease_until=?
+		WHERE id=? AND ((status=? AND (lease_until IS NULL OR lease_until<=?)) OR (status=? AND lease_until<=?))`,
+		RuntimeRunning, t, t, lease, task.ID, RuntimeQueued, t, RuntimeRunning, t)); err != nil {
+		return nil, err
+	}
+	task.Status, task.Attempts, task.StartedAt, task.UpdatedAt = RuntimeRunning, task.Attempts+1, &t, t
+	if err := appendRuntimeEvent(ctx, tx, task.ID, RuntimeRunning, task.Attempts, t); err != nil {
+		return nil, err
+	}
+	return task, tx.Commit()
 }
 
 func (s *Store) CancelRuntimeTask(ctx context.Context, id, ownerID int64) error {

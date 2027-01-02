@@ -309,7 +309,7 @@ func (s *Server) handleRuntimeChatMessage(w http.ResponseWriter, r *http.Request
 		// 幂等键的命名空间是所有者 + 对话：唯一索引带 owner_id，这里再拼上请求路径里的对话 ID。
 		// 用请求的 ID 而不是保留线程的：合并前的轮次还带着旧 ID 的键，按旧 ID 重发才能重放到原来那一轮。
 		IdempotencyKey: "chat:" + strconv.FormatInt(requested, 10) + ":" + in.IdempotencyKey,
-		TimeoutSeconds: int(runtimeTimeout.Seconds()),
+		TimeoutSeconds: int(s.runtimeTaskTimeout().Seconds()),
 		Uploads:        in.Uploads,
 	}, store.RuntimeChatPlanner{Fold: runtimeChatFold, Prompt: func(bot *store.RuntimeBot, memory string, recent []store.RuntimeChatTurn) (string, string, int) {
 		return runtimeChatPlanAs(bot.Prompt, bot.ApprovalMode, memory, recent, promptContent, sender, runtimeChatEmployeeHeader)
