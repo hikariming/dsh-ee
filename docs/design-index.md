@@ -1,4 +1,4 @@
-# 设计文档索引（46 篇）
+# 设计文档索引（47 篇）
 
 > `docs/` 下的 Markdown 混着四类东西：**设计稿**、**实施方案**、**完成报告/交接单**、**验证清单**。这一页给每篇标注分类、当前状态、适用版本、是否已实现、从哪进，免得把设计稿当现状、把报告当承诺。
 >
@@ -59,6 +59,7 @@
 | [agent-connect-phase-d-report.md](./agent-connect-phase-d-report.md) | 📜 | v0.1 | 阶段 D 完成报告（管理员向导、巡检）；阶段 A～D 到此完成 | 技术规划 |
 | [dev/cloud-runtime.md](./dev/cloud-runtime.md) | ✅ | 云端运行试点 | OpenSandbox 常驻电脑、按轮签发凭证、休眠与唤醒、管理员回收 | 站内 `/docs/cloud-runtime` |
 | [workflow-engine.md](./workflow-engine.md) | 🟡 | 未定 | AI 工作流：断点续跑引擎、画布、发布与共享、协作与转让、管理员管控、网页（可设可见范围）、当工具用、触发器、人工处理、对话、Dify 导入与兼容接口已实现，默认关闭；真实 OpenSandbox、DSH 与 OceanBase 未验证 | [dev/cloud-runtime.md](./dev/cloud-runtime.md) |
+| [mobile-office.md](./mobile-office.md) | ⚪ | v0.6.0 | 移动办公：在飞书、Slack、企业微信、个人微信里找机器人办事，由平台云端的 DSH 执行；还没开工 | [dev/cloud-runtime.md](./dev/cloud-runtime.md)、[dev/bot-approval.md](./dev/bot-approval.md) |
 | [script-connectors.md](./script-connectors.md) | 🟡 | 未定 | 脚本连接器：AI 现场写代码把外部系统接进来，隔离执行、限制主机、密钥加密；目前只有管理员能写 | [plugins.md](./plugins.md) |
 | [workflow-parity.md](./workflow-parity.md) | 🟡 | 未定 | 与 Dify 的功能对照、缺口和实现顺序 | [workflow-engine.md](./workflow-engine.md) |
 
@@ -126,7 +127,7 @@
 | 管理员（发布/审核/权限） | [enterprise-publishing.md](./enterprise-publishing.md) | [feishu.md](./feishu.md)、[troubleshooting.md](./troubleshooting.md) |
 | 评审设计稿 | 本页「状态」列 + [design.md](./design.md) 历史提示 | 对应验证清单（workbench/knowledge/nav/plugin-install） |
 
-## 本批新增文档（不属于上述 46 篇索引条目）
+## 本批新增文档（不属于上述 47 篇索引条目）
 
 | 文档 | 类型 | 状态 | 说明 |
 |---|---|---|---|
@@ -136,7 +137,7 @@
 | [cross-site-embedding.md](./cross-site-embedding.md) | 设计说明 / 实现参考 | ✅ 已实现（#118，默认关闭） | 跨站嵌入 v1：一次性 code + 内存 Bearer + postMessage 握手已落地；管理端设置页、扩展消息、fit=auto sticky、移动端自动策略、多实例共享 code 未做 |
 | [plugin-signing.md](./plugin-signing.md) | 设计 | **设计，未实现** | 插件/扩展签名、企业目录、自助分发、回滚的选项与风险 |
 
-配套的使用/开发文档（除上表的数据权限指南）不在本页的 46 篇内，随各自 PR 合入：`docs/dev/`（#120）、`docs/plugin-dev/`（#119/#121）、`docs/extension-protocol/` 与 `docs/enterprise-publishing.md`（#125）、`docs/embedding.md`（#118）、`docs/architecture.md`、`docs/operations.md`、`docs/cli.md`、`docs/troubleshooting.md`、`docs/examples-walkthrough.md`（#126）。合入后这些页面由 `docs/dev/README.md` 与根 README 负责索引，本页不重复维护。
+配套的使用/开发文档（除上表的数据权限指南）不在本页的 47 篇内，随各自 PR 合入：`docs/dev/`（#120）、`docs/plugin-dev/`（#119/#121）、`docs/extension-protocol/` 与 `docs/enterprise-publishing.md`（#125）、`docs/embedding.md`（#118）、`docs/architecture.md`、`docs/operations.md`、`docs/cli.md`、`docs/troubleshooting.md`、`docs/examples-walkthrough.md`（#126）。合入后这些页面由 `docs/dev/README.md` 与根 README 负责索引，本页不重复维护。
 
 ## 维护约定
 
