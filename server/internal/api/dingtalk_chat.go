@@ -10,6 +10,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/hikariming/dsh-ee/server/internal/channel"
 	"github.com/hikariming/dsh-ee/server/internal/dingtalk"
 	"github.com/hikariming/dsh-ee/server/internal/oidc"
 	"github.com/hikariming/dsh-ee/server/internal/store"
@@ -27,7 +28,8 @@ type dingTalkChatState struct {
 
 func (s *Server) dingTalkBotConfig(ctx context.Context) (*oidc.Config, bool) {
 	cfg, _ := s.loadDingTalkBotConfig(ctx)
-	return cfg, dingTalkBotEnabled(cfg)
+	// 同一个机器人接入了移动办公：消息改由云端处理，不再转给员工电脑上的 DSH。
+	return cfg, dingTalkBotEnabled(cfg) && !s.channelOwnsApp(ctx, channel.DingTalk, cfg.ClientID)
 }
 
 func (s *Server) loadDingTalkBotConfig(ctx context.Context) (*oidc.Config, error) {

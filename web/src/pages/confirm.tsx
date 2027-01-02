@@ -44,7 +44,7 @@ export default function ConfirmPage() {
   const decide = async (approve: boolean) => {
     const r = await run(() => extApi.decideConfirmation(num, approve));
     if (!r.ok) return notify(r.error);
-    notify(approve ? t("confirmPage.approvedToast") : t("confirmPage.rejectedToast"));
+    notify(approve ? t(item.data?.deferred ? "confirmPage.deferredNote" : "confirmPage.approvedToast") : t("confirmPage.rejectedToast"));
     item.reload();
     all.reload();
   };
@@ -95,7 +95,7 @@ export default function ConfirmPage() {
                 </div>
                 {local && <Notice>{t("confirmPage.local")}</Notice>}
                 {c.status === "pending" && c.expired && <Notice tone="warn">{t("confirmPage.expired")}</Notice>}
-                {c.status === "approved" && <Notice tone="success">{c.expired ? t("confirmPage.expired") : t("confirmPage.approvedNote")}</Notice>}
+                {c.status === "approved" && <Notice tone="success">{c.expired ? t("confirmPage.expired") : t(c.deferred ? "confirmPage.deferredNote" : "confirmPage.approvedNote")}</Notice>}
                 {c.status === "rejected" && <Notice tone="warn">{t("confirmPage.rejectedNote")}</Notice>}
                 {c.status === "used" && <Notice>{t("confirmPage.usedNote")}</Notice>}
                 {c.status === "pending" && !c.expired && (

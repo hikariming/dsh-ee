@@ -104,6 +104,58 @@ func runtimeChatUploadFileName(name string) string {
 	return name
 }
 
+// uploadUnsupported 是格式不支持，uploadUnreadable 是内容读不出来（扫描件、损坏、加密）。
+type uploadUnsupported struct{ error }
+type uploadUnreadable struct{ error }
+
+// saveRuntimeChatUpload 转换并存下一个附件，网页上传和聊天软件收到的文件共用。
+// 调用方先用 beginKBConvert 占好转换名额，并检查过大小。
+func (s *Server) saveRuntimeChatUpload(ctx context.Context, owner, conversationID int64, filename string, data []byte) (*store.RuntimeChatUpload, error) {
+	name := runtimeChatUploadFileName(filename)
+	// 先清过期的，免得一天前扔下的附件一直占着额度
+	s.pruneRuntimeChatUploads(ctx)
+	// 预检只看原件大小（正文要转换完才知道多大），先拦掉明显超限的，省掉一次转换；
+	// 真正的配额检查在写库事务里原子完成（CreateRuntimeChatUploadWithQuota）。
+	pending, err := s.store.RuntimeChatPendingUploadBytes(ctx, owner)
+	if err != nil {
+		return nil, err
+	}
+	if pending+int64(len(data)) > runtimeChatUploadPendingMax {
+		return nil, store.ErrRuntimeChatUploadQuota
+	}
+	conv, err := convertKB(ctx, name, data, kb.Options{})
+	if err != nil {
+		if errors.Is(err, kb.ErrUnsupported) || !slices.Contains(kb.Formats, strings.ToLower(path.Ext(name))) {
+			return nil, &uploadUnsupported{err}
+		}
+		return nil, &uploadUnreadable{err}
+	}
+	var raw [16]byte
+	if _, err := rand.Read(raw[:]); err != nil {
+		return nil, err
+	}
+	u := &store.RuntimeChatUpload{
+		OwnerID: owner, ConversationID: conversationID, Name: name, Size: int64(len(data)),
+		Format: conv.Info.Format, Pages: conv.Info.Pages, TextBytes: int64(len(conv.Markdown)), StorageKey: hex.EncodeToString(raw[:]),
+	}
+	if err := os.MkdirAll(filepath.Join(s.opts.DataDir, runtimeChatUploadsDir), 0o700); err != nil {
+		return nil, err
+	}
+	err = os.WriteFile(s.runtimeChatUploadPath(u.StorageKey), data, 0o600)
+	if err == nil {
+		err = os.WriteFile(s.runtimeChatUploadPath(u.StorageKey)+".md", []byte(conv.Markdown), 0o600)
+	}
+	if err == nil {
+		// 预检只按原件大小算；转换出的正文也算额度，所以「预检放行、写库时才超」是可能的。
+		err = s.store.CreateRuntimeChatUploadWithQuota(ctx, u, runtimeChatUploadPendingMax)
+	}
+	if err != nil {
+		s.removeRuntimeChatUpload(*u)
+		return nil, err
+	}
+	return u, nil
+}
+
 func (s *Server) handleRuntimeChatUpload(w http.ResponseWriter, r *http.Request) {
 	if !s.runtimeAvailable(w) {
 		return
@@ -167,59 +219,20 @@ func (s *Server) handleRuntimeChatUpload(w http.ResponseWriter, r *http.Request)
 		tooLarge()
 		return
 	}
-	name := runtimeChatUploadFileName(header.Filename)
-	// 先清过期的，免得一天前扔下的附件一直占着额度
-	s.pruneRuntimeChatUploads(r.Context())
-	// 预检只看原件大小（正文要转换完才知道多大），先拦掉明显超限的，省掉一次转换；
-	// 真正的配额检查在写库事务里原子完成（CreateRuntimeChatUploadWithQuota）。
-	pending, err := s.store.RuntimeChatPendingUploadBytes(r.Context(), owner)
-	if err != nil {
-		s.internalErr(w, r, err)
-		return
-	}
-	if pending+int64(len(data)) > runtimeChatUploadPendingMax {
+	u, err := s.saveRuntimeChatUpload(r.Context(), owner, conversation.ID, header.Filename, data)
+	var unsupported *uploadUnsupported
+	var unreadable *uploadUnreadable
+	switch {
+	case errors.Is(err, store.ErrRuntimeChatUploadQuota):
 		tooManyPending()
 		return
-	}
-	conv, err := convertKB(r.Context(), name, data, kb.Options{})
-	if err != nil {
-		if errors.Is(err, kb.ErrUnsupported) || !slices.Contains(kb.Formats, strings.ToLower(path.Ext(name))) {
-			writeErrCode(w, http.StatusBadRequest, codeRuntimeChatUploadUnsupported, nil, err.Error())
-			return
-		}
+	case errors.As(err, &unsupported):
+		writeErrCode(w, http.StatusBadRequest, codeRuntimeChatUploadUnsupported, nil, err.Error())
+		return
+	case errors.As(err, &unreadable):
 		writeErrCode(w, http.StatusBadRequest, codeRuntimeChatUploadUnreadable, nil, "读不出这个文件的内容："+err.Error())
 		return
-	}
-	var raw [16]byte
-	if _, err := rand.Read(raw[:]); err != nil {
-		s.internalErr(w, r, err)
-		return
-	}
-	u := &store.RuntimeChatUpload{
-		OwnerID: owner, ConversationID: conversation.ID, Name: name, Size: int64(len(data)),
-		Format: conv.Info.Format, Pages: conv.Info.Pages, TextBytes: int64(len(conv.Markdown)), StorageKey: hex.EncodeToString(raw[:]),
-	}
-	if err := os.MkdirAll(filepath.Join(s.opts.DataDir, runtimeChatUploadsDir), 0o700); err != nil {
-		s.internalErr(w, r, err)
-		return
-	}
-	if err := os.WriteFile(s.runtimeChatUploadPath(u.StorageKey), data, 0o600); err != nil {
-		s.internalErr(w, r, err)
-		return
-	}
-	if err := os.WriteFile(s.runtimeChatUploadPath(u.StorageKey)+".md", []byte(conv.Markdown), 0o600); err != nil {
-		s.removeRuntimeChatUpload(*u)
-		s.internalErr(w, r, err)
-		return
-	}
-	if err := s.store.CreateRuntimeChatUploadWithQuota(r.Context(), u, runtimeChatUploadPendingMax); err != nil {
-		s.removeRuntimeChatUpload(*u)
-		// 预检只按原件大小算；转换出的正文也算额度，所以「预检放行、写库时才超」是可能的，
-		// 这时照样回前端认识的配额错误码，并把已经写下的两个文件删掉。
-		if errors.Is(err, store.ErrRuntimeChatUploadQuota) {
-			tooManyPending()
-			return
-		}
+	case err != nil:
 		s.internalErr(w, r, err)
 		return
 	}

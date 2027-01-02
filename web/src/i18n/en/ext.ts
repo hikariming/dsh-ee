@@ -23,6 +23,7 @@ export default {
     },
     expired: "This confirmation has expired. Ask the agent to start again if you still need it.",
     approvedNote: "The approval is valid for 10 minutes and can be used once; different arguments need a new confirmation.",
+    deferredNote: "Once approved, the server runs it once with these arguments and posts the result in the original conversation.",
     rejectedNote: "You rejected this action. The agent will not retry on its own.",
     usedNote: "This approval has been used.",
     notFound: "No such pending action, or you did not start it.",

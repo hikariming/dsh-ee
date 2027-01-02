@@ -303,8 +303,10 @@ func (s *Server) executeCloudTask(ctx context.Context, task *store.RuntimeTask) 
 		}
 	}
 	prompt := "Enterprise task:\n" + task.Prompt + "\n\n" + writes + runtimeFileRule + " Return a short final summary of the result without a step-by-step account."
-	if task.ChatConversationID != nil {
-		// 网页对话要的是直接回答员工，而不是任务摘要。当前消息必须留在最后。
+	turn := s.channelTurn(ctx, task.ID)
+	direct := task.ChatConversationID != nil || turn != nil
+	if direct {
+		// 对话（网页或聊天软件）要的是直接回答员工，而不是任务摘要。当前消息必须留在最后。
 		prompt = task.Prompt
 	}
 	// 只往前加：网页对话的当前消息必须留在提示词最后。
@@ -332,7 +334,7 @@ func (s *Server) executeCloudTask(ctx context.Context, task *store.RuntimeTask) 
 		args[i] = arg
 	}
 	deadline, _ := ctx.Deadline()
-	var final runtime.DSHFinalOutput
+	final := runtime.DSHFinalOutput{OnTool: s.channelProgress(ctx, turn)}
 	cmd := runtime.Command{Args: args, Dir: workDir, Timeout: time.Until(deadline), Env: map[string]string{
 		"DSH_EE_RUNTIME_TOKEN": token, "DSH_HOME": computer.homeDir, "DSH_EE_OUTPUT_DIR": outputDir,
 	}}
@@ -351,7 +353,7 @@ func (s *Server) executeCloudTask(ctx context.Context, task *store.RuntimeTask) 
 	if cmd.OnStdout != nil {
 		reply = final.Reply()
 	}
-	if task.ChatConversationID != nil {
+	if direct {
 		return runtimeChatReply(reply, token), artifacts, nil
 	}
 	return runtimeSummary(reply, token), artifacts, nil

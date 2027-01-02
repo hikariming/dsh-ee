@@ -107,6 +107,7 @@
 
 | 文档 | 状态 | 适用版本 | 实现情况 | 入口/说明 |
 |---|---|---|---|---|
+| [chat-apps.md](./chat-apps.md)、[mobile-office.md](./mobile-office.md) | 🟡 | v0.6 | 移动办公：聊天软件接入云端 DSH。代码已写完，只用模拟平台测过，真实账号未验证 | `internal/channel`、`internal/api/channel*.go` |
 | [feishu.md](./feishu.md) | 🟡 | v0.2 | v0.2 D1 分批实现：免登/组织同步/审核卡/工作台入口已做；额度告警、批量预载通知、机器人问答**未做** | `server/README.md`「飞书」、roadmap 阶段 D |
 
 ## 九、示例数据（1）

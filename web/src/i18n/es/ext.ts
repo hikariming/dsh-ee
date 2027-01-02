@@ -24,6 +24,7 @@ export default {
     },
     "expired": "Esta confirmación ha caducado. Si es necesario, pida al agente que la inicie de nuevo.",
     "approvedNote": "Vale durante 10 minutos tras aceptar y solo puede ejecutarse una vez; si cambian los parámetros, hay que confirmar de nuevo.",
+    "deferredNote": "Tras aceptar, el servidor lo ejecuta una vez con estos parámetros y publica el resultado en la conversación original.",
     "rejectedNote": "Ha rechazado esta operación; el agente no reintentará automáticamente.",
     "usedNote": "Esta confirmación ya se ha utilizado.",
     "notFound": "No existe esta operación pendiente de confirmación o no la inició usted.",

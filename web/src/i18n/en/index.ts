@@ -38,6 +38,7 @@ import { approval } from "./approval";
 import { workflow } from "./workflow";
 import { connScript } from "./conn-script";
 import { botChat } from "./bot-chat";
+import { channels } from "./channels";
 
 export default {
   ...common,
@@ -75,6 +76,7 @@ export default {
   ...expertCenter,
   runtime,
   botChat,
+  channels,
   approval,
   workflow,
   connScript,

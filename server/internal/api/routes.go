@@ -121,6 +121,11 @@ func (s *Server) routes() []route {
 		prmt("GET /api/me/feishu-chat", s.handleFeishuChatStatus),
 		agt("GET /api/me/feishu-chat/next", s.handleFeishuChatNext),
 		agt("POST /api/me/feishu-chat/{id}/reply", s.handleFeishuChatReply),
+		usr("GET /api/me/channels", s.handleMyChannels),
+		usr("POST /api/me/channels/code", s.handleChannelCode),
+		usr("DELETE /api/me/channels/{id}", s.handleChannelUnlink),
+		usr("POST /api/me/channels/{id}/wechat", s.handleWeChatStart),
+		usr("POST /api/me/channels/{id}/wechat/poll", s.handleWeChatPoll),
 		usr("GET /api/me/identities", s.handleMyIdentities),
 		usr("DELETE /api/me/identities/{provider}", s.handleUnlinkMyIdentity),
 		prmt("GET /api/me/dingtalk-chat", s.handleDingTalkChatStatus),
@@ -149,6 +154,15 @@ func (s *Server) routes() []route {
 		// 云机器人 / 云电脑管理：settings.manage 是历史行为（这些接口原先只认它），
 		// runtime.manage 是新拆出的专用权限点；两者任一即可，旧角色不受影响。
 		// 只给 runtime.manage 的角色不再需要全局设置权限就能管云机器人、云电脑与运行记录。
+		prm("GET /api/admin/channels", s.handleChannels, rbac.SettingsManage, rbac.RuntimeManage),
+		prm("POST /api/admin/channels", s.handleSaveChannel, rbac.SettingsManage, rbac.RuntimeManage),
+		prm("PUT /api/admin/channels/{id}", s.handleSaveChannel, rbac.SettingsManage, rbac.RuntimeManage),
+		prm("DELETE /api/admin/channels/{id}", s.handleDeleteChannel, rbac.SettingsManage, rbac.RuntimeManage),
+		prm("POST /api/admin/channels/{id}/test", s.handleTestChannel, rbac.SettingsManage, rbac.RuntimeManage),
+		prm("PUT /api/admin/channel-groups/{id}", s.handleSaveChannelGroup, rbac.SettingsManage, rbac.RuntimeManage),
+		prm("POST /api/admin/channel-outbox/{id}/retry", s.handleRetryChannelOut, rbac.SettingsManage, rbac.RuntimeManage),
+		prm("POST /api/admin/bot-templates", s.handleSaveBotTemplate, rbac.SettingsManage, rbac.RuntimeManage),
+		prm("PUT /api/admin/bot-templates/{id}", s.handleSaveBotTemplate, rbac.SettingsManage, rbac.RuntimeManage),
 		prm("GET /api/admin/runtime/bots", s.handleRuntimeBots, rbac.SettingsManage, rbac.RuntimeManage),
 		prm("POST /api/admin/runtime/bots", s.handleRuntimeSaveBot, rbac.SettingsManage, rbac.RuntimeManage),
 		prm("PUT /api/admin/runtime/bots/{id}", s.handleRuntimeSaveBot, rbac.SettingsManage, rbac.RuntimeManage),

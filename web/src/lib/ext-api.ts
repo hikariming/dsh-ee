@@ -20,6 +20,8 @@ export interface WriteConfirmation {
   created_at: string;
   expires_at: string;
   decided_at: string | null;
+  /** 云端机器人的那一轮已经结束：批准后由服务端直接执行。 */
+  deferred?: boolean;
   /** 企业系统名（连接标题；端侧扩展是「端侧扩展 作者/名字」） */
   system: string;
   slug: string;

@@ -13,6 +13,8 @@ type DSHFinalOutput struct {
 	oversize bool
 	final    string
 	failure  string
+	// OnTool 在 DSH 每次调用工具时收到工具名，用来给员工看进度。
+	OnTool func(name string)
 }
 
 func (o *DSHFinalOutput) Add(chunk string) {
@@ -69,6 +71,7 @@ func (o *DSHFinalOutput) consumeRecord(record []byte) bool {
 		Type    string `json:"type"`
 		Text    string `json:"text"`
 		Message string `json:"message"`
+		Tool    string `json:"tool"`
 	}
 	if json.Unmarshal(record, &event) != nil || event.Type == "" {
 		return false
@@ -78,6 +81,10 @@ func (o *DSHFinalOutput) consumeRecord(record []byte) bool {
 		o.final = event.Text
 	case "error":
 		o.failure = event.Message
+	case "tool_call":
+		if o.OnTool != nil && event.Tool != "" {
+			o.OnTool(event.Tool)
+		}
 	}
 	return true
 }

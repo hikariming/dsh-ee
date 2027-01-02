@@ -60,6 +60,8 @@ export interface ChatApproval {
   system?: string;
   description?: string;
   runtime_task_id?: ChatId | null;
+  /** 那一轮已经先结束了：批准后由服务端执行，结果在新的一轮里告诉员工。 */
+  deferred?: boolean;
   expires_at: string;
 }
 
