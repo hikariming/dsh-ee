@@ -242,7 +242,7 @@ func (s *Server) handleDecideConfirmation(w http.ResponseWriter, r *http.Request
 	if !readJSON(w, r, &req) {
 		return
 	}
-	done, err := s.store.DecideWriteConfirmation(r.Context(), c.ID, c.UserID, req.Approve, confirmApprovedTTL)
+	done, err := s.store.DecideWriteConfirmation(r.Context(), c.ID, c.UserID, req.Approve, decidedTTL(c))
 	if err != nil {
 		s.internalErr(w, r, err)
 		return

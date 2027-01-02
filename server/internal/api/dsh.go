@@ -857,7 +857,7 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 			"protocolVersion": version,
 			"capabilities":    map[string]any{"tools": map[string]any{"listChanged": true}},
 			"serverInfo":      map[string]any{"name": "dsh-ee", "version": s.opts.Version},
-			"instructions":    mcpInstructions(c, v.agent),
+			"instructions":    mcpInstructions(s.runtimeCatalog(r.Context(), pr, c), v.agent),
 		}, nil)
 	case "ping":
 		writeRPC(w, msg.ID, map[string]any{}, nil)
@@ -867,6 +867,7 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 			s.internalErr(w, r, err)
 			return
 		}
+		c = s.runtimeCatalog(r.Context(), pr, c)
 		tools := []map[string]any{}
 		// 云任务：审批模式不是只读时才下发写工具，执行前再按模式审批（runtime_approval.go）
 		runtimeWrites := pr.Runtime && s.runtimeWritesListed(r.Context(), pr)
@@ -986,6 +987,7 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 				s.internalErr(w, r, err)
 				return
 			}
+			bases = s.runtimeCatalog(r.Context(), pr, &dshCatalog{kbases: bases}).kbases
 			writeRPC(w, msg.ID, s.kbCall(withCaller(r.Context(), v, s.callerBase(r)), v, bases, p.Name, p.Arguments), nil)
 			return
 		}
@@ -994,6 +996,7 @@ func (s *Server) handleMCP(w http.ResponseWriter, r *http.Request) {
 			s.internalErr(w, r, err)
 			return
 		}
+		c = s.runtimeCatalog(r.Context(), pr, c)
 		conn, tool, _ := strings.Cut(p.Name, "__")
 		for _, cn := range c.conns {
 			if cn.asset.Slug != conn {

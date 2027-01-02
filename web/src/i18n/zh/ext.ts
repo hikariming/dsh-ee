@@ -21,6 +21,7 @@ export default {
     },
     expired: "这条确认已经过期。需要的话让 Agent 重新发起。",
     approvedNote: "同意后 10 分钟内有效，只能执行一次；参数变了要重新确认。",
+    deferredNote: "同意后由服务端按这份参数执行一次，结果会发回原来的对话。",
     rejectedNote: "你拒绝了这个操作，Agent 不会自动重试。",
     usedNote: "这次同意已经用掉了。",
     notFound: "没有这条待确认的操作，或它不是你发起的。",

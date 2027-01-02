@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"errors"
+	"strconv"
 	"strings"
 	"time"
 )
@@ -51,9 +52,11 @@ type RuntimeBot struct {
 	// ApprovalRules 是自动审批的规则：匹配工具全名（<连接>__<工具>）的通配模式，只在 auto 模式下生效。
 	ApprovalRules []string `json:"approval_rules"`
 	// ApprovalEmployeeEditable 表示管理员允许所有者本人在对话页切换审批模式（规则仍只由管理员设置）。
-	ApprovalEmployeeEditable bool      `json:"approval_employee_editable"`
-	CreatedAt                time.Time `json:"created_at"`
-	UpdatedAt                time.Time `json:"updated_at"`
+	ApprovalEmployeeEditable bool `json:"approval_employee_editable"`
+	// TemplateID 不为 0 表示由默认助手自动建出来的：设置跟着模板走（runtime_templates.go）。
+	TemplateID int64     `json:"template_id,omitempty"`
+	CreatedAt  time.Time `json:"created_at"`
+	UpdatedAt  time.Time `json:"updated_at"`
 }
 
 // 云端机器人的写操作审批模式。
@@ -78,13 +81,13 @@ func ValidRuntimeApprovalMode(mode string) bool {
 }
 
 const runtimeBotColumns = `id, owner_id, run_as_id, name, prompt, schedule, enabled, read_only, delivery_target, web_chat_enabled,
-	approval_mode, COALESCE(approval_rules,''), approval_employee_editable, shared_department, created_at, updated_at`
+	approval_mode, COALESCE(approval_rules,''), approval_employee_editable, shared_department, COALESCE(template_id,0), created_at, updated_at`
 
 func scanRuntimeBot(row interface{ Scan(...any) error }) (*RuntimeBot, error) {
 	var b RuntimeBot
 	var rules string
 	err := row.Scan(&b.ID, &b.OwnerID, &b.RunAsID, &b.Name, &b.Prompt, &b.Schedule, &b.Enabled, &b.ReadOnly, &b.DeliveryTarget, &b.WebChatEnabled,
-		&b.ApprovalMode, &rules, &b.ApprovalEmployeeEditable, &b.SharedDepartment, &b.CreatedAt, &b.UpdatedAt)
+		&b.ApprovalMode, &rules, &b.ApprovalEmployeeEditable, &b.SharedDepartment, &b.TemplateID, &b.CreatedAt, &b.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -178,6 +181,10 @@ type RuntimeWriteContext struct {
 	BotName       string
 	ApprovalMode  string
 	ApprovalRules []string
+	// ConversationID 是所属的对话（没有则为 0）；GroupID 不为 0 表示在群聊里触发。
+	ConversationID int64
+	GroupID        int64
+	Scope          AssetScope
 }
 
 // SetRuntimeTaskCredential 记下这一轮云任务签发的短期凭证，/mcp 用它找回任务。
@@ -188,16 +195,33 @@ func (s *Store) SetRuntimeTaskCredential(ctx context.Context, taskID, tokenID in
 
 // RuntimeWriteContextByToken 按云任务的短期凭证找回任务和机器人的审批设置；审批模式每次现读，管理员改了立即生效。
 func (s *Store) RuntimeWriteContextByToken(ctx context.Context, tokenID int64) (*RuntimeWriteContext, error) {
+	return s.runtimeWriteContext(ctx, `t.credential_token_id=?`, tokenID)
+}
+
+// RuntimeWriteContextByTask 同上，按任务 ID 找：批准后由服务端执行写操作时用，那时短期令牌已经吊销。
+func (s *Store) RuntimeWriteContextByTask(ctx context.Context, taskID int64) (*RuntimeWriteContext, error) {
+	return s.runtimeWriteContext(ctx, `t.id=?`, taskID)
+}
+
+func (s *Store) runtimeWriteContext(ctx context.Context, where string, arg int64) (*RuntimeWriteContext, error) {
 	var w RuntimeWriteContext
-	var botID sql.NullInt64
-	var name, mode, rules sql.NullString
-	err := s.db.QueryRowContext(ctx, `SELECT t.id, t.owner_id, t.run_as_id, t.status, b.id, b.name, b.approval_mode, b.approval_rules
+	var botID, conversation, groupTemplate sql.NullInt64
+	var name, mode, rules, botAssets, groupMode, groupTemplateAssets, groupAssets sql.NullString
+	var groupOn sql.NullBool
+	var botTemplate, botTemplateFound int64
+	err := s.db.QueryRowContext(ctx, `SELECT t.id, t.owner_id, t.run_as_id, t.status, t.chat_conversation_id, b.id, b.name, b.approval_mode, b.approval_rules,
+		COALESCE(b.template_id,0), COALESCE(bt.id,0), bt.assets, COALESCE(ct.group_id,0), gt.id, gt.approval_mode, gt.assets, g.enabled, g.assets
 		FROM runtime_tasks t
 		LEFT JOIN runtime_chat_conversations c ON c.id = t.chat_conversation_id
 		LEFT JOIN runtime_bots b ON b.id = COALESCE(t.bot_id, IF(c.owner_id=t.owner_id, c.bot_id, NULL))
 			AND b.owner_id = t.owner_id AND b.run_as_id = t.run_as_id
-		WHERE t.credential_token_id=? ORDER BY t.id DESC LIMIT 1`, tokenID).
-		Scan(&w.TaskID, &w.OwnerID, &w.RunAsID, &w.Status, &botID, &name, &mode, &rules)
+		LEFT JOIN runtime_bot_templates bt ON bt.id = b.template_id
+		LEFT JOIN channel_turns ct ON ct.task_id = t.id
+		LEFT JOIN runtime_bot_templates gt ON ct.group_id > 0 AND gt.id = ct.template_id AND gt.enabled = 1
+		LEFT JOIN channel_groups g ON ct.group_id > 0 AND g.id = ct.group_id
+		WHERE `+where+` ORDER BY t.id DESC LIMIT 1`, arg).
+		Scan(&w.TaskID, &w.OwnerID, &w.RunAsID, &w.Status, &conversation, &botID, &name, &mode, &rules,
+			&botTemplate, &botTemplateFound, &botAssets, &w.GroupID, &groupTemplate, &groupMode, &groupTemplateAssets, &groupOn, &groupAssets)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -205,14 +229,64 @@ func (s *Store) RuntimeWriteContextByToken(ctx context.Context, tokenID int64) (
 		return nil, err
 	}
 	w.ApprovalMode, w.ApprovalRules = RuntimeApprovalReadOnly, []string{}
+	w.ConversationID = conversation.Int64
 	if botID.Valid {
 		w.BotID, w.BotName = botID.Int64, name.String
 		if ValidRuntimeApprovalMode(mode.String) {
 			w.ApprovalMode = mode.String
 		}
 		w.ApprovalRules = decodeRuntimeApprovalRules(rules.String)
+		if botTemplate != 0 {
+			if botTemplateFound == 0 {
+				w.Scope.deny() // 模板没了：宁可什么都不给
+			} else {
+				w.Scope.narrow(botAssets)
+			}
+		}
+	}
+	if w.GroupID != 0 {
+		// 群里：回复全群可见，范围取助手和群的交集；写操作只能逐个审批，不认自动规则。
+		if !groupTemplate.Valid || !groupOn.Bool {
+			w.Scope.deny()
+		} else {
+			w.Scope.narrow(groupTemplateAssets)
+			w.Scope.narrow(groupAssets)
+			if groupMode.String != RuntimeApprovalReadOnly {
+				w.ApprovalMode = RuntimeApprovalManual
+			}
+		}
 	}
 	return &w, nil
+}
+
+// AssetScope 是一轮云任务能用的连接和知识库。Limited 为假表示只受员工本人的权限限制；它只会缩小，不会放大。
+type AssetScope struct {
+	Limited bool
+	refs    map[string]bool
+}
+
+// 允许清单里的写法：conn:<连接 ID>、kb:<知识库 ID>。两边的 ID 各自编号，必须带类型。
+func ConnectionRef(id int64) string { return "conn:" + strconv.FormatInt(id, 10) }
+func KBaseRef(id int64) string      { return "kb:" + strconv.FormatInt(id, 10) }
+
+func (a *AssetScope) Allows(ref string) bool { return !a.Limited || a.refs[ref] }
+
+func (a *AssetScope) deny() { a.Limited, a.refs = true, nil }
+
+// narrow 与一份允许清单（JSON 数组）取交集。NULL 表示不限制；读不懂按全部不允许。
+func (a *AssetScope) narrow(raw sql.NullString) {
+	if !raw.Valid {
+		return
+	}
+	var ids []string
+	_ = json.Unmarshal([]byte(raw.String), &ids)
+	next := map[string]bool{}
+	for _, id := range ids {
+		if a.Allows(id) {
+			next[id] = true
+		}
+	}
+	a.Limited, a.refs = true, next
 }
 
 func (s *Store) RuntimeBot(ctx context.Context, id int64) (*RuntimeBot, error) {
@@ -285,14 +359,15 @@ func scanRuntimeTask(row interface{ Scan(...any) error }) (*RuntimeTask, error) 
 }
 
 func (s *Store) EnqueueRuntimeTask(ctx context.Context, t RuntimeTask) (*RuntimeTask, error) {
-	return s.enqueueRuntimeTask(ctx, t, false)
+	return s.enqueueRuntimeTask(ctx, t, false, nil)
 }
 
 func (s *Store) EnqueueScheduledRuntimeTask(ctx context.Context, t RuntimeTask) (*RuntimeTask, error) {
-	return s.enqueueRuntimeTask(ctx, t, true)
+	return s.enqueueRuntimeTask(ctx, t, true, nil)
 }
 
-func (s *Store) enqueueRuntimeTask(ctx context.Context, t RuntimeTask, scheduled bool) (*RuntimeTask, error) {
+// enqueueRuntimeTask 的 attach 在同一个事务里运行：任务一旦可以被领取，附带的记录就已经在了。
+func (s *Store) enqueueRuntimeTask(ctx context.Context, t RuntimeTask, scheduled bool, attach func(tx *sql.Tx, id int64) error) (*RuntimeTask, error) {
 	tx, err := s.db.BeginTx(ctx, nil)
 	if err != nil {
 		return nil, err
@@ -334,6 +409,11 @@ func (s *Store) enqueueRuntimeTask(ctx context.Context, t RuntimeTask, scheduled
 	}
 	if err := appendRuntimeEvent(ctx, tx, id, RuntimeQueued, 0, created); err != nil {
 		return nil, err
+	}
+	if attach != nil {
+		if err := attach(tx, id); err != nil {
+			return nil, err
+		}
 	}
 	if err := tx.Commit(); err != nil {
 		return nil, err

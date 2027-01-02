@@ -24,6 +24,7 @@ export default {
     },
     expired: "Esta confirmação expirou. Se ainda precisar, peça ao agente para iniciar de novo.",
     approvedNote: "A aprovação vale por 10 minutos e só pode ser usada uma vez; se os argumentos mudarem, é preciso confirmar de novo.",
+    deferredNote: "Depois de aprovado, o servidor executa uma vez com estes argumentos e publica o resultado na conversa original.",
     rejectedNote: "Você rejeitou esta operação; o agente não tentará novamente sozinho.",
     usedNote: "Esta aprovação já foi utilizada.",
     notFound: "Não há essa operação aguardando confirmação, ou ela não foi iniciada por você.",

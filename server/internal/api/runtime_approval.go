@@ -26,6 +26,9 @@ import (
 // 不论哪种模式放行，每次执行写操作都写一条 runtime.write 审计：模式、谁批的（approved_by=user + approver_id）
 // 或按哪条规则自动批的（approved_by=rule + rule）、完全放行（approved_by=full）。被拒、超时、只读拦下的也各记一条。
 //
+// 对话里发起的写操作分两段等（runtime_deferred.go）：先原地等一会儿，员工没来得及点就让这一轮先结束，审批再留 24 小时，
+// 批准后由服务端按存下的参数执行，并把结果带回对话。
+//
 // 凭证不变：沙箱里只有这一轮的短期令牌（随任务超时过期、任务结束吊销，只有 models / connections 范围）。
 // 写操作由服务端按员工本人的连接权限代为执行，连接凭据和管理员凭据从不进沙箱。审批模式每次调用现读，管理员改成只读立即生效。
 
@@ -145,6 +148,14 @@ func (s *Server) runtimeWriteContext(ctx context.Context, pr *Principal) *store.
 	return wc
 }
 
+// runtimeScope 是这一轮能用的连接和知识库（默认助手、群聊的限制）；任务认不出来时什么都不给。
+func (s *Server) runtimeScope(ctx context.Context, pr *Principal) store.AssetScope {
+	if wc := s.runtimeWriteContext(ctx, pr); wc != nil {
+		return wc.Scope
+	}
+	return store.AssetScope{Limited: true}
+}
+
 // runtimeWritesListed：tools/list 要不要给这个云任务下发写工具（审批模式不是只读）。
 func (s *Server) runtimeWritesListed(ctx context.Context, pr *Principal) bool {
 	wc := s.runtimeWriteContext(ctx, pr)
@@ -215,7 +226,7 @@ func (s *Server) runtimeWrite(r *http.Request, v viewer, pr *Principal, a *store
 		return mcp.TextResult("Could not ask the employee for approval; the write was not executed. Try again later.", true)
 	}
 	detail["confirmation_id"] = c.ID
-	status := s.awaitRuntimeApproval(ctx, pr, c)
+	status := s.awaitRuntimeApproval(ctx, pr, c, wc.ConversationID != 0 || wc.GroupID != 0)
 	switch status {
 	case store.ConfirmApproved:
 		used, err := s.store.UseWriteConfirmation(ctx, c.ID)
@@ -227,6 +238,11 @@ func (s *Server) runtimeWrite(r *http.Request, v viewer, pr *Principal, a *store
 	case store.ConfirmRejected:
 		audit(auditRuntimeWriteBlocked, map[string]any{"reason": "rejected", "rejected_by": v.user.ID})
 		return mcp.TextResult("The employee rejected this write in the chat, so it was not executed. Do not retry it or use other tools to work around it; tell the employee what you would have changed.", true)
+	case runtimeApprovalDeferred:
+		audit(auditRuntimeWriteBlocked, map[string]any{"reason": "deferred"})
+		return mcp.TextResult("The employee has not decided on this write yet, so it has not been executed. It stays open for 24 hours. "+
+			"Once approved, the server executes it with exactly these arguments and reports the result to the employee. "+
+			"Do not retry it or wait for it: finish this turn now and tell the employee it is waiting for their approval.", true)
 	default:
 		audit(auditRuntimeWriteBlocked, map[string]any{"reason": "not_approved_in_time"})
 		return mcp.TextResult("The employee did not approve this write in time, so it was not executed. Do not retry it automatically; tell the employee it is waiting for approval.", true)
@@ -235,7 +251,16 @@ func (s *Server) runtimeWrite(r *http.Request, v viewer, pr *Principal, a *store
 
 // awaitRuntimeApproval 等员工批准或拒绝这条确认，返回最终状态；等不到（超时、任务被取消、请求断开）时返回 pending，
 // 并让这条确认立即过期，对话页上的卡片随之消失，之后再点也不会执行。
-func (s *Server) awaitRuntimeApproval(ctx context.Context, pr *Principal, c *store.WriteConfirmation) string {
+// deferrable 表示等 runtimeApprovalInline 之后可以转为批准后由服务端执行，这时返回 runtimeApprovalDeferred。
+func (s *Server) awaitRuntimeApproval(ctx context.Context, pr *Principal, c *store.WriteConfirmation, deferrable bool) string {
+	var inline <-chan time.Time
+	if deferrable {
+		// 给这一轮留一点时间把话说完
+		left := time.Until(c.ExpiresAt)
+		t := time.NewTimer(max(min(runtimeApprovalInline, left-20*time.Second), 0))
+		defer t.Stop()
+		inline = t.C
+	}
 	tick := time.NewTicker(runtimeApprovalPoll)
 	defer tick.Stop()
 	deadline := time.NewTimer(time.Until(c.ExpiresAt))
@@ -248,6 +273,11 @@ func (s *Server) awaitRuntimeApproval(ctx context.Context, pr *Principal, c *sto
 		case <-deadline.C:
 			s.expireRuntimeApproval(ctx, c.ID)
 			return store.ConfirmPending
+		case <-inline:
+			if ok, err := s.store.DeferWriteConfirmation(ctx, c.ID, runtimeApprovalTTL); err == nil && ok {
+				return runtimeApprovalDeferred
+			}
+			// 刚好被批准或拒绝了：往下读最新状态
 		case <-tick.C:
 		}
 		got, err := s.store.GetWriteConfirmation(ctx, c.ID)

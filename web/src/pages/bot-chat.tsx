@@ -626,7 +626,7 @@ function Turn({
               <span>{t(turn.status === "queued" ? "botChat.reply.queued" : "botChat.reply.running")}</span>
             </div>
           )}
-          {approvals.filter((a) => pending || a.tool === "bots__create").map((a) => (
+          {approvals.filter((a) => pending || a.deferred || a.tool === "bots__create").map((a) => (
             <ApprovalCard key={String(a.id)} approval={a} bot={bot} onDecided={(id) => onDecided?.(id)} />
           ))}
           {turn.status === "succeeded" &&
@@ -1408,7 +1408,17 @@ function Workspace({
       clearTimeout(timer);
     };
   }, [pendingKeys, selKey]);
-  const onApprovalDecided = useCallback((id: ChatId) => setApprovals((a) => a.filter((x) => !sameId(x.id, id))), []);
+  // 批准的是已经结束那一轮里的写操作时，服务端几秒内执行，并新开一轮告诉员工结果：过一会儿重新读取对话。
+  const followTimers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  useEffect(() => () => followTimers.current.forEach(clearTimeout), []);
+  const onApprovalDecided = useCallback((id: ChatId) => {
+    setApprovals((a) => a.filter((x) => !sameId(x.id, id)));
+    followTimers.current.forEach(clearTimeout);
+    followTimers.current = [3000, 7000, 15000].map((ms) => setTimeout(() => {
+      const bot = botsRef.current.find((b) => sameId(b.id, selKey));
+      if (bot) void loadThread(bot);
+    }, ms));
+  }, [selKey, loadThread]);
 
   // ---------- 审批模式（管理员设置，允许时本人可切换） ----------
   const [fullConfirm, setFullConfirm] = useState(false);

@@ -1,3 +1,4 @@
+import { ChatAccounts } from "../components/chat-accounts";
 import { useEffect, useState, type FormEvent, type ReactNode } from "react";
 import { Link, useNavigate } from "react-router";
 import { api } from "../lib/api";
@@ -408,6 +409,7 @@ export default function Account() {
         </div>
       </Card>
 
+      <ChatAccounts />
       <IdentityBindings onUnlinkSuccess={(provider) => {
         if (provider === "dingtalk") reloadDingTalkStatus();
       }} />

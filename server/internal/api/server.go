@@ -20,6 +20,7 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/hikariming/dsh-ee/server/internal/channel"
 	"github.com/hikariming/dsh-ee/server/internal/dingtalk"
 	"github.com/hikariming/dsh-ee/server/internal/kb"
 	"github.com/hikariming/dsh-ee/server/internal/lease"
@@ -77,6 +78,8 @@ type Options struct {
 	// 访问 OIDC 身份提供方的客户端；测试里可替换。
 	OIDCClient         *http.Client
 	DingTalkStreamDial dingtalk.DialStream
+	// ChannelEnv 给测试用：换掉聊天平台的地址和 HTTP 客户端。
+	ChannelEnv func(platform string) channel.Env
 	// 数据中台（datahub.go）；为空表示没开，DataHubErr 说明原因
 	DataHub    *datahub.Hub
 	DataHubErr string
@@ -196,6 +199,10 @@ type Server struct {
 	dingTalkState      dingTalkChatState
 	dingTalkClientMu   sync.Mutex
 	dingTalkAPIClient  *dingtalk.Client
+	// testChannelAdapter 只在测试里替换聊天平台。
+	testChannelAdapter channel.Adapter
+	channelHTTPOnce    sync.Once
+	channelHTTP        *http.Client
 
 	initAdmin initAdminState
 	// workflowsDone 在工作流引擎停稳后关闭，见 WaitWorkflows。
@@ -732,6 +739,9 @@ func (s *Server) RunBackground(ctx context.Context) {
 		go s.runCloudWorker(ctx)
 		go s.runCloudScheduler(ctx)
 		go s.runCloudComputerReaper(ctx)
+		go s.runDeferredWrites(ctx)
+		go s.runChannels(ctx)
+		go s.runChannelDispatch(ctx)
 	}
 	if s.workflowEnabled() {
 		go s.runWorkflows(ctx)

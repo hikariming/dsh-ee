@@ -6,7 +6,7 @@ title_en: "Write approval for cloud bots"
 summary: "每个云端机器人的写操作审批模式：只读、逐个审批（对话里的审批卡）、按规则自动审批、完全放行，以及每次写操作的审计记录。"
 summary_en: "Per-bot write approval for cloud bots: read-only, approve each write with an in-chat card, rule-based auto-approval, or full access, with an audit entry for every write."
 tags: [DSH, OpenSandbox, 审批, 审计]
-updated_at: 2026-11-22
+updated_at: 2027-01-02
 status: draft
 since: 2026-11-22
 lang: zh-CN
@@ -40,11 +40,14 @@ lang: zh-CN
 逐个审批复用写操作确认（[plugins.md §7.5](https://github.com/hikariming/dsh-ee/blob/main/docs/plugins.md#75-写操作要员工确认)，`write_confirmations` 表）：
 
 1. 沙箱里的 DSH 调 `/mcp` 的写工具。服务端按这一轮的短期凭证找回任务和机器人，现读审批模式（管理员改成只读立即生效）。
-2. 需要审批时建一条带 `runtime_task_id` 的待确认记录，这次 `/mcp` 调用停在服务端等待，最长 15 分钟且不超过这一轮任务的剩余时间。
+2. 需要审批时建一条带 `runtime_task_id` 的待确认记录，这次 `/mcp` 调用停在服务端等待；对话里最多等 45 秒，定时任务最多等到这一轮结束。
 3. 对话页在这一轮「正在回复」时轮询 `GET /api/me/confirmations`，把带同一任务 ID 的记录显示成审批卡；员工用 `POST /api/me/confirmations/{id}` `{"approve":true|false}` 决定（同一接口也服务于 `/confirm/{id}` 确认页）。
-4. 批准后服务端用掉这次确认并执行，机器人拿到结果接着回复；拒绝、过期或这一轮被取消都不执行，模型收到「不要重试、告诉员工」的说明。等不到决定时确认立即过期，之后再点批准也不会执行。
+4. 批准后服务端用掉这次确认并执行，机器人拿到结果接着回复；拒绝、过期或这一轮被取消都不执行，模型收到「不要重试、告诉员工」的说明。
+5. 对话里 45 秒没等到决定时，这一轮先结束，审批保留 24 小时。员工批准后由服务端按审批时看到的那份参数执行，最多一次；执行前重新检查账号、连接权限、审批模式和范围，任何一项不允许就不执行。结果在同一段对话里新开一轮告诉员工。
 
-定时运行（没有对话页）的机器人在逐个审批模式下，审批卡出现在员工的 `/confirm` 确认页；任务最长 5 分钟，来不及批准的写操作不执行。
+定时运行（没有对话页）的机器人在逐个审批模式下，审批卡出现在员工的 `/confirm` 确认页；来不及批准的写操作不执行。
+
+从聊天软件发起的写操作，审批卡发到发起人的私聊里，见 [chat-apps.md](https://github.com/hikariming/dsh-ee/blob/main/docs/chat-apps.md)。
 
 ## 审计
 
