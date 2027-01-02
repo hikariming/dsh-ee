@@ -30,8 +30,9 @@ const (
 	leaseRuntimeDeferred = "runtime.deferred-writes"
 )
 
-// runtimeApprovalInline 是原地等审批的时间；测试里调小。
-var runtimeApprovalInline = time.Minute
+// runtimeApprovalInline 是原地等审批的时间；测试里调小。要短于反向代理常见的 60 秒读超时，
+// 否则机器人看到的是连接断开，而不是「等你批准」。
+var runtimeApprovalInline = 45 * time.Second
 
 func decidedTTL(c *store.WriteConfirmation) time.Duration {
 	if c.Deferred {

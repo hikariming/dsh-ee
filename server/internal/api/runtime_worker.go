@@ -210,7 +210,9 @@ func (s *Server) cloudCredential(ctx context.Context, task *store.RuntimeTask) (
 	return raw, revoke, nil
 }
 
-func runtimeDSHPatch(base, model string) []byte {
+// runtimeDSHPatch 是这一轮的 DSH 配置。toolTimeout 放宽到整轮时限：DSH 默认 60 秒就放弃一次工具调用，
+// 等人审批的写操作和慢的企业系统都会被它截断。
+func runtimeDSHPatch(base, model string, toolTimeout time.Duration) []byte {
 	return []byte(fmt.Sprintf(`- id: llm-pi-ai
   config:
     providers:
@@ -234,9 +236,10 @@ func runtimeDSHPatch(base, model string) []byte {
         transport: streamable-http
         url: %s
         failOnStartupError: true
+        toolCallTimeoutMs: %d
         headers:
           Authorization: !!js "'Bearer ' + process.env.DSH_EE_RUNTIME_TOKEN"
-`, yamlQuote(base+"/v1"), yamlQuote(model), maxTokensPerRequest, yamlQuote(model), yamlQuote(base+"/mcp")))
+`, yamlQuote(base+"/v1"), yamlQuote(model), maxTokensPerRequest, yamlQuote(model), yamlQuote(base+"/mcp"), toolTimeout.Milliseconds()))
 }
 
 func (s *Server) executeCloudTask(ctx context.Context, task *store.RuntimeTask) (string, []store.RuntimeArtifact, error) {
@@ -287,7 +290,7 @@ func (s *Server) executeCloudTask(ctx context.Context, task *store.RuntimeTask) 
 	if err != nil {
 		return "", nil, err
 	}
-	if err := sandbox.WriteFile(ctx, runtimePatchPath, runtimeDSHPatch(opts.BaseURL, opts.Model)); err != nil {
+	if err := sandbox.WriteFile(ctx, runtimePatchPath, runtimeDSHPatch(opts.BaseURL, opts.Model, s.runtimeTaskTimeout())); err != nil {
 		return "", nil, errors.New("writing DSH configuration failed")
 	}
 	token, revoke, err := s.cloudCredential(ctx, task)
