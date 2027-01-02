@@ -50,6 +50,8 @@ type fakeComputers struct {
 	removes      int
 	finds        int
 	allowedHost  string
+	// volumes 按卷名保存文件，沙箱没了也还在。
+	volumes map[string]map[string]string
 	// onRun 在模拟 DSH 运行时调用（凭证有效、任务在运行）；handled 为真时用它的输出代替默认行为。
 	onRun func(token, dir, prompt string) (stdout string, handled bool)
 }
@@ -88,6 +90,16 @@ func (f *fakeComputers) CreatePersistent(ctx context.Context, spec runtime.Sandb
 	f.diskQuota = spec.DiskQuotaBytes
 	b := f.newBox(spec.Env)
 	b.creationKey = spec.CreationKey
+	if len(spec.Volumes) > 0 {
+		if f.volumes == nil {
+			f.volumes = map[string]map[string]string{}
+		}
+		name := spec.Volumes[0].Name
+		if f.volumes[name] == nil {
+			f.volumes[name] = map[string]string{}
+		}
+		b.files = f.volumes[name]
+	}
 	f.allowedHost = spec.AllowedHosts[0]
 	if f.loseCreateResponse {
 		f.createContext = ctx
@@ -183,6 +195,15 @@ func (f *fakeComputers) Remove(ctx context.Context, id string) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	delete(f.boxes, id)
+	return nil
+}
+
+func (f *fakeComputers) EraseVolumes(_ context.Context, _ string, volumes []runtime.Volume) error {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	for _, v := range volumes {
+		delete(f.volumes, v.Name)
+	}
 	return nil
 }
 
@@ -994,4 +1015,58 @@ func computerOrphanCount(t *testing.T, c *computerTest) int {
 		t.Fatal(err)
 	}
 	return n
+}
+
+// 沙箱意外没了（例如宿主机重启）之后，挂着持久卷的电脑要找回文件；重置和按保留期回收要清空卷。
+func TestBotComputerVolumesSurviveLostSandbox(t *testing.T) {
+	f := &fakeComputers{}
+	ct := newComputerTest(t, f, runtime.ComputerPolicy{Persistent: true, Volumes: true, IdleTimeout: time.Hour, Retention: 24 * time.Hour})
+	ctx := context.Background()
+	lose := func() {
+		f.mu.Lock()
+		f.boxes = map[string]*fakeBox{}
+		f.mu.Unlock()
+	}
+	expect := func(want string) {
+		t.Helper()
+		if task := ct.run("READ"); task.Summary != want {
+			t.Fatalf("summary = %q (%s), want %q", task.Summary, task.Error, want)
+		}
+	}
+	ct.run("WRITE:keep me")
+	lose()
+	expect("note: keep me")
+	if f.creates != 2 {
+		t.Fatalf("creates = %d", f.creates)
+	}
+	c, err := ct.s.store.RuntimeComputerOf(ctx, store.UserComputerOwner(ct.employee))
+	if err != nil || c.VolumeKey == "" {
+		t.Fatalf("volume key = %q, %v", c.VolumeKey, err)
+	}
+	// 沙箱已经不在时，重置也要清空卷。
+	lose()
+	if _, err := ct.s.cloudComputerAction(ctx, c.ID, computerReset, "test", nil); err != nil {
+		t.Fatal(err)
+	}
+	if len(f.volumes) != 0 {
+		t.Fatal("reset left the employee's files behind")
+	}
+	expect("no note")
+
+	// 沙箱没了、只剩卷的电脑，过了保留期由回收器清空。
+	ct.run("WRITE:old")
+	lose()
+	if _, err := ct.s.cloudComputerAction(ctx, c.ID, computerHibernate, "test", nil); err != nil {
+		t.Fatal(err)
+	}
+	ct.s.reapCloudComputers(ctx)
+	if len(f.volumes) != 1 {
+		t.Fatal("volume reclaimed before its retention")
+	}
+	ct.s.opts.Runtime.Computer.Retention = time.Nanosecond
+	time.Sleep(5 * time.Millisecond)
+	ct.s.reapCloudComputers(ctx)
+	if len(f.volumes) != 0 {
+		t.Fatal("retention left the volume behind")
+	}
 }

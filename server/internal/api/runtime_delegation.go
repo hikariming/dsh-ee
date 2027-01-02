@@ -525,7 +525,7 @@ func (s *Server) dispatchDelegation(ctx context.Context, parent *store.RuntimeTa
 	}
 	turn, err := s.store.EnqueueRuntimeChatTurn(ctx, store.RuntimeChatMessage{
 		OwnerID: d.OwnerID, ConversationID: conv.ID, Content: d.Content, Title: runtimeChatTitle(d.Content),
-		IdempotencyKey: "delegation:" + strconv.FormatInt(d.ID, 10), TimeoutSeconds: int(runtimeTimeout.Seconds()),
+		IdempotencyKey: "delegation:" + strconv.FormatInt(d.ID, 10), TimeoutSeconds: int(s.runtimeTaskTimeout().Seconds()),
 	}, store.RuntimeChatPlanner{Fold: runtimeChatFold, Prompt: func(bot *store.RuntimeBot, memory string, recent []store.RuntimeChatTurn) (string, string, int) {
 		return runtimeChatPlanAs(bot.Prompt, bot.ApprovalMode, memory, recent, d.Content, "", header)
 	}})
@@ -592,7 +592,7 @@ func (s *Server) delegationFollowup(ctx context.Context, parentTaskID int64) {
 		"Continue the employee's earlier request with them and reply to the employee (everything after this line):\n"
 	turn, err := s.store.EnqueueRuntimeChatTurn(ctx, store.RuntimeChatMessage{
 		OwnerID: first.OwnerID, ConversationID: *first.ParentConversationID, Content: content, Title: runtimeChatTitle(content),
-		IdempotencyKey: "delegation-followup:" + strconv.FormatInt(parentTaskID, 10), TimeoutSeconds: int(runtimeTimeout.Seconds()),
+		IdempotencyKey: "delegation-followup:" + strconv.FormatInt(parentTaskID, 10), TimeoutSeconds: int(s.runtimeTaskTimeout().Seconds()),
 	}, store.RuntimeChatPlanner{Fold: runtimeChatFold, Prompt: func(bot *store.RuntimeBot, memory string, recent []store.RuntimeChatTurn) (string, string, int) {
 		return runtimeChatPlanAs(bot.Prompt, bot.ApprovalMode, memory, recent, encoded, "", header)
 	}})

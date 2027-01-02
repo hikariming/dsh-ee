@@ -45,3 +45,24 @@ func TestComputerPolicy(t *testing.T) {
 		}
 	}
 }
+
+func TestTaskLimits(t *testing.T) {
+	workers, timeout, err := loadTaskLimits(func(string) string { return "" })
+	if err != nil || workers != DefaultWorkers || timeout != DefaultTaskTimeout {
+		t.Fatalf("defaults = %d %s %v", workers, timeout, err)
+	}
+	env := map[string]string{"DSH_EE_RUNTIME_WORKERS": "12", "DSH_EE_RUNTIME_TIMEOUT": "30m"}
+	if workers, timeout, err = loadTaskLimits(func(k string) string { return env[k] }); err != nil || workers != 12 || timeout.Minutes() != 30 {
+		t.Fatalf("configured = %d %s %v", workers, timeout, err)
+	}
+	for _, c := range [][2]string{{"DSH_EE_RUNTIME_WORKERS", "0"}, {"DSH_EE_RUNTIME_WORKERS", "65"}, {"DSH_EE_RUNTIME_TIMEOUT", "30s"}, {"DSH_EE_RUNTIME_TIMEOUT", "2h"}} {
+		if _, _, err := loadTaskLimits(func(k string) string {
+			if k == c[0] {
+				return c[1]
+			}
+			return ""
+		}); err == nil {
+			t.Fatalf("%s=%s accepted", c[0], c[1])
+		}
+	}
+}

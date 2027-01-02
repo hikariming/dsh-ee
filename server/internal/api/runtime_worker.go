@@ -12,6 +12,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 	"unicode/utf8"
 
@@ -36,14 +37,31 @@ const (
 	runtimeEphemeralNote = "Your current working directory is " + runtimeOutputDir + "; it is also the deliverables directory.\n\n"
 )
 
+// runCloudWorker 领取并执行云任务，同时最多跑 Workers 条；ctx 取消后等在跑的收尾再返回。
 func (s *Server) runCloudWorker(ctx context.Context) {
+	slots := make(chan struct{}, max(1, s.opts.Runtime.Workers))
+	var running sync.WaitGroup
+	defer running.Wait()
 	tick := time.NewTicker(time.Second)
 	defer tick.Stop()
 	for {
+		select {
+		case <-ctx.Done():
+			return
+		case slots <- struct{}{}:
+		}
 		task, err := s.store.ClaimRuntimeTask(ctx, runtimeAttempts, 45*time.Second)
 		if err == nil {
-			s.runCloudClaim(ctx, task)
-		} else if !notFound(err) && ctx.Err() == nil {
+			running.Add(1)
+			go func() {
+				defer running.Done()
+				defer func() { <-slots }()
+				s.runCloudClaim(ctx, task)
+			}()
+			continue // 还有名额就马上领下一条
+		}
+		<-slots
+		if !notFound(err) && ctx.Err() == nil {
 			s.log.Warn("领取云任务失败", "err", err)
 		}
 		select {
@@ -52,6 +70,14 @@ func (s *Server) runCloudWorker(ctx context.Context) {
 		case <-tick.C:
 		}
 	}
+}
+
+// runtimeTaskTimeout 是单轮云任务的时长上限。
+func (s *Server) runtimeTaskTimeout() time.Duration {
+	if d := s.opts.Runtime.Timeout; d > 0 {
+		return d
+	}
+	return runtime.DefaultTaskTimeout
 }
 
 func (s *Server) runCloudClaim(ctx context.Context, task *store.RuntimeTask) {

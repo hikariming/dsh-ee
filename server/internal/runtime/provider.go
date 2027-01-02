@@ -23,7 +23,7 @@ var ErrSandboxCreateRejected = errors.New("sandbox creation was rejected")
 // PersistentProvider 是能让沙箱跨任务保留的 provider：空闲时休眠（暂停，文件系统保留），
 // 下一轮唤醒后接着用。没有实现它的 provider 按“每轮新建、跑完销毁”运行。
 //
-// 常驻沙箱里不放任何凭证：创建时不带环境变量，每轮的短期凭证只通过 Exec 的环境变量传入，
+// 常驻沙箱里不放任何凭证：创建时只带它自己的 execd 访问令牌，每轮的短期凭证只通过 Exec 的环境变量传入，
 // 这一轮结束即吊销。
 type PersistentProvider interface {
 	Provider
@@ -64,7 +64,19 @@ type PersistentNetworkPolicy interface {
 	ReplaceAllowedHosts(ctx context.Context, id string, hosts []string) error
 }
 
+// PersistentVolumes erases the named volumes. The sandbox that used them must be gone.
+type PersistentVolumes interface {
+	EraseVolumes(ctx context.Context, image string, volumes []Volume) error
+}
+
+// Volume is a named volume that outlives the sandbox it is mounted in.
+type Volume struct {
+	Name      string
+	MountPath string
+}
+
 type SandboxSpec struct {
+	Volumes        []Volume
 	Image          string
 	Env            map[string]string
 	Timeout        time.Duration

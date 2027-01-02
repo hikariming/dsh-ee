@@ -14,6 +14,9 @@ type Settings struct {
 	BaseURL  string
 	Model    string
 	Command  []string
+	// Workers 是一个实例同时跑几条任务，Timeout 是单轮上限；零值按 1 条、DefaultTaskTimeout 处理。
+	Workers int
+	Timeout time.Duration
 	// Computer 是每个机器人常驻电脑的资源上限；provider 不支持休眠 / 唤醒或 Persistent=false 时不起作用。
 	Computer ComputerPolicy
 }
@@ -28,11 +31,16 @@ type ComputerPolicy struct {
 	DiskLimitBytes int64
 	// NativeDiskQuota also requests a writable-layer / ephemeral-storage quota from OpenSandbox.
 	NativeDiskQuota bool
+	// Volumes：工作目录和 DSH 主目录放在持久卷上，沙箱被删或宿主机重启后文件还在（DSH_EE_RUNTIME_VOLUMES=on）。
+	Volumes bool
 	// Retention：休眠超过这么久的电脑自动回收（删除），0 表示不自动回收。
 	Retention time.Duration
 }
 
 const (
+	DefaultWorkers     = 4
+	DefaultTaskTimeout = 15 * time.Minute
+
 	DefaultComputerIdle      = 15 * time.Minute
 	DefaultComputerDiskMB    = 2048
 	DefaultComputerRetention = 30 * 24 * time.Hour
@@ -68,6 +76,13 @@ func loadComputerPolicy(env func(string) string) (ComputerPolicy, error) {
 	default:
 		return p, errors.New("DSH_EE_RUNTIME_COMPUTER_NATIVE_DISK_QUOTA must be on or off")
 	}
+	switch strings.TrimSpace(env("DSH_EE_RUNTIME_VOLUMES")) {
+	case "", "off":
+	case "on":
+		p.Volumes = true
+	default:
+		return p, errors.New("DSH_EE_RUNTIME_VOLUMES must be on or off")
+	}
 	if v := strings.TrimSpace(env("DSH_EE_RUNTIME_COMPUTER_RETENTION")); v != "" {
 		d, err := time.ParseDuration(v)
 		if err != nil || d != 0 && d < time.Hour {
@@ -76,6 +91,25 @@ func loadComputerPolicy(env func(string) string) (ComputerPolicy, error) {
 		p.Retention = d
 	}
 	return p, nil
+}
+
+func loadTaskLimits(env func(string) string) (int, time.Duration, error) {
+	workers, timeout := DefaultWorkers, DefaultTaskTimeout
+	if v := strings.TrimSpace(env("DSH_EE_RUNTIME_WORKERS")); v != "" {
+		n, err := strconv.Atoi(v)
+		if err != nil || n < 1 || n > 64 {
+			return 0, 0, errors.New("DSH_EE_RUNTIME_WORKERS must be an integer between 1 and 64")
+		}
+		workers = n
+	}
+	if v := strings.TrimSpace(env("DSH_EE_RUNTIME_TIMEOUT")); v != "" {
+		d, err := time.ParseDuration(v)
+		if err != nil || d < time.Minute || d > time.Hour {
+			return 0, 0, errors.New("DSH_EE_RUNTIME_TIMEOUT must be a duration between 1m and 1h")
+		}
+		timeout = d
+	}
+	return workers, timeout, nil
 }
 
 func LoadSettings(env func(string) string) (Settings, error) {
@@ -98,8 +132,12 @@ func LoadSettings(env func(string) string) (Settings, error) {
 	if err != nil {
 		return Settings{}, err
 	}
+	workers, timeout, err := loadTaskLimits(env)
+	if err != nil {
+		return Settings{}, err
+	}
 	out := Settings{
-		Computer: computer,
+		Computer: computer, Workers: workers, Timeout: timeout,
 		Provider: p, Image: strings.TrimSpace(env("DSH_EE_RUNTIME_IMAGE")),
 		BaseURL: strings.TrimRight(strings.TrimSpace(env("DSH_EE_RUNTIME_GATEWAY_URL")), "/"),
 		Model:   strings.TrimSpace(env("DSH_EE_RUNTIME_MODEL")),

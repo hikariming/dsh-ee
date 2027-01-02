@@ -2,6 +2,7 @@ package api
 
 import (
 	"context"
+	"crypto/rand"
 	"errors"
 	"fmt"
 	"net/http"
@@ -30,7 +31,7 @@ import (
 //   代价是同一位员工的机器人一个接一个地跑，所以派任务是异步的：派出的一轮在发起的那一轮结束、释放电脑之后才入队
 //   （见 runtime_delegation.go），不会出现发起方占着电脑等目标、目标又等电脑的死锁。
 //
-// 凭证：电脑创建时不带任何环境变量；每轮的短期令牌只通过 Exec 的环境变量传入，这一轮结束（释放电脑之前）
+// 凭证：电脑创建时只带它自己的 execd 访问令牌；每轮的短期令牌只通过 Exec 的环境变量传入，这一轮结束（释放电脑之前）
 // 就吊销，所以休眠中的电脑里不会有有效凭证，下一轮（不论是谁）也拿不到上一轮的令牌。
 //
 // 不支持休眠 / 唤醒的 provider 和不属于任何机器人的临时任务退回“每轮新建、跑完销毁”。
@@ -52,6 +53,9 @@ var runtimeComputerOrphanCallTimeout = 30 * time.Second
 var runtimeComputerOrphanRetryBase = 30 * time.Second
 
 const runtimeComputerOrphanRetryMax = 30 * time.Minute
+
+// runtimeComputerRecoveryWait：新建电脑的结果不明（响应丢失或超时）时，过这么久再重试并找回可能已经建成的沙箱。
+var runtimeComputerRecoveryWait = 90 * time.Second
 
 // computerOrphanRetry 是一条旧电脑回收记录的重试状态：下次重试时间与连续失败次数。
 type computerOrphanRetry struct {
@@ -95,6 +99,33 @@ func runtimeComputerNote(kind string, botID int64) string {
 var runtimeComputerWait = 90 * time.Second
 
 var errCloudDisk = errors.New("the cloud computer is over its disk limit")
+
+// runtimeVolumes 是一台电脑的持久卷：工作目录和 DSH 主目录各一个。key 为空表示没有卷。
+func runtimeVolumes(key string) []runtime.Volume {
+	if key == "" {
+		return nil
+	}
+	return []runtime.Volume{
+		{Name: "dsh-ee-" + key + "-work", MountPath: runtimeWorkDir},
+		{Name: "dsh-ee-" + key + "-home", MountPath: runtimeHomeDir},
+	}
+}
+
+// eraseComputerVolumes 在电脑的沙箱删掉之后清空它的持久卷。
+func (s *Server) eraseComputerVolumes(ctx context.Context, pp runtime.PersistentProvider, c *store.RuntimeComputer) error {
+	if c.VolumeKey == "" {
+		return nil
+	}
+	p, ok := pp.(runtime.PersistentVolumes)
+	if !ok {
+		return errors.New("runtime cannot erase volumes")
+	}
+	if err := p.EraseVolumes(ctx, s.opts.Runtime.Image, runtimeVolumes(c.VolumeKey)); err != nil {
+		return err
+	}
+	c.VolumeKey = ""
+	return nil
+}
 
 // cloudComputers 返回可以常驻的 provider；不支持或已关闭时第二个返回值为假。
 func (s *Server) cloudComputers() (runtime.PersistentProvider, bool) {
@@ -292,6 +323,12 @@ func (s *Server) openPersistentComputer(ctx context.Context, pp runtime.Persiste
 		if errors.Is(err, runtime.ErrSandboxGone) {
 			// 电脑已经不在了（被外部删除或过期）：当作被重置，新建一台。
 			s.log.Warn("云电脑已不存在，重新新建", "computer_id", computerID, "owner", owner.String(), "task_id", task.ID)
+			if c.VolumeKey != "" {
+				// 文件在卷里：删掉停掉的旧沙箱（例如宿主机重启过），免得越积越多。
+				if err := pp.Remove(ctx, c.SandboxID); err != nil && !errors.Is(err, runtime.ErrSandboxGone) {
+					s.log.Warn("删除失效的云电脑失败", "computer_id", computerID, "err", err)
+				}
+			}
 			c.SandboxID, box, err = "", nil, nil
 		}
 		if err != nil {
@@ -317,11 +354,17 @@ func (s *Server) openPersistentComputer(ctx context.Context, pp runtime.Persiste
 		if _, ok := pp.(runtime.PersistentRecovery); ok {
 			c.CreationKey = runtime.NewPersistentCreationKey()
 		}
+		if _, ok := pp.(runtime.PersistentVolumes); ok && policy.Volumes && c.VolumeKey == "" {
+			c.VolumeKey = strings.ToLower(rand.Text())
+		}
 		if err := save(true, false); err != nil {
 			release()
 			return nil, errors.New("recording the cloud sandbox creation failed")
 		}
 		createSpec := runtime.SandboxSpec{Image: spec.Image, AllowedHosts: spec.AllowedHosts, CreationKey: c.CreationKey}
+		if policy.Volumes {
+			createSpec.Volumes = runtimeVolumes(c.VolumeKey)
+		}
 		if policy.NativeDiskQuota {
 			createSpec.DiskQuotaBytes = limit
 		}
@@ -343,8 +386,18 @@ func (s *Server) openPersistentComputer(ctx context.Context, pp runtime.Persiste
 					}
 				}
 				// A lost response may arrive before the provider has listed the sandbox.
-				// Leave the correlation key intact until the lease expires.
-				task.RetryAfter = &leaseUntil
+				// Leave the correlation key intact until the (shortened) lease expires: waiting for the
+				// whole turn deadline would leave the employee without an answer for that long.
+				retryAt := time.Now().UTC().Add(runtimeComputerRecoveryWait)
+				if retryAt.After(leaseUntil) {
+					retryAt = leaseUntil
+				}
+				lease, done := bg()
+				if _, err := s.store.AcquireRuntimeComputerByID(lease, computerID, holder, botID, retryAt); err != nil {
+					retryAt = leaseUntil
+				}
+				done()
+				task.RetryAfter = &retryAt
 			}
 			s.log.Warn("创建常驻沙箱失败", "computer_id", computerID, "native_disk_quota", policy.NativeDiskQuota, "err", err)
 			if createCtxErr != nil {
@@ -474,6 +527,12 @@ func (s *Server) reapCloudComputers(ctx context.Context) {
 			action = computerReset
 			guard = func(c *store.RuntimeComputer) bool {
 				return c.State == store.RuntimeComputerHibernated && c.HibernatedAt != nil && c.HibernatedAt.Before(retainBefore)
+			}
+		} else if c.SandboxID == "" && c.CreationKey == "" {
+			// 沙箱早就没了，只剩持久卷。
+			action = computerReset
+			guard = func(c *store.RuntimeComputer) bool {
+				return c.SandboxID == "" && c.CreationKey == "" && c.LastUsedAt.Before(retainBefore)
 			}
 		}
 		_, err := s.cloudComputerAction(ctx, c.ID, action, "reaper", guard)
@@ -636,7 +695,7 @@ func (s *Server) cloudComputerAction(ctx context.Context, computerID int64, acti
 		_ = finish(true)
 		return nil, errComputerProvider{err}
 	}
-	if c.SandboxID == "" {
+	if c.SandboxID == "" && (action != computerReset || c.VolumeKey == "") {
 		return c, finish(false)
 	}
 	switch action {
@@ -662,11 +721,17 @@ func (s *Server) cloudComputerAction(ctx context.Context, computerID int64, acti
 		}
 		return c, finish(false)
 	case computerReset:
-		if err := pp.Remove(ctx, c.SandboxID); err != nil && !errors.Is(err, runtime.ErrSandboxGone) {
-			_ = finish(false)
+		if c.SandboxID != "" {
+			if err := pp.Remove(ctx, c.SandboxID); err != nil && !errors.Is(err, runtime.ErrSandboxGone) {
+				_ = finish(false)
+				return nil, errComputerProvider{err}
+			}
+			c.SandboxID = ""
+		}
+		if err := s.eraseComputerVolumes(ctx, pp, c); err != nil {
+			_ = finish(true)
 			return nil, errComputerProvider{err}
 		}
-		c.SandboxID = ""
 		return c, finish(false)
 	}
 	_ = finish(false)
